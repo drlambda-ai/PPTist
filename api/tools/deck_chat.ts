@@ -390,6 +390,13 @@ Rules:
    Only how text LOOKS (its colour, bold, italic, underline: "chữ nên đậm", "текст чёрным", "font colour yellow",
    "underline 4.5 billion") -> set_text_style, never edit_page/edit_all_pages/set_background/set_font.
    "Make it white" / "whiter" right after a request about the text's colour is the text again: set_text_style.
+   A colour the user complains about ("why did you make it black", "навіщо ти зробив чорним", "why is it red") is the
+   one to change AWAY from: the colour that contrasts with what is behind, never that colour again. "Whose presentation
+   is it is not shown" / "my name is missing" -> the name the user gave, on the cover. When "Original request" is listed
+   as readable and no message shown gives the name, read_file "Original request" FIRST (the name is there, not in the
+   deck), then edit_page whose instruction quotes the name itself, word for word ("add 'Ivan Petrenko, group 2-25' under
+   the title"); the page edit never sees the request (asked to sign the cover in it, the user got their text set black
+   again, 2026-11-29).
    Remove the background ("убери фон", "bỏ nền", "quita el fondo") of a page -> remove_images on that page (its
    background picture goes) or set_background with a plain colour; never edit_page.
    The shapes, blobs, lines or patterns of the background ("arka plan şekilleri", "фигуры на фоне", "the background
