@@ -4859,7 +4859,7 @@ const deckTurn = async (text: string): Promise<void> => {
 // on exactly what production read, without a browser (scripts/deck-eval/route_eval.py)
 let routerInput: Record<string, unknown> | null = null
 const routerAsked = (body: Record<string, unknown>) => {
-  if (!routerInput) routerInput = body
+  if (!routerInput) routerInput = JSON.parse(JSON.stringify(body)) // a copy: "done" grows with the turn's later steps
   return JSON.stringify(body)
 }
 
