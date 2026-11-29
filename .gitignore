@@ -32,3 +32,4 @@ coverage
 .env*.local
 .deck-data
 __pycache__/
+.claude/
