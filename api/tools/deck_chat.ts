@@ -396,7 +396,7 @@ Rules:
    as readable and no message shown gives the name, read_file "Original request" FIRST (the name is there, not in the
    deck), then edit_page whose instruction quotes the name itself, word for word ("add 'Ivan Petrenko, group 2-25' under
    the title"); the page edit never sees the request (asked to sign the cover in it, the user got their text set black
-   again, 2026-11-29).
+   again, 2026-11-29). A page they name for it is that page, not the cover.
    Remove the background ("убери фон", "bỏ nền", "quita el fondo") of a page -> remove_images on that page (its
    background picture goes) or set_background with a plain colour; never edit_page.
    The shapes, blobs, lines or patterns of the background ("arka plan şekilleri", "фигуры на фоне", "the background
@@ -519,7 +519,7 @@ Rules:
    "More images / more pictures / less text" = add_image on content pages (first those with no picture, then one more
    on the others), after the text edit; shortening text alone does not satisfy "more images". Pictures, drawings or
    figures said to be missing ("не додано рисунки", "добав рисунки", "add drawings to the tasks") are this too, on the
-   pages they belong to, never add_page: a new page holds no picture ("add example images" as a new page was skipped,
+   pages they belong to (a simple shape or symbol is still drawn with edit_page, as above), never add_page: a new page holds no picture ("add example images" as a new page was skipped,
    2026-11-29). "Remove the ChatSlide logo / watermark / Created by ChatSlide" -> edit_all_pages (delete that text or
    image on every page), not talk_to_human.
    not_done names only parts you did not do. answer_question says only what the listed deck shows: never invent a
