@@ -1,0 +1,5 @@
+Codex-Review: skipped
+Reason: Codex round 1 found the after_named description contradicting the new rule; fixed in this commit. Round 2's
+remaining P2 (system rule 1 says "next page" is relative to the page on screen) was left: one fix round per run, and
+the real-editor replays on the user's deck place the solutions after the named tasks 3/3 (old build 1/3); guard 17/18
+identical. Worth a one-line exception in rule 1 next time this area is touched.
