@@ -20,9 +20,9 @@ const {
   applyCopiedPageStyle,
   canResolveOwnImages,
   fixSlideThemeContrast,
-  isRemoveWordRequest,
   matchesTextScope,
   pickDominantFont,
+  resolveUnkeptContentImage,
   shouldKeepImage,
 } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`)
 
@@ -501,7 +501,7 @@ test('pickDominantFont picks the most common explicit font across slides', () =>
   assert.equal(pickDominantFont([{ id: 'empty', elements: [] }], deps.elText), '')
 })
 
-test('applyCopiedPageStyle strips full-slide shape tint overlays and isRemoveWordRequest detects removal phrasing', () => {
+test('applyCopiedPageStyle strips full-slide shape tint overlays and resolveUnkeptContentImage prefers unkept content images', () => {
   const src = {
     id: 'src',
     background: { type: 'solid', color: '#ffffff' },
@@ -520,6 +520,9 @@ test('applyCopiedPageStyle strips full-slide shape tint overlays and isRemoveWor
   const out = applyCopiedPageStyle(src, target, deps)
   assert.equal(out.elements.some(e => e.id === 'overlay'), false)
   assert.equal(out.elements.some(e => e.id === 'dst-title'), true)
-  assert.equal(isRemoveWordRequest('Togli i testi alcol cosa succede davvero'), true)
-  assert.equal(isRemoveWordRequest('Make the title bigger'), false)
+  // Two content pictures where image 1 is kept -> chooses content image 2 (never background 0)
+  assert.equal(resolveUnkeptContentImage(2, new Set([1]), () => true), 2)
+  // One content picture and it is kept -> falls back to background 0
+  assert.equal(resolveUnkeptContentImage(1, new Set([1]), () => true), 0)
+  assert.equal(resolveUnkeptContentImage(0, new Set(), () => true), -1)
 })

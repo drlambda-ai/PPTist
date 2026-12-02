@@ -351,10 +351,14 @@ export const pickDominantFont = (slides: Slide[], elText: (item: any) => string)
   return best
 }
 
-const REMOVE_WORD_TOKENS = ['remove', 'delete', 'erase', 'togli', 'rimuovi', 'elimina', 'убер', 'удал', 'прибер', 'видал', 'xóa', 'bỏ', '删除', '去掉', 'supprim', 'quitar']
-
-/** True when a user message asks to remove/erase wording from the slide. */
-export const isRemoveWordRequest = (msg: string): boolean => {
-  const low = String(msg || '').toLowerCase()
-  return REMOVE_WORD_TOKENS.some(tok => low.includes(tok))
+/** When `change_image` targets image 0 without explicit "background", pick the first unkept free content image if any exist. */
+export const resolveUnkeptContentImage = (
+  contentCount: number,
+  kept: Set<number>,
+  isFree: (idx: number) => boolean,
+): number => {
+  for (let idx = 1; idx <= contentCount; idx++) {
+    if (!kept.has(idx) && isFree(idx)) return idx
+  }
+  return contentCount > 0 && Array.from({ length: contentCount }, (_, k) => k + 1).every(idx => kept.has(idx)) ? 0 : -1
 }

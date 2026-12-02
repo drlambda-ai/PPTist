@@ -170,7 +170,7 @@ import useSlideTheme from '@/hooks/useSlideTheme'
 import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
 import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
-import { applyCopiedPageStyle, canResolveOwnImages, fixSlideThemeContrast, isRemoveWordRequest, matchesTextScope, pickDominantFont, shouldKeepImage } from '@/utils/deckStyleHelpers'
+import { applyCopiedPageStyle, canResolveOwnImages, fixSlideThemeContrast, matchesTextScope, pickDominantFont, resolveUnkeptContentImage, shouldKeepImage } from '@/utils/deckStyleHelpers'
 import { fileLook } from '@/utils/fileLook'
 import api from '@/services'
 import type { Slide, PPTImageElement, PPTElement } from '@/types/slides'
@@ -623,7 +623,7 @@ const deckLanguage = (text: string) => `the language of the existing deck (sampl
 // asWritten: the message is the user's own text for the slides (the router's as_written), laid out section by section
 // word for word. Outlined freely, a pasted essay came back regrouped and retold, with claims it never made (Ukrainian
 // student, 2026-11-19)
-const generateNative = async (text: string, asWritten = false) => {
+const generateNative = async (text: string, asWritten = false, userPrompt = '') => {
   const brief = s.docs.length && !asWritten ? `${text}\n\n${materialBrief()}` : text // their pasted text is the whole source
   let outline = ''
   await readStream(await api.AIPPT_Outline({ content: brief, language: requestLanguage(text), model: '', asWritten }), t => {
@@ -652,7 +652,9 @@ const generateNative = async (text: string, asWritten = false) => {
   flush(pending)
   slidesStore.setTheme(template.theme)
   s.mode = 'native'
-  say('assistant', t('Generated {p0} pages. Ask for any change: add, delete, move or rewrite pages.', { p0: slides.value.length }))
+  const createdLine = t('Generated {p0} pages. Ask for any change: add, delete, move or rewrite pages.', { p0: slides.value.length })
+  const [said] = await finalize(userPrompt || text, createdLine, [createdLine])
+  say('assistant', said)
 }
 
 // One line per page for the router: text in reading order (top to bottom), numbered images/charts so "image 2" and
@@ -805,9 +807,17 @@ const saidBackground = (text: string, words: unknown) => {
   const prev = users[users.length - 1] === text ? users[users.length - 2] : users[users.length - 1]
   return [text, ...(lastChangedBackground() && prev ? [prev] : [])].some(x => norm(x).includes(w))
 }
-const BG_HISTORY_TOKENS = ['background', 'arrière-plan', 'fondo', "font d'", 'sfondo', 'nền', 'фон', 'hintergrund', '背景', '배경', 'پس‌زمینه']
 const lastChangedBackground = () => lastTurnCalls.some(k => k.startsWith('set_background ') || (k.startsWith('change_image ') && (k.includes('"image":0,') || k.includes('"image":0}'))))
-  || (!lastTurnCalls.length && s.history.filter(h => (h.role !== 'user' ? true : h.text !== userText)).slice(-2).some(h => BG_HISTORY_TOKENS.some(tok => String(h.text || '').toLowerCase().includes(tok))))
+const historyChangedBackground = async () => {
+  if (lastChangedBackground()) return true
+  if (lastTurnCalls.length) return false
+  const recent = s.history.filter(h => (h.role !== 'user' ? true : h.text !== userText)).slice(-2)
+  if (!recent.length) return false
+  const r = await fetch('/api/tools/ask_json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ instruction:
+    `Recent slide-editor messages before the current request:\n${JSON.stringify(recent.map(h => ({ role: h.role, text: String(h.text || '').slice(0, 300) })))}\n`
+    + 'Was the immediately preceding completed action changing the slide background? Return JSON {"background_turn": true|false}.' }) }).catch(() => null)
+  return r?.ok ? (await r.json().catch(() => ({})))?.background_turn === true : false
+}
 let currentAtSend = '' // id of the page the user was on when they sent the message
 const createdThisMessage = new Set<string>() // pages added since the message was sent
 let lastTurnCalls: string[] = [] // the previous message's steps, as stepKey: what an Undo just reverted
@@ -1418,11 +1428,12 @@ const editSlideWith = async (index: number, instruction: string, advanced: boole
 // congrès scientifique avec des experts") and replaced the user's deck on medicine with a generic one (2026-11-19), the
 // very example its tool description gives. Unreadable counts as no: the deck is kept and edited instead
 const namesSubject = async (message: string, topic: string) => {
-  if (s.docs.length || (s.images || []).length) return true // built from their file
+  const recent = answeredHistory().slice(-2).map(h => ({ role: h.role, text: String(h.text || '').slice(0, 300) }))
+  const hasFiles = s.docs.length + (s.images || []).length > 0
   const r = await fetch('/api/tools/ask_json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ instruction:
-    `A user of a slide editor wrote: ${JSON.stringify(message.slice(0, 2000))}\nA model read its topic as: ${JSON.stringify(topic.slice(0, 300))}\n`
-    + 'Does the message name what a NEW presentation should be about (a subject: "climate change", "my company", "photosynthesis")? '
-    + 'An audience, purpose, occasion, style or length alone ("for a scientific congress", "for my class", "more professional", "13 slides") is not a subject. '
+    `A user of a slide editor (which already has ${slides.value.length} slide(s) and ${hasFiles ? 'attached file(s)' : 'no attached files'}) wrote: ${JSON.stringify(message.slice(0, 2000))}\nRecent history: ${JSON.stringify(recent)}\nA model read its topic as: ${JSON.stringify(topic.slice(0, 300))}\n`
+    + 'Return {"subject": true} ONLY when the latest message (or an assistant request it answers, like "attach your paper so I can make slides") explicitly asks to CREATE/GENERATE a NEW presentation from scratch (naming a topic or building slides from their file). '
+    + 'Return {"subject": false} if the user only introduces a file ("this is my paper", "đây là bài của tôi") without asking to build/replace the deck, OR only names an audience, purpose, style, or length ("for a scientific congress", "more professional", "13 slides"). '
     + 'Return JSON {"subject": true|false}.' }) }).catch(() => null)
   return r?.ok ? (await r.json().catch(() => ({})))?.subject === true : false
 }
@@ -3006,19 +3017,25 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       if (!(e instanceof NoChange) || editedThisTurn.has(slides.value[i].id)) throw e
       // Wording baked inside a raster background picture cannot be edited as text; explain honestly and offer removing it.
       const slNow = slides.value[i]
-      if ((slNow.background?.type === 'image' || slNow.elements.some(isBackdrop)) && (isRemoveWordRequest(text) || isRemoveWordRequest(args.instruction))) {
-        s.pending = {
-          request: text,
-          question: '',
-          options: ['Remove the background picture'],
-          offer: true,
-          localize: true,
-          repeat: [{ action: 'set_background', args: { pages: [i + 1], color: '#FFFFFF', photo_query: '', like_other_pages: false, said_background: 'background', page_picture: 0 } }],
-          pages: [i + 1],
+      if (slNow.background?.type === 'image' || slNow.elements.some(isBackdrop)) {
+        const chk = await fetch('/api/tools/ask_json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ instruction:
+          `User message: ${JSON.stringify(text.slice(0, 800))}\nStep instruction: ${JSON.stringify(String(args.instruction || '').slice(0, 800))}\n`
+          + 'Did the user ask to remove, erase, or delete words/text on this slide (which failed because those words may be baked into the background picture)? Return JSON {"remove_words": true|false}.' }) }).catch(() => null)
+        const wantsRemove = chk?.ok ? (await chk.json().catch(() => ({})))?.remove_words === true : false
+        if (wantsRemove) {
+          s.pending = {
+            request: text,
+            question: '',
+            options: ['Remove the background picture'],
+            offer: true,
+            localize: true,
+            repeat: [{ action: 'set_background', args: { pages: [i + 1], color: '#FFFFFF', photo_query: '', like_other_pages: false, said_background: 'background', page_picture: 0 } }],
+            pages: [i + 1],
+          }
+          askedThisTurn = true
+          localizeStepReply = true
+          return `That wording is part of the slide's background picture rather than an editable text box, so it cannot be removed directly from the image. Tap below if you want me to clear the background picture cleanly.`
         }
-        askedThisTurn = true
-        localizeStepReply = true
-        return `That wording is part of the slide's background picture rather than an editable text box, so it cannot be removed directly from the image. Tap below if you want me to clear the background picture cleanly.`
       }
       if (lastEditAdvanced || !(e as any).tooHard) throw e // the advanced model already had its try, or nothing was needed
       if (canAdvanced) return editSlide(i, args.instruction, true)
@@ -3695,7 +3712,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     // the nurse, three messages in a row (2026-11-16). The other one is the next picture they did not keep, else the
     // background picture
     // numbered as the image is (pictureNo): on a page with only a background picture, its 0 and 1 are the same picture
-    const kept = new Set((Array.isArray(args.keep_pictures) ? args.keep_pictures : []).map((n: unknown) => pictureNo(sl, Number(n))))
+    const kept = new Set<number>((Array.isArray(args.keep_pictures) ? args.keep_pictures : []).map((n: unknown) => pictureNo(sl, Number(n))))
     const free = (k: number) => !kept.has(k) && !replacedThisTurn.has(`${id}:${k}`)
     // "all the pictures" never reaches the background picture
     const other = () => content.findIndex((_, k) => free(k + 1)) + 1 || (firstBackdrop(sl) && content.length && free(0) && !args.all_pictures ? 0 : -1)
@@ -3714,7 +3731,12 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     // otherwise the one content picture not kept is meant ("change the picture"; slide 5's pictures got its background
     // replaced, 2026-11-10), the background when that one is kept ("keep the nurse, change the other image" replaced the
     // nurse, 2026-11-16), and with several content pictures and nothing saying which, the user is asked
-    if (image === 0 && !said && !lastChangedBackground() && content.length && !args.picture_named && !(args.earlier > 0)) {
+    if (image === 0 && !said && content.length && kept.size > 0 && !(args.earlier > 0)) {
+      const nextContent = resolveUnkeptContentImage(content.length, kept, free)
+      if (nextContent < 0) return t('You asked to keep every picture on page {p0}, so none was replaced.', { p0: pos(id) + 1 })
+      image = nextContent
+    }
+    if (image === 0 && !said && content.length && !args.picture_named && !(args.earlier > 0) && !(await historyChangedBackground())) {
       const left = content.map((_, k) => k + 1).filter(free)
       if (left.length > 1 && !args.all_pictures) return askedThisTurn ? '' : askWhich(true)
       image = left[0] ?? (content.every((_, k) => kept.has(k + 1)) ? 0 : 1)
@@ -4488,7 +4510,7 @@ const deckTurn = async (text: string): Promise<void> => {
       deckBeforeCreate = JSON.parse(JSON.stringify(slides.value)) // one Undo click brings this deck back
       openedSlides = {} // "the original" of a new deck is the new deck (taken at the next message)
       busy.value = s.template ? t('Building the deck (about a minute)…') : t('Writing the deck…')
-      await (s.template ? templateTurn(brief) : generateNative(brief, asWritten))
+      await (s.template ? templateTurn(brief) : generateNative(brief, asWritten, text))
       addHistorySnapshot() // the new deck is a history step of its own
       return
     }
@@ -4796,7 +4818,7 @@ const deckTurn = async (text: string): Promise<void> => {
         // changed", so the cause could not be read from it (2026-11-14)
         done.push(goOn ? `${c.action} ${JSON.stringify(c.args || {})} -> no change: ${e.message} (Do not retry this page. Go on with any other part of the request, or finish if none is left.)`
           : `${c.action} ${JSON.stringify(c.args || {})} -> failed, and the user was told: ${e.message} (Do not retry it. Go on with any other part of the request.)`)
-        if (repeating || (e instanceof NoChange && !goOn) || e instanceof AskBack || failed >= 2) { round = 99; break }
+        if (repeating || (e instanceof NoChange && !goOn) || e instanceof AskBack || failed >= 2 || (c.action === 'read_file' && !changed && !s.docs.length && !(s.images || []).length)) { round = 99; break }
         turnExact.push(`${c.action} ${JSON.stringify(c.args || {})}`)
         continue
       }
