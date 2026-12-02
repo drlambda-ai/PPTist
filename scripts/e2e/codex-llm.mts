@@ -12,11 +12,23 @@ import { join } from 'node:path'
 import { jsonrepair } from 'jsonrepair'
 
 const ROOT = process.env.CODEX_ROOT || '/tmp/backtest/cx'
-const RUN = process.env.LLM_VIA_CODEX_RUN || new Date().toISOString().replace(/\D/g, '').slice(0, 14) // a new server = fresh runs
+const RUN = process.env.LLM_VIA_CODEX_RUN || 'shared' // stable across restarts so cache holds; override to force fresh calls
 const WORK = join(ROOT, 'codex-work', RUN) // codex-exec-once keys a run on prompt + args + cwd: same prompt in one run = cached
 const OUT = join(ROOT, 'codex-out'), IMG = join(ROOT, 'img')
 const LOG = process.env.CODEX_LOG || join(ROOT, 'codex.log')
 const ONCE = join(homedir(), '.agents/tools/codex-exec-once.sh')
+let rateLimitReason = ''
+
+const isRateLimitText = (s: string) => {
+  const low = s.toLowerCase()
+  return low.includes('out of credits')
+    || low.includes('workspace_owner_credits_depleted')
+    || low.includes('usage_limit_exceeded')
+    || low.includes('rate_limit')
+    || low.includes('rate limit')
+    || low.includes('too many requests')
+    || low.includes('429')
+}
 // Codex is an agent: its own tools stay off, or it answers by calling them (it tried a ChatGPT app's "edit_page" for
 // the router's edit_page and came back empty, 2026-11-21). Read-only sandbox besides; the prompt says answer directly.
 const BARE = ['apps', 'plugins', 'remote_plugin', 'browser_use', 'browser_use_external', 'computer_use', 'image_generation', 'multi_agent',
@@ -79,16 +91,21 @@ const TOOL_FMT = (tools: any[], required: boolean) => `\n\n=== TOOLS YOU CAN CAL
   + 'The arguments must match that tool\'s schema. One JSON object, no prose, no code fences.'
 
 async function codex(model: string, effort: string, prompt: string, files: string[], kind: string, web = false, needJson = true) {
+  if (rateLimitReason) throw new Error(`RATE_LIMIT: ${rateLimitReason}`)
   const use = served(model)
   const full = `You stand in for the OpenAI API model "${model}" inside an automated test. Do not run any command or read any file${web ? '' : ' or browse'}: answer directly from the text${files.length ? ' and the attached images' : ''} below${web ? ' and the web pages you search' : ''}.\n\n${prompt}`
   if (Buffer.byteLength(full) > 800_000) throw new Error(`codex-eval: prompt of ${Buffer.byteLength(full)} bytes is too long for one argv`)
   const out = join(OUT, `${sha(`${RUN}\n${use}\n${effort}\n${files.join(',')}\n${full}`)}.out`)
   const args = [out, full, ...files.flatMap(f => ['-i', f]), '-m', use, '-c', `model_reasoning_effort="${effort}"`, ...(web ? ['-c', 'web_search="live"'] : []), '-c', 'notify=[]', ...BARE, '--sandbox', 'read-only', '--skip-git-repo-check', '--ephemeral']
   const t0 = Date.now()
-  let rc = await run(args, 300_000), retried = false
+  let rc = await run(args, 300_000, process.env.LLM_CODEX_FORCE === '1'), retried = false
   while (rc === 4 && Date.now() - t0 < 360_000) { // the same request is in flight from a parallel case: its answer is cached when done
     await new Promise(r => setTimeout(r, 2000))
     rc = await run(args, 300_000)
+  }
+  const err0 = existsSync(`${out}.err`) ? readFileSync(`${out}.err`, 'utf8') : ''
+  if (rc === 5 && isRateLimitText(err0)) { // previous attempt failed only because Codex was rate-limited
+    rc = await run(args, 300_000, true)
   }
   // an answer with no JSON where JSON was asked for: run once more, not again (codex-exec-once refuses a bare retry)
   if (needJson && [0, 3].includes(rc) && existsSync(out) && !readFileSync(out, 'utf8').includes('{')) {
@@ -96,9 +113,14 @@ async function codex(model: string, effort: string, prompt: string, files: strin
     rc = await run(args, 300_000, true)
   }
   const err = existsSync(`${out}.err`) ? readFileSync(`${out}.err`, 'utf8') : ''
-  const r429 = /\b429\b|rate.?limit|usage limit|too many requests/i.test(err)
+  const r429 = isRateLimitText(err)
+  if (r429 && ![0, 3].includes(rc)) {
+    rateLimitReason = err.trim().split('\n').pop() || 'Codex rate limit or credits depleted'
+  }
   log({ kind, model, served: use, rc, secs: Math.round((Date.now() - t0) / 1000), images: files.length, chars: full.length, ...(retried ? { retried } : {}), ...(r429 ? { r429 } : {}), ...(use !== model ? { mapped: true } : {}) })
-  if (![0, 3].includes(rc) || !existsSync(out)) throw new Error(`codex-eval: codex failed (exit ${rc}${r429 ? ', 429' : ''}), see ${out}.err`)
+  if (![0, 3].includes(rc) || !existsSync(out)) {
+    throw new Error(`${r429 ? 'RATE_LIMIT: ' : ''}codex-eval: codex failed (exit ${rc}${r429 ? ', rate-limit' : ''}), see ${out}.err`)
+  }
   return readFileSync(out, 'utf8').trim()
 }
 
@@ -179,5 +201,5 @@ export function install() {
     log({ kind: url.replace('https://api.openai.com', ''), refused: true })
     throw new Error(`codex-eval: ${url} is not available in Codex eval mode (no image generation)`)
   }) as typeof fetch
-  console.log(`LLM_VIA_CODEX: OpenAI requests go to Codex (run ${RUN}, log ${LOG})`)
+  console.error(`LLM_VIA_CODEX: OpenAI requests go to Codex (run ${RUN}, log ${LOG})`)
 }

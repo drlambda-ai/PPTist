@@ -14,9 +14,10 @@ export function install(dir: string) {
   const log = (s: string) => appendFileSync(join(dir, 'cache.log'), `${new Date().toISOString().slice(11, 19)} ${s}\n`)
   globalThis.fetch = (async (u: any, init?: any) => {
     const url = String(u?.url ?? u)
-    if (!/^https:\/\/api\.(openai|anthropic)\.com\//.test(url)) return inner(u, init)
+    if (!url.startsWith('https://api.openai.com/') && !url.startsWith('https://api.anthropic.com/') && !url.startsWith('https://openrouter.ai/')) return inner(u, init)
     const body = typeof init?.body === 'string' ? init.body : init?.body == null ? '' : Buffer.from(init.body).toString()
-    const key = createHash('sha256').update(`${url}\n${body}`).digest('hex')
+    const provider = process.env.LLM_OPENROUTER_MODEL ? `openrouter:${process.env.LLM_OPENROUTER_MODEL}` : process.env.LLM_VIA_CODEX === '1' ? 'codex' : 'api'
+    const key = createHash('sha256').update(`${provider}\n${url}\n${body}`).digest('hex')
     const f = join(dir, `${key}.json`)
     if (existsSync(f)) {
       const r = JSON.parse(readFileSync(f, 'utf8'))
@@ -30,5 +31,5 @@ export function install(dir: string) {
     log(`miss ${key.slice(0, 12)} ${url.replace(/^https:\/\/[^/]+/, '')} ${res.status}`)
     return new Response(text, { status: res.status, headers: { 'Content-Type': type } })
   }) as typeof fetch
-  console.log(`LLM_CACHE_DIR: model responses cached in ${dir}`)
+  console.error(`LLM_CACHE_DIR: model responses cached in ${dir}`)
 }
