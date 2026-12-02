@@ -94,7 +94,14 @@
       <div class="menu-item" v-if="chatslide?.classic" @click="chatslide.classic()">
         <span class="label">{{ t('经典编辑器') }}</span>
       </div>
-      <div class="menu-item primary" v-if="chatslide?.goto" @click="chatslide.goto('scripts')">
+      <div
+        class="menu-item primary"
+        :class="{ disabled: goingToScripts }"
+        :aria-busy="goingToScripts"
+        v-if="chatslide?.goto"
+        @click="handleGotoScripts()"
+      >
+        <i-icon-park-outline:loading-four v-if="goingToScripts" class="icon spin" />
         <span class="label">{{ t('演讲稿') }} →</span>
       </div>
       <div class="menu-item" v-tooltip="t('导出')" @click="setDialogForExport('pptx')">
@@ -152,6 +159,7 @@ const { resetSlides } = useSlideHandler()
 
 const mainMenuVisible = ref(false)
 const hotkeyDrawerVisible = ref(false)
+const goingToScripts = ref(false)
 const editingTitle = ref(false)
 const titleValue = ref('')
 const titleInputRef = useTemplateRef<InstanceType<typeof Input>>('titleInputRef')
@@ -188,6 +196,16 @@ const openAIPPTDialog = () => {
 const toggleTemplateDeckPanel = () => {
   mainStore.setTemplateDeckPanelState(!mainStore.showTemplateDeckPanel)
 }
+
+const handleGotoScripts = async () => {
+  if (!chatslide?.goto || goingToScripts.value) return
+  goingToScripts.value = true
+  try {
+    await chatslide.goto('scripts')
+  } finally {
+    goingToScripts.value = false
+  }
+}
 </script>
 
 <style lang="scss" scoped>
@@ -208,9 +226,27 @@ const toggleTemplateDeckPanel = () => {
   background-color: #8b5cf6; // ChatSlide's primary purple
   color: #fff;
   margin-left: 6px;
+  gap: 5px;
 
   &:hover {
     background-color: #7c3aed;
+  }
+
+  &.disabled {
+    opacity: 0.7;
+    cursor: wait;
+    pointer-events: none;
+  }
+
+  .spin {
+    color: #fff;
+    font-size: 14px;
+    animation: header-spin 1s linear infinite;
+  }
+}
+@keyframes header-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 .menu-item .brand {
