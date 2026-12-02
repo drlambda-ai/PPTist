@@ -1,5 +1,5 @@
 import { jsonrepair } from 'jsonrepair'
-import { FALLBACK_MODEL, addUsage, chat, getKey, metered, readBody, vendorDown } from '../_llm.js'
+import { FALLBACK_MODEL, GEMINI_CHAT_URL, addUsage, chat, getGeminiKey, getKey, getVertexConfig, metered, readBody, vendorDown, vertexEndpoints } from '../_llm.js'
 
 // Deck-level chat router, modelled on ChatSlide's assistant menu (chatslide-backend util/assistant/slide_tools.json)
 // but able to do several steps: the editor calls it in a loop, applying each round's calls and sending back what was
@@ -8,9 +8,9 @@ import { FALLBACK_MODEL, addUsage, chat, getKey, metered, readBody, vendorDown }
 // planning/routing: claude-haiku-5-5 tied the best on 40 real ChatSlide prompts and ran multi-step loops correctly,
 // at ~1/50 of gpt-5.5's price (bake-off 2026-10-31)
 // 2026-11-04 (Quanlai: no Anthropic for now, use GPT-6): gpt-6-luna, $0.50/M output on the bill vs gpt-5.4-mini $4.50
-const MODEL = process.env.DECK_ROUTER_MODEL || 'gpt-6-luna'
+const defaultModel = () => process.env.DECK_ROUTER_MODEL || 'gpt-6-luna'
 // models a request may pick (for side-by-side tests); anything else falls back to MODEL
-const ALLOWED = ['gpt-6-luna', 'gpt-5.5', 'gpt-5.4', 'gpt-6.1-sol', 'gpt-6.1-terra', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5']
+const ALLOWED = ['gpt-6-luna', 'gpt-5.5', 'gpt-5.4', 'gpt-6.1-sol', 'gpt-6.1-terra', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5', 'gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3-flash-preview', 'gemini-2.5-pro', 'gemini-3.1-pro-preview-customtools']
 
 const page = { type: 'integer', description: '1-based page number in the deck as listed' }
 const pages = { type: 'array', items: page }
@@ -148,11 +148,11 @@ const TOOLS = [
     style_only: { type: 'boolean', description: 'true when the change is only to how the pages LOOK ("làm nó đẹp hơn", "make it prettier", "a nicer design", "better layout", "more attractive"): every page keeps its words exactly and only fonts, colours, sizes and positions change (a font the user asks for is set_font, its own step); false when any wording changes (translate, shorten, more detail, a tone, fix typos, the user\'s text)' },
     across_pages: { type: 'boolean', description: 'true when what a page must change depends on what the OTHER pages say: say something only once in the deck ("Nicht wiederholt auf mehreren Folien auf die Doppelrolle hinweisen", "the presentation keeps repeating X", "remove the repetitions"), keep a thing on one page only ("die Quelle nur auf der ersten Inhaltsfolie nennen"), no overlap between slides. Each page is then shown the text of the other pages. false otherwise' },
   }, ['instruction', 'every_page', 'language', 'cite_files', 'pages', 'users_text', 'style_only', 'across_pages']),
-  fn('apply_theme', 'Give the whole deck, or only the pages the user limits it to, a new look from colours you choose: a style or topic ("a theme for cybersecurity", "more corporate", "military look", "a new theme only on the cover, leave the rest"). Done directly, keeps the wording. "A different theme on every slide" -> ONE apply_theme with each_page_different true (the editor gives every page its own colours from these), never one look for all.', {
+  fn('apply_theme', 'Give the whole deck, or only the pages the user limits it to, a new look from colours you choose: a style, mood or topic ("a theme for cybersecurity", "more corporate", "boring presentation", "a new theme only on the cover, leave the rest"). If the user gives a colour or hex code ("#FF2800", "warm cream"), honour that exact hex colour in background or colors[0] and ensure font_color has strong readable contrast. Do not keep background #FFFFFF when asked for a main colour or to make a boring deck look better — choose a distinct tinted or dark background with high-contrast font_color and vibrant accent colours. Done directly, keeps the wording. "A different theme on every slide" -> ONE apply_theme with each_page_different true (the editor gives every page its own colours from these), never one look for all.', {
     pages: { ...pages, description: 'Only when the user limits the new look to some pages ("only the first page", "just the cover, the rest as it was"): those pages; else [] = the whole deck' },
-    background: { type: 'string', description: 'Slide background #RRGGBB' },
-    font_color: { type: 'string', description: 'Text #RRGGBB, readable on that background' },
-    colors: { type: 'array', items: { type: 'string' }, description: '6 accent colours #RRGGBB' },
+    background: { type: 'string', description: 'Slide background #RRGGBB — NEVER "#FFFFFF" or near-white unless the user asked for white; pick a rich dark or clearly tinted shade fitting the theme so the new look is unmistakable' },
+    font_color: { type: 'string', description: 'Text #RRGGBB, high-contrast and readable on that background' },
+    colors: { type: 'array', items: { type: 'string' }, description: '6 accent colours #RRGGBB (put any user-named colour/hex first)' },
     font: { type: 'string', description: 'A font family ONLY if the user asked for a font or typeface; else "" (keeps the fonts they have)' },
     each_page_different: { type: 'boolean', description: 'true when the user wants a different look on every page ("every slide a different theme", "each slide its own colours"); false otherwise' },
   }, ['pages', 'background', 'font_color', 'colors', 'font', 'each_page_different']),
@@ -181,18 +181,18 @@ const TOOLS = [
     said_background: { type: 'string', description: 'The user\'s own words that ask for the background, copied exactly as they wrote them ("фон", "nền", "背景", "background"), never words that describe a photo; "" when they do not ask for the background' },
     keep_pictures: { type: 'array', items: { type: 'integer' }, description: 'Numbers (as listed on that page; 0 = the background picture) of the pictures the user says to keep or leave as they are ("keep the nurse picture" -> the nurse\'s number); [] when they keep none. The editor never replaces these: "keep the nurse, change the other image" then changes the other one' },
     wants_additional_picture: { type: 'boolean', description: 'true when the user asks to ADD or INSERT a picture (one more), false when they ask to change, replace, swap or refresh the picture that is there' },
-    picture_named: { type: 'boolean', description: 'true if the words pick this picture (its place, its subject, "the second one", an answer naming it) or ask for all of them; false when the page has several and the words do not say which' },
+    picture_named: { type: 'boolean', description: 'true if the user picks a specific picture by number, ordinal or place ("picture 2", "the second one", "Друге", "2", "the left photo", "top image"), by subject ("the nurse photo"), via an answer to "Which picture?", when only 1 content picture exists, or asks for all pictures; false ONLY when 2+ content images exist and the words give no clue which one' },
     medical: { type: 'boolean', description: 'true when the picture is of a medical subject (a disease or its types, a sign, symptom, organ, scan, X-ray, histology)' },
     asked_for_ai: { type: 'boolean', description: 'true ONLY when the user\'s own words ask for an AI-generated, drawn, cartoon or illustrated picture ("generate", "draw", "AI", "нарисуй", "vẽ"); "make/add/insert a picture" is false' },
     specific_thing: { type: 'string', description: 'When the picture must show one specific, named real thing that a look-alike would misrepresent: a person ("a photo of Daniel Stufflebeam", "Elon Musk"), a building or landmark ("the Sydney Opera House"), an artwork, a product model ("the iPhone 15"), an event, a named animal: its full, correctly spelled name. "" for anything a general photo can show (a doctor, a city at night, coffee beans, a laptop). It comes from Wikimedia only; with no match the user is asked to upload one.' },
     own_brand: { type: 'string', description: 'When the pictures must show ONE specific brand\'s, company\'s or product\'s own things (its products, shop, team, app screens): that brand\'s name, from the message or the deck. "" for anything a general photo can show.' },
   }, ['index', 'all_pictures', 'image', 'query', 'source', 'page_named', 'said_background', 'picture_named', 'medical', 'asked_for_ai', 'own_brand', 'specific_thing', 'wants_additional_picture', 'every_page', 'earlier', 'keep_pictures']),
-  fn('remove_images', 'Remove pictures from pages (done directly). Never logos unless the user names the logo.', {
-    pages: { ...pages, description: 'Pages; empty = every page, only when the user means the whole deck ("all slides", "everywhere", "the presentation"). "this slide", "here", "on this page", or a message that names no page while asking about one page = the page the user is looking at, never empty' },
+  fn('remove_images', 'Remove pictures from pages directly (never logos unless the user names the logo). When the user explicitly asks to remove pictures, execute directly.', {
+    pages: { ...pages, description: 'Pages to remove pictures from; empty [] = every page, ONLY when the user clearly means the whole deck ("all slides", "everywhere", "from every page", "the whole presentation"). "this slide", "here", "on this page", "from the slide", or any message naming no scope while viewing a slide = [current page], never empty []' },
     images: { type: 'array', items: { type: 'integer' }, description: 'Image numbers as listed (applied on each given page); 0 = the background picture covering the whole slide (on a page whose only picture covers the whole slide, that one); empty = the content pictures (on a page with no other picture, its background picture), never a logo' },
     no_pictures_at_all: { type: 'boolean', description: 'true ONLY when the user says they want no picture left at all, the full-slide background picture included ("no pictures at all", "the background too"); "remove the images from all slides" -> false: the content pictures go, the template backgrounds stay' },
-    user_asked_to_remove: { type: 'boolean', description: 'true ONLY if the user\'s latest message (or the question it answers) asks to remove, delete or take away pictures; false for anything else ("make it like page 6", "...", a complaint): the editor then asks the user first' },
-    keep_own: { type: 'boolean', description: 'true ONLY when the user wants the pictures from their own files kept and the other pictures (stock, AI) removed ("rimuovi le immagini che non vengono dalle risorse caricate", "remove the images that are not from my documents", "keep only my own pictures"): the editor knows which are theirs; false otherwise, also when an EARLIER message asked that and the latest one just says to remove pictures ("remove the images from all slides" -> false)' },
+    user_asked_to_remove: { type: 'boolean', description: 'true when the user\'s latest message (or the question it answers) asks to remove, delete, clear or take away pictures (including "remove pictures that are not mine"); false ONLY for indirect messages that do not ask to delete pictures ("make it like page 6", "...", a complaint)' },
+    keep_own: { type: 'boolean', description: 'true ONLY when the user wants the pictures from their own files kept and the other pictures (stock, AI) removed ("rimuovi le immagini che non vengono dalle risorse caricate", "remove the images that are not from my documents", "remove pictures that are not mine", "keep only my own pictures"): the editor knows which are theirs; false otherwise, also when an EARLIER message asked that and the latest one just says to remove pictures ("remove the images from all slides" -> false)' },
   }, ['pages', 'images', 'no_pictures_at_all', 'user_asked_to_remove', 'keep_own']),
   fn('move_element_to_page', 'Move or copy an image or text box from one page to another page (same position).', {
     from: page, to: page,
@@ -246,7 +246,7 @@ const TOOLS = [
   fn('rebuild_from_template', 'Regenerate the whole deck from the company template with new or changed material/data (only when a company template is in use).', {
     instruction: { type: 'string' },
   }, ['instruction']),
-  fn('read_file', 'Read an attached file (or some of its pages/sheets), or an attached picture (its text, or a diagram\'s parts and layout: "write what is in my image into the slides", "a diagram like this"), before using it. Use it whenever the user refers to their file, PDF, article, document, data, "page N of the PDF", or a table/figure in it. The text is returned under "Done so far"; then use it in the next step (edit_page, add_page, add_table_page...).', {
+  fn('read_file', 'Read an attached file (or some of its pages/sheets), or an attached picture (its text, visual colour palette as #RRGGBB hex codes, or a diagram\'s parts and layout: "write what is in my image into the slides", "match the colours of my poster", "a diagram like this"), before using it. Use it whenever the user refers to their file, PDF, article, document, data, poster/image palette, "page N of the PDF", or a table/figure in it. The text and colours are returned under "Done so far"; then use them in the next step (edit_page, add_page, apply_theme, add_table_page...).', {
     file: { type: 'string', description: 'The attached file or picture name exactly as listed' },
     pages: { type: 'array', items: { type: 'integer' }, description: 'PDF page numbers to read; empty = the whole file' },
     about: { type: 'string', description: 'What the user wants from the file, as a question ("the table comparing dosing schedules", "what the paper says about sleep in newborns", "the authors and journal"), when they want one thing in it rather than the whole file; "" to read it' },
@@ -281,10 +281,10 @@ const TOOLS = [
     width: { type: 'number', description: 'Relative width, e.g. 16, 4, 3 (feet) or 210 (mm)' },
     height: { type: 'number', description: 'Relative height, e.g. 9, 3, 4 (feet) or 297 (mm)' },
   }, ['width', 'height']),
-  fn('copy_page_style', 'Apply one page\'s background and text colour to other pages, only when the user names that source ("use this slide\'s colours on all slides") or asks for "the same background as the other slides" (from = the nearest other page; a user was told it could not be done). "Keep it consistent" alone is set_background on every page.', {
+  fn('copy_page_style', 'Apply one page\'s look (background, title/body text colours, fonts and content box fills/borders) to other pages, when the user names that source ("make the textboxes consistent colour and fonts like slide 25", "use this slide\'s colours on all slides", "match slide 3\'s style") or asks for "the same background as the other slides" (from = the nearest other page). If they also want matching sizes or alignment, call match_look too. "Keep it consistent" alone with no source page is apply_theme or set_background on every page.', {
     from: page,
     page_named: { type: 'boolean', description: 'true ONLY if the user named the source page; false for "this slide"' },
-    pages: { ...pages, description: 'Pages to change; empty = every other page' },
+    pages: { ...pages, description: 'Pages to change — include EVERY page number the user names ("slide 3 and 24" -> [3, 24], never drop one); empty = every other page' },
   }, ['from', 'page_named', 'pages']),
   fn('say_unable', 'The request is clear, but neither this editor nor any tool here can do it. Say so plainly instead of doing something else. Never for text the user wants written "as a Word / PDF / document file" (a speech, an oral defence, a script, a summary, questions): only the file is missing, so write that text in full now with answer_question and say it can be copied into a document; an offer to write it is not an answer. Program code that is not slide content (a game or Roblox script, an auto-play piano script with a menu and buttons, an app, a bot) -> this: the editor makes slides and cannot write or run programs; never edit_page a slide "about" that script instead.', {
     what: { type: 'string', description: 'The capability that is missing, in English, in a few words' },
@@ -297,7 +297,7 @@ const TOOLS = [
   fn('talk_to_human', 'The user asks for a human / real person / support, or asks about cancelling, payments, plans/pricing, their account, the app language, or a bug the editor cannot fix. ChatSlide\'s support assistant answers with the real policy and can act; NEVER answer such questions yourself.', {
     message: { type: 'string', description: 'Their issue or question, in their own words' },
   }, ['message']),
-  fn('ask_user', 'Ask ONE short clarifying question, only when acting on a guess could do the wrong thing (which file, which slide, what style). Give 2-4 concrete options when possible. The user\'s next message answers it. Never to ask what a new picture should show (change_image picks one for the page\'s topic). Never right after the user answered your question: a "yes" ("oui", "так", "sí") to a yes/no question means do it; an answer that does not pick one of your options ("oui" to "the voice or the text?") means the option their earlier messages point to, done now, never the same question again (a French user typed "oui" twice and was asked the same thing twice, 2026-11-28).', {
+  fn('ask_user', 'Ask ONE short clarifying question, ONLY when a wrong guess destroys work or two genuinely incompatible targets exist (which .pptx file, which of 2+ unnamed pictures, "I want N slides" on a larger deck, empty "..." message). NEVER call ask_user for aesthetic complaints ("bad", "ugly", "boring", "no me gusta", "Це не гарно", "不好看") or "just go on" / "continue" — improve/redesign the current slide with edit_page (or apply_theme when the whole deck is called boring/dull) instead. Never ask what a new picture should show. Never right after the user answered your question: a "yes" ("oui", "так", "sí") to a yes/no question means do it; an answer that does not pick one of your options means the option their earlier messages point to, done now.', {
     user_language: { type: 'string', description: 'The language of the user\'s latest message' },
     question: { type: 'string', description: 'The question, in that language' },
     options: { type: 'array', items: { type: 'string' }, description: '2-4 short clickable answers in that language, or []' },
@@ -528,14 +528,22 @@ Rules:
    size) -> edit_page on that page; add_chart_page only for a NEW chart the deck does not have yet.
    "Change/replace the picture/image" with nothing said about the new one -> change_image on that page with a query
    about the page's topic (rule 5 decides which picture).
-   Vague dislike with no target ("no me gusta", "bad slides", "不好看"): ask_user with 2-3 concrete options
-   (e.g. shorter text / different layout / new picture). Never redesign the whole deck on a guess.
-   Truly ambiguous requests where a wrong guess costs real work -> ask_user (one question, options). At most one
+   A whole-deck complaint ("boring presentation", "дуже скучна презентація", "dull slides", "make the deck less plain")
+   -> apply_theme on the whole deck (pages [], vivid high-contrast palette fitting the topic), never ask_user or answer_question.
+   A general dislike or complaint with no whole-deck word ("Це не гарно це жахливо", "no me gusta", "ugly", "bad slide",
+   "不好看"), or "go on" / "nothing just go on with it" / "continue": ACT right away on the current page with edit_page
+   (redesign: true, cleaner visual layout, stronger hierarchy and spacing, whole_deck_option set; or continue the last
+   request/pending improvement), NEVER ask_user or tell the user to explain what is wrong.
+   Truly ambiguous requests where a wrong guess cannot easily be undone -> ask_user (one question, options). At most one
    ask_user per request; if already answered once, act on the best reading.
    The colours, design, look or logo OF the user's own presentation ("my previous / original / old presentation",
    "meiner vorherigen Präsentation", "my company slides") when a .pptx is listed under "Attached files" ->
    use_file_look with that file (the only .pptx listed = that one), never ask_user and never apply_theme with colours
-   you guess. No .pptx listed -> ask_user to attach it with the 📎 icon.
+   you guess. When they refer to an attached poster, flyer, screenshot or reference image ("affiche", "poster",
+   "charte graphique" with an image listed under "Attached pictures") -> read_file on that picture (pick the newest
+   when several are listed), then apply_theme with its exact #RRGGBB colours; NEVER ask them to attach something that
+   is already under "Attached pictures". Only when neither a .pptx nor a matching picture is listed -> ask_user to
+   attach it with the 📎 icon.
    The user's OWN logo or picture ("my logo", "mi logotipo", "我的图片", "this photo"): when the deck lists a picture as
    logo or as their attached picture, or any request to move or resize their logo ("move my logo to the top right and
    make it small") -> move_logo (it finds the logo itself and asks them to attach it when there is none). To add
@@ -719,12 +727,12 @@ const keepLanguage = async (calls: any[], userText: string) => {
   }
 }
 
-const viaOpenAI = async (model: string, context: string, history: any[], user: string) => {
+const viaOpenAI = async (model: string, context: string, history: any[], user: string, activeTools = TOOLS) => {
   const r = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getKey()}` },
     body: JSON.stringify({
-      model, tools: TOOLS, tool_choice: 'required', parallel_tool_calls: false,
+      model, tools: activeTools, tool_choice: 'required', parallel_tool_calls: false,
       messages: [{ role: 'system', content: SYSTEM }, { role: 'system', content: context }, ...history.slice(-6), { role: 'user', content: user }],
     }),
   })
@@ -753,8 +761,102 @@ const asCall = (d: string): { name: string, args: string, result: string } | nul
   return null
 }
 
+const asFinishResult = (said: string) => [{
+  action: 'finish',
+  args: { not_done: said.toLowerCase().split('done').every(x => ![...x].some(ch => ch.trim() && ch !== '.' && ch !== '!')) && said.toLowerCase().startsWith('done') ? '' : said },
+}]
+
+const asChatSteps = (done: string[]) => {
+  const ranSomething = done.some((d) => {
+    const c = asCall(d)
+    return !!c && !c.result.startsWith('skipped:')
+  })
+  const messages = done.flatMap((d, i): any[] => {
+    const c = asCall(d)
+    return c
+      ? [
+          { role: 'assistant', content: null, tool_calls: [{ id: `step_${i}`, type: 'function', function: { name: c.name, arguments: c.args } }] },
+          { role: 'tool', tool_call_id: `step_${i}`, content: c.result },
+        ]
+      : [{ role: 'user', content: `[editor note] ${d}` }]
+  })
+  return { ranSomething, messages }
+}
+
+const viaGeminiCompat = async (url: string, key: string, label: string, model: string, context: string, history: any[], user: string, done: string[] = [], activeTools = TOOLS) => {
+  const { ranSomething, messages: steps } = asChatSteps(done)
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      model,
+      tools: activeTools,
+      tool_choice: ranSomething ? 'auto' : 'required',
+      messages: [{ role: 'system', content: SYSTEM }, { role: 'system', content: context }, ...history.slice(-6), { role: 'user', content: user }, ...steps],
+    }),
+  })
+  if (!r.ok) throw new Error(`${label} ${r.status}: ${await r.text()}`)
+  const data = await r.json()
+  addUsage(model.startsWith('google/') ? model.slice('google/'.length) : model, data.usage)
+  const msg = data.choices?.[0]?.message || {}
+  const calls = (msg.tool_calls || []).map((c: any) => ({ action: c.function?.name || 'answer_question', args: parseArgs(c.function?.arguments) }))
+  if (calls.length || !ranSomething) return calls
+  return asFinishResult(String(msg.content || '').trim())
+}
+
+const viaGemini = async (model: string, context: string, history: any[], user: string, done: string[] = [], activeTools = TOOLS) => {
+  const key = getGeminiKey()
+  if (!key) throw new Error('Gemini not configured')
+  return viaGeminiCompat(GEMINI_CHAT_URL, key, 'Gemini', model, context, history, user, done, activeTools)
+}
+
+const viaVertex = async (model: string, context: string, history: any[], user: string, done: string[] = [], activeTools = TOOLS) => {
+  const cfg = getVertexConfig()
+  if (!cfg) throw new Error('Vertex not configured')
+  const eps = vertexEndpoints(cfg)
+  const cleanModel = model.startsWith('vertex:') ? model.slice('vertex:'.length) : model
+  if (!cleanModel.startsWith('claude')) {
+    const target = cleanModel.startsWith('google/') ? cleanModel : `google/${cleanModel}`
+    return viaGeminiCompat(eps.geminiUrl, cfg.token, 'Vertex', target, context, history, user, done, activeTools)
+  }
+  const tools = activeTools.map((t: any, i: number) => ({
+    name: t.function.name,
+    description: t.function.description,
+    input_schema: t.function.parameters,
+    ...(i === activeTools.length - 1 ? { cache_control: { type: 'ephemeral' } } : {}),
+  }))
+  const turns = history.slice(-6).filter((h: any) => h?.content).reduce((acc: any[], h: any) => {
+    if (acc.length && acc[acc.length - 1].role === h.role) acc[acc.length - 1].content += `\n${h.content}`
+    else acc.push({ role: h.role === 'assistant' ? 'assistant' : 'user', content: String(h.content) })
+    return acc
+  }, [])
+  while (turns.length && turns[0].role !== 'user') turns.shift()
+  const last = `${context}\n\nRequest: ${user}`
+  if (turns.length && turns[turns.length - 1].role === 'user') turns[turns.length - 1].content += `\n\n${last}`
+  else turns.push({ role: 'user', content: last })
+  const r = await fetch(eps.anthropicUrl(cleanModel), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.token}` },
+    body: JSON.stringify({
+      anthropic_version: 'vertex-2023-05-31',
+      max_tokens: 2048,
+      tools,
+      tool_choice: { type: 'auto', disable_parallel_tool_use: true },
+      system: [{ type: 'text', text: `${SYSTEM}\nAlways respond by calling exactly one tool.`, cache_control: { type: 'ephemeral' } }],
+      messages: turns,
+    }),
+  })
+  if (!r.ok) throw new Error(`Vertex ${r.status}: ${await r.text()}`)
+  const data = await r.json()
+  addUsage(cleanModel, data.usage)
+  const content = data.content || []
+  const used = content.filter((c: any) => c.type === 'tool_use').map((c: any) => ({ action: c.name, args: parseArgs(c.input) }))
+  const text = content.filter((c: any) => c.type === 'text').map((c: any) => c.text).join('\n').trim()
+  return used.length ? used : [{ action: 'answer_question', args: { answer: text } }]
+}
+
 // gpt-6.x: function tools with reasoning are only served by the Responses API
-const viaResponses = async (model: string, context: string, history: any[], user: string, done: string[] = []) => {
+const viaResponses = async (model: string, context: string, history: any[], user: string, done: string[] = [], activeTools = TOOLS) => {
   // A real tool loop: the steps already run are the model's own tool calls and their results, and after a step the
   // model may answer in plain text, which ends the message. As a "Done so far" text list with a tool call forced every
   // round, the router proposed a step it had just run in 34 of 100 replayed real conversations (client guards then
@@ -771,7 +873,7 @@ const viaResponses = async (model: string, context: string, history: any[], user
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getKey()}` },
     body: JSON.stringify({
       model, reasoning: { effort: 'low' }, tool_choice: ranSomething ? 'auto' : 'required', parallel_tool_calls: false,
-      tools: TOOLS.map((t: any) => ({ type: 'function', name: t.function.name, description: t.function.description, parameters: t.function.parameters })),
+      tools: activeTools.map((t: any) => ({ type: 'function', name: t.function.name, description: t.function.description, parameters: t.function.parameters })),
       input: [{ role: 'system', content: SYSTEM }, { role: 'system', content: context }, ...history.slice(-6), { role: 'user', content: user }, ...steps],
     }),
   })
@@ -783,16 +885,16 @@ const viaResponses = async (model: string, context: string, history: any[], user
   // after a step, plain text and no tool call = the model is done (the end of a tool loop). "DONE" says nothing is
   // left; any other text is for the user (an answer from the file it read, what it could not do)
   const said = (data.output || []).filter((o: any) => o.type === 'message').flatMap((o: any) => o.content || []).map((x: any) => x.text || '').join('\n').trim()
-  return [{ action: 'finish', args: { not_done: said.toLowerCase().split('done').every(x => ![...x].some(ch => ch.trim() && ch !== '.' && ch !== '!')) && said.toLowerCase().startsWith('done') ? '' : said } }]
+  return asFinishResult(said)
 }
 
 // Anthropic Messages API: same tools and rules; the system prompt and tools are marked cacheable
-const viaAnthropic = async (model: string, context: string, history: any[], user: string) => {
+const viaAnthropic = async (model: string, context: string, history: any[], user: string, activeTools = TOOLS) => {
   const key = process.env.ANTHROPIC_API_KEY
   if (!key) throw new Error('ANTHROPIC_API_KEY not set')
-  const tools = TOOLS.map((t: any, i: number) => ({
+  const tools = activeTools.map((t: any, i: number) => ({
     name: t.function.name, description: t.function.description, input_schema: t.function.parameters,
-    ...(i === TOOLS.length - 1 ? { cache_control: { type: 'ephemeral' } } : {}),
+    ...(i === activeTools.length - 1 ? { cache_control: { type: 'ephemeral' } } : {}),
   }))
   // turns must alternate user/assistant and start with the user
   const turns = history.slice(-6).filter((h: any) => h?.content).reduce((acc: any[], h: any) => {
@@ -936,23 +1038,43 @@ async function handler(req: any, res: any) {
       ? `\nPage ${current} is one flat picture. The lines of text painted in it (painted, not text boxes: edit_page rewords, recolours or resizes one by covering it and writing new text over it when it sits on an even colour; marks, shapes, pictures and new text go ON TOP of the page), each with its box in percent of the slide (left, top, width, height): ${String(body.painted).slice(0, 2500)}. A place the user names by those words ("above the page number", "next to the title") is worked out from these boxes: a new picture is still add_image, with that place as its box; a drawn mark (underline, arrow, check) or new text is edit_page.`
       : ''}\n\nDeck:\n${deck}${fileList}${briefFile}${briefText}`
     // per-request model choice is for side-by-side tests only, never in production
-    const model = process.env.VERCEL_ENV !== 'production' && ALLOWED.includes(body.model) ? body.model : MODEL
+    const model = process.env.VERCEL_ENV !== 'production' && ALLOWED.includes(body.model) ? body.model : defaultModel()
     // "Add more colors" after a question about another request got the question again (2026-11-14): a message that
     // asks for something else is a new request
     const pending = body.pending ? `\n\n[Before this message you asked the user a question. Their original request: "${String(body.pending.request).slice(0, 12000)}". You asked: "${String(body.pending.question).slice(0, 300)}". If this message answers it, continue the original request with the answer. If it asks for something else instead, it is a NEW request and the earlier one is dropped: do the new one now, never ask that question again and never mention the earlier request, not in not_done either${Array.isArray(body.pending.done) && body.pending.done.length
       ? `. Already done for it (do not repeat; do what is left): ${body.pending.done.map((d: unknown) => String(d).slice(0, 200)).join(' | ').slice(0, 4000)}` : ''}]` : ''
     const doneText = done.length ? `\n\nDone so far:\n${done.map((d: string, i: number) => `${i + 1}. ${d}`).join('\n')}` : ''
     const user = instruction + pending + doneText
-    const route = (m: string) => m.startsWith('claude') ? viaAnthropic(m, context, history, user)
-      : m.startsWith('gpt-6') ? viaResponses(m, context, history, instruction + pending + (done.length ? '\n\n("Done so far" = the tool calls below and their results: the steps already run for this message, on the deck as it is now. Go through the message part by part (every change asked for, and every question asked): call the next tool for the first part that no step below has done or answered yet (a question is answered with answer_question). Only when no part is left, answer with the single word DONE and no tool call. If a part was not done and cannot be, call finish and say which in not_done.)' : ''), done)
-      : viaOpenAI(m, context, history, user)
-    // routing fallback when Anthropic is unavailable: the cheap model by default (Quanlai, 2026-11-02: cost first);
-    // ROUTER_FALLBACK_MODEL=gpt-6.1-sol routes better (164/220 vs Haiku 157 on the real-prompt eval) at ~10x the price
-    const calls = await route(model).catch(e => {
-      if (!vendorDown(e)) throw e
-      console.error('[deck_chat] Anthropic unavailable, falling back:', String(e.message).slice(0, 160))
-      return route(process.env.ROUTER_FALLBACK_MODEL || FALLBACK_MODEL)
-    })
+    const allowAskUser = !(body.pending && !body.pending.offer && body.pending.question && String(instruction || '').trim().length <= 24)
+    const activeTools = allowAskUser ? TOOLS : TOOLS.filter((t: any) => t.function.name !== 'ask_user')
+    const route = (m: string) => m.startsWith('vertex:') ? viaVertex(m, context, history, user, done, activeTools)
+      : m.startsWith('gemini-') ? viaGemini(m, context, history, user, done, activeTools)
+      : m.startsWith('claude') ? viaAnthropic(m, context, history, user, activeTools)
+      : m.startsWith('gpt-6') ? viaResponses(m, context, history, instruction + pending + (done.length ? '\n\n("Done so far" = the tool calls below and their results: the steps already run for this message, on the deck as it is now. Go through the message part by part (every change asked for, and every question asked): call the next tool for the first part that no step below has done or answered yet (a question is answered with answer_question). Only when no part is left, answer with the single word DONE and no tool call. If a part was not done and cannot be, call finish and say which in not_done.)' : ''), done, activeTools)
+      : viaOpenAI(m, context, history, user, activeTools)
+    // Primary model -> Gemini API fallback (when configured) -> Vertex AI fallback (when configured) -> OpenAI fallback (gpt-6-luna).
+    const chain = [
+      model,
+      ...(getGeminiKey() && !model.startsWith('gemini-') ? [process.env.GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash'] : []),
+      ...(getVertexConfig() ? [process.env.VERTEX_FALLBACK_MODEL || (model.startsWith('gemini-') ? `vertex:${model}` : 'vertex:gemini-2.5-flash')] : []),
+      process.env.ROUTER_FALLBACK_MODEL || FALLBACK_MODEL,
+    ].filter((m, k, arr) => Boolean(m) && arr.indexOf(m) === k)
+
+    let calls: any[] = []
+    let lastErr: unknown = null
+    for (let i = 0; i < chain.length; i++) {
+      try {
+        calls = await route(chain[i])
+        lastErr = null
+        break
+      }
+      catch (e) {
+        lastErr = e
+        if (!vendorDown(e) || i === chain.length - 1) throw e
+        console.error(`[deck_chat] ${chain[i]} unavailable, falling back to ${chain[i + 1]}:`, String((e as Error).message).slice(0, 160))
+      }
+    }
+    if (lastErr) throw lastErr
     await keepLanguage(calls, String(body.instruction || ''))
     res.status(200).json({ calls: calls.length ? calls : [{ action: 'answer_question', args: {} }] })
   }

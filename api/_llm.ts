@@ -12,6 +12,8 @@ const PRICES: [string, [number, number, number]][] = [
   ['gpt-6-astra', [2.5, 0.5, 15]], ['gpt-5.5', [5, 0.5, 30]], ['gpt-5.4-mini', [0.4, 0.04, 4.5]], ['gpt-5.4', [2.5, 0.25, 15]],
   ['gpt-4o-mini', [0.15, 0.075, 0.6]], ['gpt-4o', [2.5, 1.25, 10]],
   ['claude-haiku', [1, 0.1, 5]], ['claude-sonnet', [3, 0.3, 15]], ['claude-opus', [5, 0.5, 25]],
+  ['gemini-2.5-flash', [0.3, 0.03, 2.5]], ['gemini-3-flash', [0.5, 0.05, 3]], ['gemini-3.8-flash', [0.5, 0.05, 3]],
+  ['gemini-2.5-pro', [1.25, 0.125, 10]], ['gemini-3.1-pro', [2, 0.2, 12]],
 ]
 const meter = new AsyncLocalStorage<{ usd: number }>()
 export const addCost = (usd: number) => {
@@ -43,11 +45,38 @@ export const metered = (handler: (req: any, res: any) => Promise<unknown>) => (r
 })
 
 const OPENAI_URL = 'https://api.openai.com/v1/chat/completions'
+export const GEMINI_CHAT_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'
 
 export function getKey(): string {
   const key = process.env.OPENAI_API_KEY
   if (!key) throw new Error('OPENAI_API_KEY not set')
   return key
+}
+
+export function getGeminiKey(): string {
+  return (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim()
+}
+
+export interface VertexConfig {
+  token: string
+  project: string
+  location: string
+}
+
+export function getVertexConfig(): VertexConfig | null {
+  const token = (process.env.GOOGLE_VERTEX_TOKEN || process.env.VERTEX_API_KEY || '').trim()
+  const project = (process.env.VERTEX_PROJECT || process.env.GOOGLE_CLOUD_PROJECT || '').trim()
+  const location = (process.env.VERTEX_LOCATION || 'global').trim()
+  return token && project ? { token, project, location } : null
+}
+
+export function vertexEndpoints(cfg: VertexConfig) {
+  const host = cfg.location === 'global' ? 'aiplatform.googleapis.com' : `${cfg.location}-aiplatform.googleapis.com`
+  const base = `https://${host}`
+  return {
+    geminiUrl: `${base}/v1beta1/projects/${cfg.project}/locations/${cfg.location}/endpoints/openapi/chat/completions`,
+    anthropicUrl: (model: string) => `${base}/v1/projects/${cfg.project}/locations/${cfg.location}/publishers/anthropic/models/${model}:rawPredict`,
+  }
 }
 
 interface ChatOpts {
@@ -92,10 +121,39 @@ async function claude(messages: any[], opts: ChatOpts): Promise<string> {
 // Anthropic down or out of credit (2026-11-02: "credit balance is too low" took the whole chat down): the same call on
 // OpenAI's cheap model, so the editor degrades instead of failing.
 export const FALLBACK_MODEL = process.env.FALLBACK_MODEL || 'gpt-6-luna'
-export const vendorDown = (e: unknown) => /Anthropic (400|401|402|403|429|5\d\d)/.test(String((e as Error)?.message || e))
+const DOWN_STATUS = ['400', '401', '402', '403', '429', '500', '502', '503', '504']
+const DOWN_VENDORS = ['anthropic ', 'gemini ', 'vertex ', 'openai ']
+const DOWN_HINTS = ['not set', 'not configured', 'rate limit', 'quota', 'credit', 'exceeded']
+
+export const vendorDown = (e: unknown) => {
+  const low = String((e as Error)?.message || e).toLowerCase()
+  if (DOWN_HINTS.some(h => low.includes(h))) return true
+  return DOWN_VENDORS.some(v => low.includes(v) && DOWN_STATUS.some(code => low.includes(`${v}${code}`)))
+}
+
+async function callOpenAICompat(url: string, key: string, providerLabel: string, model: string, messages: any[], opts: ChatOpts, fallbackTemp: number): Promise<string> {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${key}`,
+    },
+    body: JSON.stringify({
+      model,
+      ...params(opts, model, fallbackTemp),
+      messages,
+      ...(opts.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+    }),
+  })
+  if (!res.ok) throw new Error(`${providerLabel} ${res.status}: ${await res.text()}`)
+  const data = await res.json()
+  addUsage(model, data.usage)
+  return data.choices?.[0]?.message?.content ?? ''
+}
 
 export async function chat(messages: any[], opts: ChatOpts = {}): Promise<string> {
-  if (opts.model?.startsWith('claude')) {
+  const m = opts.model || DEFAULT_MODEL
+  if (m.startsWith('claude')) {
     try {
       return await claude(messages, opts)
     }
@@ -105,23 +163,30 @@ export async function chat(messages: any[], opts: ChatOpts = {}): Promise<string
       opts = { ...opts, model: FALLBACK_MODEL }
     }
   }
-  const res = await fetch(OPENAI_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${getKey()}`,
-    },
-    body: JSON.stringify({
-      model: opts.model || DEFAULT_MODEL,
-      ...params(opts, opts.model || DEFAULT_MODEL, 0.4),
-      messages,
-      ...(opts.jsonMode ? { response_format: { type: 'json_object' } } : {}),
-    }),
-  })
-  if (!res.ok) throw new Error(`OpenAI ${res.status}: ${await res.text()}`)
-  const data = await res.json()
-  addUsage(opts.model || DEFAULT_MODEL, data.usage)
-  return data.choices?.[0]?.message?.content ?? ''
+  else if (m.startsWith('gemini-')) {
+    try {
+      const gKey = getGeminiKey()
+      if (!gKey) throw new Error('Gemini not configured')
+      return await callOpenAICompat(GEMINI_CHAT_URL, gKey, 'Gemini', m, messages, opts, 0.4)
+    }
+    catch (e) {
+      if (!vendorDown(e)) throw e
+      console.error('[llm] Gemini unavailable, trying fallback:', String((e as Error).message).slice(0, 160))
+      const vtx = getVertexConfig()
+      if (vtx) {
+        try {
+          return await callOpenAICompat(vertexEndpoints(vtx).geminiUrl, vtx.token, 'Vertex', `google/${m}`, messages, opts, 0.4)
+        }
+        catch (ve) {
+          if (!vendorDown(ve)) throw ve
+          console.error('[llm] Vertex unavailable, falling back to OpenAI:', String((ve as Error).message).slice(0, 160))
+        }
+      }
+      opts = { ...opts, model: FALLBACK_MODEL }
+    }
+  }
+  const useModel = opts.model || DEFAULT_MODEL
+  return callOpenAICompat(OPENAI_URL, getKey(), 'OpenAI', useModel, messages, opts, 0.4)
 }
 
 // Streaming chat completion → invokes onDelta(textChunk) for each content delta.

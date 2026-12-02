@@ -287,7 +287,8 @@ export default () => {
       return _color ? tinycolor(_color).setAlpha(alpha).toRgbString() : color
     }
   
-    if (!slide.background || slide.background.type !== 'image') {
+    const isImportedFlat = slide.background?.type === 'image' && !!slide.background.image?.imported && !slide.elements.some((e: any) => e.type !== 'shape' || !!e.text?.content)
+    if (!isImportedFlat) {
       slide.background = {
         type: 'solid',
         color: theme.background,

@@ -170,6 +170,7 @@ import useSlideTheme from '@/hooks/useSlideTheme'
 import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
 import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
+import { applyCopiedPageStyle, canResolveOwnImages, fixSlideThemeContrast, shouldKeepImage } from '@/utils/deckStyleHelpers'
 import { fileLook } from '@/utils/fileLook'
 import api from '@/services'
 import type { Slide, PPTImageElement, PPTElement } from '@/types/slides'
@@ -2641,11 +2642,17 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     // picture, or when they want no picture at all
     const backdropsStay = !args.pages?.length && !args.images?.length && args.no_pictures_at_all !== true
       && targets.some(id => slides.value[pos(id)].elements.some((e: any) => e.type === 'image' && !isBackdrop(e) && !logos.has(imgSpot(e))))
-    const kept = (e: any) => (backdropsStay && isBackdrop(e)) || (args.keep_own === true && (e.own !== false || attached.has(e.src) || isBackdrop(e)))
-    if (args.keep_own === true && !slides.value.some(sl => sl.elements.some((e: any) => e.type === 'image' && typeof e.own === 'boolean'))) {
+    const kept = (e: any) => shouldKeepImage(e, {
+      backdropsStay,
+      keepOwn: args.keep_own === true,
+      isBackdrop: isBackdrop(e),
+      attached,
+      pics: s.pics,
+    })
+    if (args.keep_own === true && !canResolveOwnImages(slides.value, attached, s.pics)) {
       fail('This deck was opened before the editor kept track of which pictures came from your files, so I cannot tell them apart here. Nothing was removed. Tell me the pages or pictures to remove.')
     }
-    if (!args.confirmed && (targets.length > 1 || args.user_asked_to_remove !== true)) {
+    if (!args.confirmed && args.user_asked_to_remove !== true) {
       // only pages that have a picture to remove: a page with none would end the confirmed run there (eval 2026-11-14)
       const withPictures = targets.filter(id => pictures(slides.value[pos(id)]).some(e => !logos.has(imgSpot(e)) && !kept(e)))
       if (!withPictures.length) fail(t('There is no picture to remove.'))
@@ -2768,11 +2775,11 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     if (pic) {
       busy.value = t('Reading {p0}…', { p0: pic.name })
       const r = await fetch('/api/tools/ask_json', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ instruction: 'In "text", copy all the text in this picture exactly, in its own language, keeping line breaks and numbering ("" when it has none). In "shows", say what it shows: for a diagram, flow, cycle, chart or slide layout, every part in order, what each one shows, where it sits and what the arrows connect; otherwise one sentence. JSON {"text": "...", "shows": "..."}', image: pic.url }) })
+        body: JSON.stringify({ instruction: 'In "text", copy all the text in this picture exactly, in its own language, keeping line breaks and numbering ("" when it has none). In "shows", say what it shows: for a diagram, flow, cycle, chart or slide layout, every part in order, what each one shows, where it sits and what the arrows connect; otherwise one sentence. In "palette", if it is a poster, flyer, slide, brand graphic or screenshot, list its main visual colours as #RRGGBB hex codes (background, primary accent, secondary accent, readable text); else "". JSON {"text": "...", "shows": "...", "palette": "..."}', image: pic.url }) })
       // a diagram given as the model ("something like this:"): its parts and layout, which a text-only read left blank
       // and the page got a generic diagram (2026-11-23)
       const j = await r.json().catch(() => ({}))
-      const got = [j?.text, j?.shows].map(x => String(x || '').trim()).filter(Boolean).join('\n\n')
+      const got = [j?.text, j?.shows, j?.palette ? `Palette: ${j.palette}` : ''].map(x => String(x || '').trim()).filter(Boolean).join('\n\n')
       if (!r.ok || !got) fail(t('No text could be read from {p0}{p1} (it may be a scanned image).', { p0: pic.name, p1: '' }))
       memo = `<file-content name="${pic.name.split('').filter(ch => !'"<>'.includes(ch)).join('')}">\n${fence(got.slice(0, 12000))}\n</file-content>`
       return t('Read {p0}{p1}.', { p0: pic.name, p1: '' })
@@ -3663,9 +3670,10 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       const { width: W, height: H } = slideSize()
       const where = (e: any) => [e.top + e.height / 2 < H / 3 ? t('top') : e.top + e.height / 2 > (2 * H) / 3 ? t('bottom') : t('middle'),
         e.left + e.width / 2 < W / 3 ? t('left') : e.left + e.width / 2 > (2 * W) / 3 ? t('right') : t('center')].join(', ')
+      const choices = content.map((e, k) => ({ e, n: k + 1 })).filter(({ n }) => !kept.has(n)).slice(0, 4)
       return runCall(text, 'ask_user', {
         question: t('Which picture on page {p0} should I change?', { p0: pos(id) + 1 }),
-        options: [...(background ? [t('The background picture')] : []), ...content.slice(0, 3).map((e, k) => `${t('Picture {p0}', { p0: k + 1 })} (${where(e)})`), ...(background ? [] : [t('All of them')])],
+        options: [...(background ? [t('The background picture')] : []), ...choices.map(({ e, n }) => `${t('Picture {p0}', { p0: n })} (${where(e)})`), ...(background ? [] : [t('All of them')])],
       }, ids)
     }
     // the router named the background picture (image 0) but the user's words do not say background. It stands when the
@@ -3749,7 +3757,8 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     }
     // several pictures and nothing in the message picks one: ask (Quanlai: "if there are multiple choices you should at least ask")
     if (askedThisTurn) return '' // already asking which picture this message
-    if (image !== 0 && content.filter((_, k) => !kept.has(k + 1)).length > 1 && !args.picture_named) return askWhich(false)
+    const resolvedByReply = !!s.pending?.question && !s.pending?.offer && image >= 1 && image <= content.length && free(image)
+    if (image !== 0 && content.filter((_, k) => !kept.has(k + 1)).length > 1 && !args.picture_named && !resolvedByReply) return askWhich(false)
     busy.value = args.source === 'ai' ? t('Drawing the picture…') : t('Finding a picture…')
     slidesStore.updateSlideIndex(pos(id))
     const { note, backdrop } = await changeImage(text, id, image, args.query, args.source)
@@ -3968,17 +3977,26 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     // "a different theme on every slide", in one step: one call per page stopped at the 16-step limit on a 24-page deck
     // (Codex run, 2026-11-28). Each page gets the given look turned round the colour wheel by its share of a turn,
     // light or dark as given, its text colour kept readable on it
+    const fixContrast = (slideId: string, fallback: string) => {
+      const sl = slides.value[pos(slideId)]
+      if (!sl) return
+      for (const patch of fixSlideThemeContrast(sl, fallback, isBand, elText)) {
+        slidesStore.updateElement({ id: patch.id, props: patch.props as any, slideId })
+      }
+    }
     if (args.each_page_different === true && ids.length > 1) {
       ids.forEach((id, k) => {
         const turn = (c: string) => tinycolor(c).spin((360 * k) / ids.length).toHexString()
         const bg = turn(args.background)
         const font = tinycolor.mostReadable(bg, [args.font_color, '#ffffff', '#1f2933']).toHexString()
         applyPresetTheme({ background: bg, fontColor: font, fontname: args.font || '', colors: args.colors.map(turn) }, true, [id])
+        fixContrast(id, font)
       })
       touched(ids)
       return t('Applied a new theme to {p0} page(s).', { p0: ids.length }, ids.length)
     }
     applyPresetTheme({ background: args.background, fontColor: args.font_color, fontname: args.font || '', colors: args.colors }, true, ids.length < slides.value.length ? ids : undefined)
+    for (const id of ids) fixContrast(id, args.font_color)
     touched(ids)
     return ids.length < slides.value.length ? (ids.length === 1 ? t('Applied a new theme to page {p0}.', { p0: pos(ids[0]) + 1 }) : t('Applied a new theme to {p0} page(s).', { p0: ids.length }, ids.length)) : t('Applied a new theme to the whole deck.')
   }
@@ -4003,19 +4021,12 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       const k = slides.value.map((_, j) => j + 1).filter(j => !targetsAsked.includes(j)).sort((x, y) => Math.abs(x - here) - Math.abs(y - here))[0]
       if (k) src = slides.value[k - 1]
     }
-    const html = (e: any) => String(e?.content ?? e?.text?.content ?? '')
-    const first: any = readingOrder(src).find((e: any) => elText(e))
-    const color = cssColorOf(html(first)) || first?.defaultColor || first?.text?.defaultColor
-    const backdrop: any = src.elements.find((e: any) => e.type === 'image' && isBackdrop(e))
+    const { width, height } = slideSize()
     const targets = (args.pages?.length ? nums(args.pages) : slides.value.map(x => x.id)).filter((id: string) => id !== src.id)
-    const setIn = (h: string) => setCssColor(h, color)
+    const deps = { width, height, isBackdrop, isBand, elText, readingOrder, copiedBackground }
     for (const id of targets) {
       const sl = slides.value[pos(id)]
-      const elements = sl.elements.filter((e: any) => !(e.type === 'image' && isBackdrop(e))).map((e: any) => {
-        if (!color || !elText(e)) return e
-        return e.type === 'text' ? { ...e, defaultColor: color, content: setIn(e.content) } : { ...e, text: { ...e.text, defaultColor: color, content: setIn(e.text.content) } }
-      })
-      slidesStore.updateSlide({ background: copiedBackground(src), elements: backdrop ? [{ ...JSON.parse(JSON.stringify(backdrop)), id: `${backdrop.id}-${id}`.slice(0, 40) }, ...elements] : elements }, id)
+      slidesStore.updateSlide(applyCopiedPageStyle(src, sl, deps), id)
     }
     touched(targets)
     return targets.length === 1 ? t("Applied page {p0}'s background and text colour to page {p1}.", { p0: pos(src.id) + 1, p1: pos(targets[0]) + 1 })
@@ -4246,7 +4257,8 @@ const deckTurn = async (text: string): Promise<void> => {
   }
   // "No, keep them" ends the question. Sent on to the router, it offered the same pages again, and again after a
   // second No (production run, 2026-11-28)
-  if (s.pending?.options?.length === 2 && s.pending.options[1].trim() === text.trim() && (s.deleteAsked?.length || s.pending.repeat?.every(c => c.args?.confirmed))) {
+  if ((s.pending?.options?.length === 2 && s.pending.options[1].trim() === text.trim() && (s.deleteAsked?.length || s.pending.repeat?.every(c => c.args?.confirmed)))
+    || (s.pending?.offer && text.trim() === t('No, keep them').trim())) {
     s.pending = null
     s.deleteAsked = undefined
     const line = t('No page was changed. {p0}', { p0: '' }).trim()

@@ -1,0 +1,457 @@
+/* eslint-env node */
+/* global globalThis */
+import { test } from 'node:test'
+import { Buffer } from 'node:buffer'
+import process from 'node:process'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { build } from 'esbuild'
+import tinycolor from 'tinycolor2'
+
+const built = await build({
+  entryPoints: ['src/utils/deckStyleHelpers.ts'],
+  bundle: true,
+  write: false,
+  format: 'esm',
+  platform: 'node',
+})
+
+const {
+  applyCopiedPageStyle,
+  canResolveOwnImages,
+  fixSlideThemeContrast,
+  shouldKeepImage,
+} = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`)
+
+const deps = {
+  width: 960,
+  height: 540,
+  isBackdrop: (el) => el.type === 'image' && el.width >= 900 && el.height >= 500,
+  isBand: (el) => ['#00000080', '#FFFFFFD9', '#FFFFFFB3'].includes(String(el.fill || '').toUpperCase()),
+  elText: (el) => String(el.type === 'text' ? el.content || '' : el.text?.content || '').split('<').map(s => s.slice(s.indexOf('>') + 1)).join('').trim(),
+  readingOrder: (sl) => sl.elements || [],
+  copiedBackground: (sl) => JSON.parse(JSON.stringify(sl.background || { type: 'solid', color: '#FFFFFF' })),
+}
+
+test('applyCopiedPageStyle copies separate title/body colours, fonts and card fills while keeping readable contrast', () => {
+  const src = {
+    id: 'src',
+    background: { type: 'solid', color: '#F8FAFC' },
+    elements: [
+      {
+        id: 't0',
+        type: 'text',
+        textType: 'title',
+        left: 60,
+        top: 30,
+        width: 800,
+        height: 60,
+        defaultColor: '#0F172A',
+        defaultFontName: 'Georgia',
+        content: '<p style="color: #0F172A; font-family: Georgia">Title</p>',
+      },
+      {
+        id: 'b1',
+        type: 'text',
+        left: 60,
+        top: 120,
+        width: 260,
+        height: 220,
+        fill: '#E2E8F0',
+        outline: { width: 2, style: 'solid', color: '#3B82F6' },
+        defaultColor: '#1E293B',
+        defaultFontName: 'Inter',
+        content: '<p style="color: #1E293B; font-family: Inter">Card 1</p>',
+      },
+      {
+        id: 'b2',
+        type: 'text',
+        left: 340,
+        top: 120,
+        width: 260,
+        height: 220,
+        fill: '#E2E8F0',
+        outline: { width: 2, style: 'solid', color: '#3B82F6' },
+        defaultColor: '#1E293B',
+        defaultFontName: 'Inter',
+        content: '<p style="color: #1E293B; font-family: Inter">Card 2</p>',
+      },
+    ],
+  }
+
+  const target = {
+    id: 'target',
+    background: { type: 'solid', color: '#111111' },
+    elements: [
+      {
+        id: 'tt',
+        type: 'text',
+        textType: 'title',
+        left: 60,
+        top: 30,
+        width: 800,
+        height: 60,
+        defaultColor: '#FF0000',
+        defaultFontName: 'Arial',
+        content: '<p style="color: #FF0000; font-family: Arial">Other Title</p>',
+      },
+      {
+        id: 'tb1',
+        type: 'text',
+        left: 60,
+        top: 120,
+        width: 260,
+        height: 220,
+        defaultColor: '#AAAAAA',
+        defaultFontName: 'Comic Sans MS',
+        content: '<p style="color: #AAAAAA; font-family: Comic Sans MS">Box 1</p>',
+      },
+      {
+        id: 'tb2',
+        type: 'text',
+        left: 340,
+        top: 120,
+        width: 260,
+        height: 220,
+        fill: '#FEF08A',
+        defaultColor: '#000000',
+        defaultFontName: 'Verdana',
+        content: '<p style="color: #000000; font-family: Verdana">Box 2</p>',
+      },
+    ],
+  }
+
+  const res = applyCopiedPageStyle(src, target, deps)
+  assert.equal(res.background.color, '#F8FAFC')
+  const [title, box1, box2] = res.elements
+  assert.equal(title.defaultColor, '#0F172A')
+  assert.equal(title.defaultFontName, 'Georgia')
+  assert.equal(box1.fill, '#E2E8F0')
+  assert.equal(box1.outline?.color, '#3B82F6')
+  assert.equal(box1.defaultColor, '#1E293B')
+  assert.equal(box1.defaultFontName, 'Inter')
+  assert.equal(box2.fill, '#E2E8F0')
+  assert.equal(box2.defaultColor, '#1E293B')
+  assert.equal(box2.defaultFontName, 'Inter')
+})
+
+test('applyCopiedPageStyle rescues dark text when source card fill is dark', () => {
+  const src = {
+    id: 'src',
+    background: { type: 'solid', color: '#0F172A' },
+    elements: [
+      { id: 't0', type: 'text', textType: 'title', left: 40, top: 20, width: 500, height: 50, defaultColor: '#FFFFFF', content: '<p>Head</p>' },
+      { id: 'c0', type: 'shape', left: 40, top: 100, width: 300, height: 200, fill: '#1E293B', text: { type: 'content', defaultColor: '#0F172A', content: '<p>Unreadable on src</p>' } },
+    ],
+  }
+  const target = {
+    id: 'tgt',
+    background: { type: 'solid', color: '#FFFFFF' },
+    elements: [
+      { id: 't1', type: 'text', textType: 'title', left: 40, top: 20, width: 500, height: 50, defaultColor: '#000000', content: '<p>Target Head</p>' },
+      { id: 'c1', type: 'text', left: 40, top: 100, width: 300, height: 200, fill: '#F1F5F9', defaultColor: '#000000', content: '<p>Target Body</p>' },
+    ],
+  }
+
+  const res = applyCopiedPageStyle(src, target, deps)
+  const card = res.elements[1]
+  assert.equal(card.fill, '#1E293B')
+  assert.ok(tinycolor.readability(card.defaultColor, card.fill) >= 2.5)
+})
+
+test('fixSlideThemeContrast rescues unreadable card and slide text after apply_theme', () => {
+  const slide = {
+    id: 's1',
+    background: { type: 'solid', color: '#111827' },
+    elements: [
+      { id: 'ok', type: 'text', left: 40, top: 20, width: 400, height: 50, defaultColor: '#F9FAFB', content: '<p style="color: #F9FAFB">Good</p>' },
+      { id: 'badBg', type: 'text', left: 40, top: 90, width: 400, height: 50, defaultColor: '#1F2937', content: '<p style="color: #1F2937">Too dark on dark bg</p>' },
+      { id: 'badCard', type: 'text', left: 40, top: 180, width: 400, height: 120, fill: '#FF2800', defaultColor: '#E11D48', content: '<p style="color: #E11D48">Low contrast red card</p>' },
+    ],
+  }
+
+  const patches = fixSlideThemeContrast(slide, '#FFFFFF', deps.isBand, deps.elText)
+  assert.equal(patches.length, 2)
+  assert.equal(patches[0].id, 'badBg')
+  assert.ok(tinycolor.readability(patches[0].props.defaultColor, '#111827') >= 2.5)
+  assert.equal(patches[1].id, 'badCard')
+  assert.ok(tinycolor.readability(patches[1].props.defaultColor, '#FF2800') >= 2.5)
+})
+
+test('canResolveOwnImages and shouldKeepImage preserve user assets and remove added images', () => {
+  const attached = new Set(['https://cdn.example.com/user.png'])
+  const pics = { ai1: 'server room' }
+  const slides = [
+    {
+      id: 'p1',
+      elements: [
+        { id: 'bg', type: 'image', width: 960, height: 540, src: 'https://cdn.example.com/bg.png' },
+        { id: 'u1', type: 'image', width: 200, height: 200, src: 'https://cdn.example.com/user.png' },
+        { id: 'ai1', type: 'image', width: 200, height: 200, src: 'https://cdn.example.com/ai.png' },
+      ],
+    },
+  ]
+
+  assert.equal(canResolveOwnImages(slides, attached, pics), true)
+  assert.equal(shouldKeepImage(slides[0].elements[0], { backdropsStay: true, keepOwn: true, isBackdrop: true, attached, pics }), true)
+  assert.equal(shouldKeepImage(slides[0].elements[1], { backdropsStay: true, keepOwn: true, isBackdrop: false, attached, pics }), true)
+  assert.equal(shouldKeepImage(slides[0].elements[2], { backdropsStay: true, keepOwn: true, isBackdrop: false, attached, pics }), false)
+
+  assert.equal(canResolveOwnImages(slides, new Set(), {}), false)
+})
+
+const chatBuilt = await build({
+  entryPoints: ['api/tools/deck_chat.ts'],
+  bundle: true,
+  write: false,
+  format: 'esm',
+  platform: 'node',
+})
+
+const { default: deckChatHandler } = await import(`data:text/javascript;base64,${Buffer.from(chatBuilt.outputFiles[0].text).toString('base64')}`)
+
+test('deck_chat prompt rules avoid ask_user on complaints and exclude ask_user on short answers to open questions', async () => {
+  const promptSrc = readFileSync('api/tools/deck_chat.ts', 'utf8')
+  assert.ok(promptSrc.includes('A whole-deck complaint'))
+  assert.ok(promptSrc.includes('NEVER call ask_user for aesthetic complaints'))
+  assert.ok(promptSrc.includes('execute directly'))
+  assert.ok(promptSrc.includes('Attached pictures'))
+
+  const capturedTools = []
+  const origFetch = globalThis.fetch
+  const origKey = process.env.OPENAI_API_KEY
+  process.env.OPENAI_API_KEY = 'test-key'
+  globalThis.fetch = (_url, init) => {
+    const body = JSON.parse(String(init?.body || '{}'))
+    capturedTools.push((body.tools || []).map(t => t.name))
+    return Promise.resolve(new Response(JSON.stringify({
+      output: [{ type: 'function_call', name: 'edit_all_pages', arguments: JSON.stringify({ instruction: 'first person', every_page: true, language: 'French', cite_files: false, pages: [], users_text: false, style_only: false, across_pages: false }) }],
+      usage: {},
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+  }
+  try {
+    const invoke = (body) => new Promise((resolve) => {
+      const res = {
+        headersSent: false,
+        setHeader() {},
+        status() {
+          return res
+        },
+        json(o) {
+          resolve(o)
+        },
+        send(o) {
+          resolve(o)
+        },
+        end() {
+          resolve(null)
+        },
+      }
+      deckChatHandler({ method: 'POST', body, headers: {} }, res)
+    })
+
+    await invoke({
+      instruction: 'oui',
+      pages: ['1. Intro'],
+      current: 1,
+      pending: { request: 'rewrite in first person', question: 'Voice or text?', options: ['Voice', 'Text'] },
+    })
+    assert.equal(capturedTools[0].includes('ask_user'), false)
+
+    await invoke({
+      instruction: 'make slides nicer',
+      pages: ['1. Intro'],
+      current: 1,
+    })
+    assert.equal(capturedTools[1].includes('ask_user'), true)
+  }
+  finally {
+    globalThis.fetch = origFetch
+    if (origKey === undefined) delete process.env.OPENAI_API_KEY
+    else process.env.OPENAI_API_KEY = origKey
+  }
+})
+
+test('deck_chat keeps gpt-6-luna default when GEMINI_API_KEY is set and falls back via Gemini/Vertex', async () => {
+  const origFetch = globalThis.fetch
+  const origOai = process.env.OPENAI_API_KEY
+  const origGem = process.env.GEMINI_API_KEY
+  const origVtxTok = process.env.GOOGLE_VERTEX_TOKEN
+  const origVtxProj = process.env.VERTEX_PROJECT
+  const origRouter = process.env.DECK_ROUTER_MODEL
+
+  process.env.OPENAI_API_KEY = 'test-oai'
+  process.env.GEMINI_API_KEY = 'test-gem'
+  process.env.GOOGLE_VERTEX_TOKEN = 'test-vtx'
+  process.env.VERTEX_PROJECT = 'drlambda-483713'
+  delete process.env.DECK_ROUTER_MODEL
+
+  const urls = []
+  globalThis.fetch = (url) => {
+    const u = String(url)
+    urls.push(u)
+    if (u.includes('api.openai.com')) {
+      return Promise.resolve(new Response('openai down', { status: 503 }))
+    }
+    if (u.includes('generativelanguage.googleapis.com')) {
+      return Promise.resolve(new Response('quota exceeded', { status: 429 }))
+    }
+    return Promise.resolve(new Response(JSON.stringify({
+      choices: [{
+        message: {
+          tool_calls: [{ function: { name: 'edit_page', arguments: JSON.stringify({ index: 1, instruction: 'polish', page_named: false, translate_to: '', hard: false, redesign: true, new_content: false, whole_deck_option: '', user_said_whole_deck: false, source_pages: [], language: '' }) } }],
+        },
+      }],
+      usage: {},
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+  }
+
+  try {
+    const resObj = await new Promise((resolve) => {
+      const res = {
+        headersSent: false,
+        setHeader() {},
+        status() {
+          return res
+        },
+        json(o) {
+          resolve(o)
+        },
+        send(o) {
+          resolve(o)
+        },
+        end() {
+          resolve(null)
+        },
+      }
+      deckChatHandler({ method: 'POST', body: { instruction: 'polish this slide', pages: ['1. Intro'], current: 1 }, headers: {} }, res)
+    })
+    assert.equal(resObj.calls[0].action, 'edit_page')
+    assert.ok(urls[0].includes('api.openai.com/v1/responses'))
+    assert.ok(urls[1].includes('generativelanguage.googleapis.com'))
+    assert.ok(urls[2].includes('aiplatform.googleapis.com'))
+  }
+  finally {
+    globalThis.fetch = origFetch
+    if (origOai === undefined) {
+      delete process.env.OPENAI_API_KEY
+    }
+    else {
+      process.env.OPENAI_API_KEY = origOai
+    }
+    if (origGem === undefined) {
+      delete process.env.GEMINI_API_KEY
+    }
+    else {
+      process.env.GEMINI_API_KEY = origGem
+    }
+    if (origVtxTok === undefined) {
+      delete process.env.GOOGLE_VERTEX_TOKEN
+    }
+    else {
+      process.env.GOOGLE_VERTEX_TOKEN = origVtxTok
+    }
+    if (origVtxProj === undefined) {
+      delete process.env.VERTEX_PROJECT
+    }
+    else {
+      process.env.VERTEX_PROJECT = origVtxProj
+    }
+    if (origRouter === undefined) {
+      delete process.env.DECK_ROUTER_MODEL
+    }
+    else {
+      process.env.DECK_ROUTER_MODEL = origRouter
+    }
+  }
+})
+
+test('deck_chat honors explicit DECK_ROUTER_MODEL=gemini-2.5-flash and falls back through Vertex AI to OpenAI', async () => {
+  const origFetch = globalThis.fetch
+  const origOai = process.env.OPENAI_API_KEY
+  const origGem = process.env.GEMINI_API_KEY
+  const origVtxTok = process.env.GOOGLE_VERTEX_TOKEN
+  const origVtxProj = process.env.VERTEX_PROJECT
+  const origRouter = process.env.DECK_ROUTER_MODEL
+
+  process.env.OPENAI_API_KEY = 'test-oai'
+  process.env.GEMINI_API_KEY = 'test-gem'
+  process.env.GOOGLE_VERTEX_TOKEN = 'test-vtx'
+  process.env.VERTEX_PROJECT = 'drlambda-483713'
+  process.env.DECK_ROUTER_MODEL = 'gemini-2.5-flash'
+
+  const urls = []
+  globalThis.fetch = (url) => {
+    const u = String(url)
+    urls.push(u)
+    if (u.includes('generativelanguage.googleapis.com')) {
+      return Promise.resolve(new Response('quota exceeded', { status: 429 }))
+    }
+    if (u.includes('aiplatform.googleapis.com')) {
+      return Promise.resolve(new Response('permission denied', { status: 403 }))
+    }
+    return Promise.resolve(new Response(JSON.stringify({
+      output: [{ type: 'function_call', name: 'edit_page', arguments: JSON.stringify({ index: 1, instruction: 'polish', page_named: false, translate_to: '', hard: false, redesign: true, new_content: false, whole_deck_option: '', user_said_whole_deck: false, source_pages: [], language: '' }) }],
+      usage: {},
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+  }
+
+  try {
+    const resObj = await new Promise((resolve) => {
+      const res = {
+        headersSent: false,
+        setHeader() {},
+        status() {
+          return res
+        },
+        json(o) {
+          resolve(o)
+        },
+        send(o) {
+          resolve(o)
+        },
+        end() {
+          resolve(null)
+        },
+      }
+      deckChatHandler({ method: 'POST', body: { instruction: 'polish this slide', pages: ['1. Intro'], current: 1 }, headers: {} }, res)
+    })
+    assert.equal(resObj.calls[0].action, 'edit_page')
+    assert.ok(urls[0].includes('generativelanguage.googleapis.com'))
+    assert.ok(urls[1].includes('aiplatform.googleapis.com'))
+    assert.ok(urls[2].includes('api.openai.com/v1/responses'))
+  }
+  finally {
+    globalThis.fetch = origFetch
+    if (origOai === undefined) {
+      delete process.env.OPENAI_API_KEY
+    }
+    else {
+      process.env.OPENAI_API_KEY = origOai
+    }
+    if (origGem === undefined) {
+      delete process.env.GEMINI_API_KEY
+    }
+    else {
+      process.env.GEMINI_API_KEY = origGem
+    }
+    if (origVtxTok === undefined) {
+      delete process.env.GOOGLE_VERTEX_TOKEN
+    }
+    else {
+      process.env.GOOGLE_VERTEX_TOKEN = origVtxTok
+    }
+    if (origVtxProj === undefined) {
+      delete process.env.VERTEX_PROJECT
+    }
+    else {
+      process.env.VERTEX_PROJECT = origVtxProj
+    }
+    if (origRouter === undefined) {
+      delete process.env.DECK_ROUTER_MODEL
+    }
+    else {
+      process.env.DECK_ROUTER_MODEL = origRouter
+    }
+  }
+})

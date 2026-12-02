@@ -1,0 +1,301 @@
+import tinycolor from 'tinycolor2'
+import type { Slide } from '../types/slides'
+import { cssColorOf, fontFamilyOf, setCssColor, setFontFamily } from './plainText'
+
+export interface StyleHelperDeps {
+  width: number
+  height: number
+  isBackdrop: (el: any) => boolean
+  isBand: (el: any) => boolean
+  elText: (el: any) => string
+  readingOrder: (sl: Slide) => any[]
+  copiedBackground: (sl: Slide) => any
+}
+
+export interface SourcePageStyle {
+  bgColor: string
+  backdrop: any | null
+  titleColor: string
+  bodyColor: string
+  titleFont: string
+  bodyFont: string
+  boxFill: string
+  boxOutline: any | null
+  bodyHasBoxFill: boolean
+  cardTextColor: string
+}
+
+const cleanFontName = (raw: string) =>
+  String(raw || '').split('&quot;').join('').trim().slice(0, 60)
+
+const isVisibleColor = (c: any, minAlpha = 0.15) =>
+  !!c && tinycolor(c).isValid() && tinycolor(c).getAlpha() >= minAlpha
+
+const elementHtml = (el: any) => String(el?.type === 'text' ? el?.content ?? '' : el?.text?.content ?? '')
+
+const extractTextStyle = (el: any) => {
+  if (!el) return { color: '', font: '' }
+  const html = elementHtml(el)
+  const color = cssColorOf(html) || String(el?.defaultColor || el?.text?.defaultColor || '').trim()
+  const font = cleanFontName(fontFamilyOf(html) || String(el?.defaultFontName || el?.text?.defaultFontName || ''))
+  return { color, font }
+}
+
+const solidOrGradientColor = (bg: any): string => {
+  if (!bg) return ''
+  if (bg.type === 'solid' && isVisibleColor(bg.color, 0.5)) return String(bg.color)
+  if (bg.type === 'gradient' && Array.isArray(bg.gradient?.colors) && bg.gradient.colors.length) {
+    const first = bg.gradient.colors[0]?.color
+    if (isVisibleColor(first, 0.5)) return String(first)
+  }
+  return ''
+}
+
+const isFullSlideLayer = (el: any, width: number, height: number) =>
+  Number(el?.width || 0) >= width * 0.95 && Number(el?.height || 0) >= height * 0.95
+
+const overlapFraction = (a: any, b: any) => {
+  const area = Number(a.width || 0) * Number(a.height || 0)
+  if (area <= 0) return 0
+  const w = Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left)
+  const h = Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top)
+  if (w <= 0 || h <= 0) return 0
+  return (w * h) / area
+}
+
+/** Pick the dominant opaque color directly behind a text element, if any. */
+export const surfaceBehindElement = (
+  el: any,
+  elements: any[],
+  bgColor: string,
+  isBand: (x: any) => boolean,
+): string => {
+  if (isVisibleColor(el?.fill, 0.7) && !el?.gradient && !el?.pattern && !isBand(el)) {
+    return String(el.fill)
+  }
+  const idx = elements.indexOf(el)
+  const under = (idx >= 0 ? elements.slice(0, idx) : elements)
+    .slice()
+    .reverse()
+    .find((x: any) =>
+      x !== el
+      && overlapFraction(el, x) >= 0.3
+      && (x.type === 'image'
+        ? x.filters?.opacity !== '0%'
+        : x.type === 'shape' && (!!x.gradient || !!x.pattern || isVisibleColor(x.fill, 0.1))))
+  if (under) {
+    if (under.type === 'shape' && !under.gradient && !under.pattern && isVisibleColor(under.fill, 0.7)) {
+      return String(under.fill)
+    }
+    return ''
+  }
+  return bgColor
+}
+
+/** Keep requested text color when readable on `surface`, or substitute the highest-contrast fallback. */
+export const pickReadableColor = (desiredColor: string, surface: string, minRatio = 2.5): string => {
+  if (!desiredColor || !tinycolor(desiredColor).isValid()) return desiredColor
+  if (!surface || !isVisibleColor(surface, 0.6)) return desiredColor
+  if (tinycolor.readability(desiredColor, surface) >= minRatio) return desiredColor
+  return tinycolor.mostReadable(surface, [desiredColor, '#FFFFFF', '#1F2937', '#000000'], { includeFallbackColors: true }).toHexString()
+}
+
+/** Extract visual tokens (title/body colors & fonts, card fill/outline, background) from a source slide. */
+export const extractSourcePageStyle = (src: Slide, deps: StyleHelperDeps): SourcePageStyle => {
+  const ordered = deps.readingOrder(src)
+  const textEls = ordered.filter((e: any) => (e.type === 'text' || (e.type === 'shape' && e.text)) && deps.elText(e))
+  const hasMarked = textEls.some((e: any) => e.textType === 'title' || e.text?.type === 'title')
+  const isTitle = (e: any) => e.textType === 'title' || e.text?.type === 'title' || (!hasMarked && e === textEls[0])
+  const titleEls = textEls.filter(isTitle)
+  const bodyEls = textEls.filter(e => !isTitle(e))
+
+  const tStyle = extractTextStyle(titleEls[0] || bodyEls[0])
+  const bStyle = extractTextStyle(bodyEls[0] || titleEls[0])
+
+  const cardFilter = (e: any) =>
+    (e.type === 'shape' || e.type === 'text')
+    && !deps.isBackdrop(e)
+    && !isFullSlideLayer(e, deps.width, deps.height)
+    && Number(e.width || 0) * Number(e.height || 0) >= 0.015 * deps.width * deps.height
+    && isVisibleColor(e.fill, 0.15)
+    && !deps.isBand(e)
+
+  const filledBody = bodyEls.filter(cardFilter)
+  const cards = (filledBody.length ? filledBody : (src.elements as any[]).filter(cardFilter))
+  const fillCounts = new Map<string, { fill: string; outline: any; count: number }>()
+  for (const c of cards) {
+    const key = tinycolor(c.fill).toRgbString()
+    const prev = fillCounts.get(key)
+    fillCounts.set(key, {
+      fill: String(c.fill),
+      outline: prev?.outline || (c.outline ? JSON.parse(JSON.stringify(c.outline)) : null),
+      count: (prev?.count || 0) + 1,
+    })
+  }
+  const bestCard = [...fillCounts.values()].sort((a, b) => b.count - a.count)[0]
+  const cardTextEl = bodyEls.find(e => cardFilter(e)) || bodyEls.find(e => {
+    const sf = surfaceBehindElement(e, src.elements as any[], '', deps.isBand)
+    return !!sf && sf === bestCard?.fill
+  })
+  const cardTextColor = cardTextEl ? extractTextStyle(cardTextEl).color : ''
+
+  const backdrop = (src.elements as any[]).find((e: any) => e.type === 'image' && deps.isBackdrop(e)) || null
+  return {
+    bgColor: solidOrGradientColor(src.background),
+    backdrop,
+    titleColor: tStyle.color || bStyle.color,
+    bodyColor: bStyle.color || tStyle.color,
+    titleFont: tStyle.font || bStyle.font,
+    bodyFont: bStyle.font || tStyle.font,
+    boxFill: bestCard?.fill || '',
+    boxOutline: bestCard?.outline || null,
+    bodyHasBoxFill: filledBody.length > 0,
+    cardTextColor,
+  }
+}
+
+/** Build the updated `background` and `elements` for a target slide matching `src`'s look. */
+export const applyCopiedPageStyle = (src: Slide, target: Slide, deps: StyleHelperDeps) => {
+  const style = extractSourcePageStyle(src, deps)
+  const targetOrdered = deps.readingOrder(target)
+  const targetTexts = targetOrdered.filter((e: any) => (e.type === 'text' || (e.type === 'shape' && e.text)) && deps.elText(e))
+  const hasMarked = targetTexts.some((e: any) => e.textType === 'title' || e.text?.type === 'title')
+  const isTitle = (e: any) => e.textType === 'title' || e.text?.type === 'title' || (!hasMarked && e === targetTexts[0])
+
+  const withoutBackdrop = (target.elements as any[]).filter((e: any) => !(e.type === 'image' && deps.isBackdrop(e)))
+
+  // First pass: copy card/textbox fills onto matching content boxes before evaluating text contrast.
+  const withBoxFills = withoutBackdrop.map((e: any) => {
+    if (!style.boxFill || deps.isBand(e) || isFullSlideLayer(e, deps.width, deps.height)) return e
+    const isContentArea = Number(e.width || 0) * Number(e.height || 0) >= 0.015 * deps.width * deps.height
+    const isTextBox = e.type === 'text' || (e.type === 'shape' && e.text)
+    const hasOwnFill = isVisibleColor(e.fill, 0.15)
+    if (e.type === 'shape' && !deps.elText(e) && isContentArea && hasOwnFill) {
+      return {
+        ...e,
+        fill: style.boxFill,
+        ...(style.boxOutline && e.outline ? { outline: JSON.parse(JSON.stringify(style.boxOutline)) } : {}),
+      }
+    }
+    if (isTextBox && deps.elText(e) && !isTitle(e) && (hasOwnFill || style.bodyHasBoxFill)) {
+      return {
+        ...e,
+        fill: style.boxFill,
+        ...(style.boxOutline && (e.outline || style.bodyHasBoxFill) ? { outline: JSON.parse(JSON.stringify(style.boxOutline)) } : {}),
+      }
+    }
+    if (isTextBox && isTitle(e) && hasOwnFill) {
+      return { ...e, fill: style.boxFill }
+    }
+    return e
+  })
+
+  // Second pass: copy title/body colors & fonts and enforce readable contrast against the resulting surface.
+  const effectiveSlideBg = style.backdrop ? '' : style.bgColor
+  const finalElements = withBoxFills.map((e: any, idx: number) => {
+    if (!(e.type === 'text' || (e.type === 'shape' && e.text)) || !deps.elText(e)) return e
+    const title = isTitle(e)
+    const desiredFont = title ? style.titleFont : style.bodyFont
+    const hasCardSurface = isVisibleColor(e.fill, 0.5) && !deps.isBand(e)
+    const desiredColor = title
+      ? style.titleColor
+      : (hasCardSurface && style.cardTextColor ? style.cardTextColor : style.bodyColor)
+
+    const surface = surfaceBehindElement(e, withBoxFills.slice(0, idx + 1), effectiveSlideBg, deps.isBand)
+    const finalColor = desiredColor ? pickReadableColor(desiredColor, surface) : ''
+
+    let html = elementHtml(e)
+    if (finalColor) html = setCssColor(html, finalColor)
+    if (desiredFont) html = setFontFamily(html, desiredFont)
+
+    if (e.type === 'text') {
+      return {
+        ...e,
+        ...(finalColor ? { defaultColor: finalColor } : {}),
+        ...(desiredFont ? { defaultFontName: desiredFont } : {}),
+        content: html,
+      }
+    }
+    return {
+      ...e,
+      text: {
+        ...e.text,
+        ...(finalColor ? { defaultColor: finalColor } : {}),
+        ...(desiredFont ? { defaultFontName: desiredFont } : {}),
+        content: html,
+      },
+    }
+  })
+
+  const copiedBackdrop = style.backdrop
+    ? [{ ...JSON.parse(JSON.stringify(style.backdrop)), id: `${style.backdrop.id}-${target.id}`.slice(0, 40) }, ...finalElements]
+    : finalElements
+
+  return {
+    background: deps.copiedBackground(src),
+    elements: copiedBackdrop,
+  }
+}
+
+/** Return element patches fixing any text boxes left below 2.5 contrast ratio after theme changes. */
+export const fixSlideThemeContrast = (
+  sl: Slide,
+  fallbackFontColor: string,
+  isBand: (e: any) => boolean,
+  elText: (e: any) => string,
+): Array<{ id: string; props: Record<string, any> }> => {
+  const bg = sl.background?.type === 'image' ? '' : solidOrGradientColor(sl.background)
+  const patches: Array<{ id: string; props: Record<string, any> }> = []
+  const els = (sl.elements || []) as any[]
+  for (let i = 0; i < els.length; i++) {
+    const e = els[i]
+    if (!(e.type === 'text' || (e.type === 'shape' && e.text)) || !elText(e)) continue
+    const surface = surfaceBehindElement(e, els.slice(0, i + 1), bg, isBand)
+    if (!surface || !isVisibleColor(surface, 0.6)) continue
+    const html = elementHtml(e)
+    const current = cssColorOf(html) || String(e.defaultColor || e.text?.defaultColor || fallbackFontColor || '')
+    if (!current || !tinycolor(current).isValid()) continue
+    if (tinycolor.readability(current, surface) >= 2.5) continue
+    const readable = pickReadableColor(fallbackFontColor || current, surface)
+    if (!readable || readable === current) continue
+    const nextHtml = setCssColor(html, readable)
+    if (e.type === 'text') {
+      patches.push({ id: e.id, props: { defaultColor: readable, content: nextHtml } })
+    }
+    else {
+      patches.push({ id: e.id, props: { text: { ...e.text, defaultColor: readable, content: nextHtml } } })
+    }
+  }
+  return patches
+}
+
+/** True when the deck holds enough provenance metadata to tell user-uploaded images from stock/AI ones. */
+export const canResolveOwnImages = (
+  slides: Slide[],
+  attached: Set<string>,
+  pics: Record<string, string> = {},
+): boolean => {
+  if (attached.size > 0) return true
+  return slides.some(sl =>
+    (sl.elements as any[]).some(e => e.type === 'image' && (typeof e.own === 'boolean' || Boolean(pics[e.id]))),
+  )
+}
+
+/** True when `el` must be kept during `remove_images`. */
+export const shouldKeepImage = (
+  el: any,
+  opts: {
+    backdropsStay: boolean
+    keepOwn: boolean
+    isBackdrop: boolean
+    attached: Set<string>
+    pics?: Record<string, string>
+  },
+): boolean => {
+  if (opts.backdropsStay && opts.isBackdrop) return true
+  if (!opts.keepOwn) return false
+  if (opts.attached.has(el.src) || opts.isBackdrop) return true
+  if (typeof el.own === 'boolean') return el.own !== false
+  // Legacy elements without `own` flag: only remove ones explicitly recorded as stock/AI in `pics`.
+  return !opts.pics?.[el.id]
+}
