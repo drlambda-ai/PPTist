@@ -15,6 +15,7 @@ export interface StyleHelperDeps {
 export interface SourcePageStyle {
   bgColor: string
   backdrop: any | null
+  bgOverlay: any | null
   titleColor: string
   bodyColor: string
   titleFont: string
@@ -140,9 +141,11 @@ export const extractSourcePageStyle = (src: Slide, deps: StyleHelperDeps): Sourc
   const cardTextColor = cardTextEl ? extractTextStyle(cardTextEl).color : ''
 
   const backdrop = (src.elements as any[]).find((e: any) => e.type === 'image' && deps.isBackdrop(e)) || null
+  const bgOverlay = (src.elements as any[]).find((e: any) => e.type === 'shape' && !deps.elText(e) && isFullSlideLayer(e, deps.width, deps.height)) || null
   return {
     bgColor: solidOrGradientColor(src.background),
     backdrop,
+    bgOverlay,
     titleColor: tStyle.color || bStyle.color,
     bodyColor: bStyle.color || tStyle.color,
     titleFont: tStyle.font || bStyle.font,
@@ -162,7 +165,10 @@ export const applyCopiedPageStyle = (src: Slide, target: Slide, deps: StyleHelpe
   const hasMarked = targetTexts.some((e: any) => e.textType === 'title' || e.text?.type === 'title')
   const isTitle = (e: any) => e.textType === 'title' || e.text?.type === 'title' || (!hasMarked && e === targetTexts[0])
 
-  const withoutBackdrop = (target.elements as any[]).filter((e: any) => !(e.type === 'image' && deps.isBackdrop(e)))
+  const withoutBackdrop = (target.elements as any[]).filter(
+    (e: any) => !(e.type === 'image' && deps.isBackdrop(e))
+      && !(e.type === 'shape' && !deps.elText(e) && isFullSlideLayer(e, deps.width, deps.height)),
+  )
 
   // First pass: copy card/textbox fills onto matching content boxes before evaluating text contrast.
   const withBoxFills = withoutBackdrop.map((e: any) => {
@@ -227,9 +233,10 @@ export const applyCopiedPageStyle = (src: Slide, target: Slide, deps: StyleHelpe
     }
   })
 
-  const copiedBackdrop = style.backdrop
-    ? [{ ...JSON.parse(JSON.stringify(style.backdrop)), id: `${style.backdrop.id}-${target.id}`.slice(0, 40) }, ...finalElements]
-    : finalElements
+  const prefixLayers: any[] = []
+  if (style.bgOverlay) prefixLayers.push({ ...JSON.parse(JSON.stringify(style.bgOverlay)), id: `${style.bgOverlay.id}-${target.id}`.slice(0, 40) })
+  if (style.backdrop) prefixLayers.push({ ...JSON.parse(JSON.stringify(style.backdrop)), id: `${style.backdrop.id}-${target.id}`.slice(0, 40) })
+  const copiedBackdrop = [...prefixLayers, ...finalElements]
 
   return {
     background: deps.copiedBackground(src),
@@ -298,4 +305,56 @@ export const shouldKeepImage = (
   if (typeof el.own === 'boolean') return el.own !== false
   // Legacy elements without `own` flag: only remove ones explicitly recorded as stock/AI in `pics`.
   return !opts.pics?.[el.id]
+}
+
+/** True when `el` matches a text-tool scope ('all', 'titles', 'body', or 'selected'). */
+export const matchesTextScope = (
+  sl: Slide,
+  el: any,
+  scope: string | undefined,
+  selectedIds: string[],
+  isTitle: (slide: Slide, item: any) => boolean,
+  elText: (item: any) => string,
+): boolean => {
+  if (!(el.type === 'text' || (el.type === 'shape' && el.text)) || !elText(el)) return false
+  if (scope === 'titles') return isTitle(sl, el)
+  if (scope === 'body') return !isTitle(sl, el)
+  if (scope === 'selected') {
+    const selectedSet = new Set(selectedIds)
+    const anySelectedOnSlide = (sl.elements as any[]).some(
+      item => selectedSet.has(item.id) && (item.type === 'text' || (item.type === 'shape' && item.text)) && elText(item),
+    )
+    if (anySelectedOnSlide) return selectedSet.has(el.id)
+  }
+  return true
+}
+
+/** Pick the most frequent explicit font family across `slides`, returning '' if none is set. */
+export const pickDominantFont = (slides: Slide[], elText: (item: any) => string): string => {
+  const counts = new Map<string, number>()
+  for (const sl of slides) {
+    for (const el of sl.elements as any[]) {
+      if (!(el.type === 'text' || (el.type === 'shape' && el.text)) || !elText(el)) continue
+      const { font } = extractTextStyle(el)
+      if (!font) continue
+      counts.set(font, (counts.get(font) || 0) + 1)
+    }
+  }
+  let best = ''
+  let bestCount = 0
+  for (const [font, count] of counts.entries()) {
+    if (count > bestCount) {
+      best = font
+      bestCount = count
+    }
+  }
+  return best
+}
+
+const REMOVE_WORD_TOKENS = ['remove', 'delete', 'erase', 'togli', 'rimuovi', 'elimina', 'убер', 'удал', 'прибер', 'видал', 'xóa', 'bỏ', '删除', '去掉', 'supprim', 'quitar']
+
+/** True when a user message asks to remove/erase wording from the slide. */
+export const isRemoveWordRequest = (msg: string): boolean => {
+  const low = String(msg || '').toLowerCase()
+  return REMOVE_WORD_TOKENS.some(tok => low.includes(tok))
 }

@@ -170,7 +170,7 @@ import useSlideTheme from '@/hooks/useSlideTheme'
 import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
 import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
-import { applyCopiedPageStyle, canResolveOwnImages, fixSlideThemeContrast, shouldKeepImage } from '@/utils/deckStyleHelpers'
+import { applyCopiedPageStyle, canResolveOwnImages, fixSlideThemeContrast, isRemoveWordRequest, matchesTextScope, pickDominantFont, shouldKeepImage } from '@/utils/deckStyleHelpers'
 import { fileLook } from '@/utils/fileLook'
 import api from '@/services'
 import type { Slide, PPTImageElement, PPTElement } from '@/types/slides'
@@ -776,6 +776,7 @@ const slideSize = () => ({ width: viewportSize.value, height: Math.round(viewpor
 // the model: it sees a short token and the real src is restored on merge.
 let userText = '' // the message being handled: replies are written in its language
 let lastEditTerse = '' // what code knows about the last slide edit; shown instead of the model's sentence in multi-step turns
+let localizeStepReply = false
 const editedThisTurn = new Set<string>() // slide ids changed by an earlier step of the current turn
 const touched = (ids: string[]) => ids.forEach(id => editedThisTurn.add(id))
 // a "page N was not changed" line and the pages it names, not yet changed this turn when it was said: a later step
@@ -804,7 +805,9 @@ const saidBackground = (text: string, words: unknown) => {
   const prev = users[users.length - 1] === text ? users[users.length - 2] : users[users.length - 1]
   return [text, ...(lastChangedBackground() && prev ? [prev] : [])].some(x => norm(x).includes(w))
 }
+const BG_HISTORY_TOKENS = ['background', 'arrière-plan', 'fondo', "font d'", 'sfondo', 'nền', 'фон', 'hintergrund', '背景', '배경', 'پس‌زمینه']
 const lastChangedBackground = () => lastTurnCalls.some(k => k.startsWith('set_background ') || (k.startsWith('change_image ') && (k.includes('"image":0,') || k.includes('"image":0}'))))
+  || (!lastTurnCalls.length && s.history.filter(h => (h.role !== 'user' ? true : h.text !== userText)).slice(-2).some(h => BG_HISTORY_TOKENS.some(tok => String(h.text || '').toLowerCase().includes(tok))))
 let currentAtSend = '' // id of the page the user was on when they sent the message
 const createdThisMessage = new Set<string>() // pages added since the message was sent
 let lastTurnCalls: string[] = [] // the previous message's steps, as stepKey: what an Undo just reverted
@@ -1598,7 +1601,8 @@ function askBack(msg: string): never {
 
 // A new content page from the same outline + JSONL generator as a prompt-built deck (layout matches item count).
 const generatePage = async (text: string, instruction: string, at: number, count = 1) => {
-  const ask = `Exactly ${count} content slide(s) for an existing deck (no cover, no closing slide, no contents slide). Deck so far: ${deckLines().join(' | ').slice(0, 1500)}. The new slide(s): ${instruction}`
+  const kindNote = count > 1 ? ' (no cover, no closing slide, no contents slide)' : ''
+  const ask = `Exactly ${count} slide(s) for an existing deck${kindNote}. Deck so far: ${deckLines().join(' | ').slice(0, 1500)}. The new slide(s): ${instruction}`
   const brief = s.docs.length ? `${ask}\n\n${materialBrief()}` : ask
   let outline = ''
   await readStream(await api.AIPPT_Outline({ content: brief, language: deckLanguage(text), model: '' }), t => {
@@ -1608,14 +1612,16 @@ const generatePage = async (text: string, instruction: string, at: number, count
   await readStream(await api.AIPPT({ content: `User request: ${ask}\n\n${getMdContent(outline)}`, language: deckLanguage(text), style: '通用', model: '' }), t => {
     jsonl += t
   })
-  const items = jsonl.split('\n').map(l => {
+  const parsed = jsonl.split('\n').map(l => {
     try {
       return JSON.parse(jsonrepair(l.trim())) as AIPPTSlide
     }
     catch {
       return null
     }
-  }).filter((x): x is AIPPTSlide => x?.type === 'content').slice(0, count)
+  }).filter((x): x is AIPPTSlide => Boolean(x?.type && x?.data))
+  const contentItems = parsed.filter(x => x.type === 'content')
+  const items = (contentItems.length ? contentItems : parsed).slice(0, count)
   if (!items.length) return false
   const n = slides.value.length
   AIPPT((await api.getMockData('template_1')).slides, items) // appends at the end (an item with 5+ points may split in 2)
@@ -2103,7 +2109,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       const at = made.length ? Math.max(...made) : pos(currentAtSend)
       if (at >= 0) args.after = at + 1 // a 2nd new page follows the 1st
     }
-    if (!(Number(args.after) >= 1)) args.after = Math.min(Math.max(slideIndex.value + 1, 1), slides.value.length)
+    if (!(Number(args.after) >= 1) && !(args.after === 0 && args.after_named === true)) args.after = Math.min(Math.max(slideIndex.value + 1, 1), slides.value.length)
     // "why only 10 slides?" from the user's file: one call sees the whole file next to every page and names the parts no
     // page covers; only those become pages. Left to the router, it read the file in parts and added 1 to 6 pages, some
     // repeating pages 5-7 (replays, 2026-11-23). Unreadable: the router's own count and topics stand
@@ -2130,7 +2136,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       }
       filled.forEach(d => readThisTurn.add(d.name)) // the page writer gets the file
     }
-    const after = beforeClosing(pos(idOf(args.after)) + 1)
+    const after = args.after === 0 && args.after_named === true ? 0 : beforeClosing(pos(idOf(args.after)) + 1)
     // up to 30 new pages in one step: "increase to 30 slides" on a 10-page deck stopped at 20 with "ask again for
     // more" (2026-11-15), and the router's next step claimed a wrong total
     const count = Math.min(Math.max(args.count || 1, 1), 30)
@@ -2250,7 +2256,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       slidesStore.updateSlideIndex(i)
       return reply
     }
-    const after = beforeClosing(pos(idOf(args.after)) + 1)
+    const after = args.after === 0 && args.after_named === true ? 0 : beforeClosing(pos(idOf(args.after)) + 1)
     return (await addChartPage(text, args.instruction, args.chart_type || 'column', after)) || (t('Added a chart page "{p0}".', { p0: titleAt(after) }))
   }
   if (action === 'add_table_page' && Number(args.on_page) > 0) {
@@ -2261,7 +2267,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     return t('Put the table on page {p0}.', { p0: pos(id) + 1 })
   }
   if (action === 'add_table_page') {
-    const after = beforeClosing(pos(idOf(args.after)) + 1)
+    const after = args.after === 0 && args.after_named === true ? 0 : beforeClosing(pos(idOf(args.after)) + 1)
     await addTablePage(text, args.instruction, after)
     slidesStore.updateSlideIndex(after)
     return t('Added a table page "{p0}".', { p0: titleAt(after) })
@@ -2414,7 +2420,8 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
   }
   if (action === 'add_image' && args.replaces_existing) { // "change the image" on a page that has one replaces it
     const sl = slides.value[pos(idOf(args.index))]
-    if (sl?.elements.some((e: any) => e.type === 'image' && !isBackdrop(e))) return runCall(text, 'change_image', { index: pos(sl.id) + 1, image: 1, query: args.query, source: args.source, page_named: true, said_background: '', specific_thing: args.specific_thing }, ids)
+    const contentPics = sl ? pictures(sl) : []
+    if (contentPics.length) return runCall(text, 'change_image', { index: pos(sl.id) + 1, image: 1, all_pictures: contentPics.length > 1 && !args.specific_thing, query: args.query, source: args.source, page_named: args.page_named !== false, said_background: '', picture_named: true, medical: args.medical === true, asked_for_ai: args.asked_for_ai === true, specific_thing: args.specific_thing || '', own_brand: args.own_brand || '' }, ids)
   }
   // several listed things: one picture each, in a row along the free bottom or right of the page (asked as separate
   // calls, the router added one picture and stopped, 2026-11-11)
@@ -2650,7 +2657,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       pics: s.pics,
     })
     if (args.keep_own === true && !canResolveOwnImages(slides.value, attached, s.pics)) {
-      fail('This deck was opened before the editor kept track of which pictures came from your files, so I cannot tell them apart here. Nothing was removed. Tell me the pages or pictures to remove.')
+      fail('This deck was opened before the editor tracked which pictures came from your files, so I cannot distinguish your uploaded pictures from stock or AI pictures here. Nothing was removed.')
     }
     if (!args.confirmed && args.user_asked_to_remove !== true) {
       // only pages that have a picture to remove: a page with none would end the confirmed run there (eval 2026-11-14)
@@ -2743,8 +2750,9 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     if (!del.length) fail(t('The deck already has {p0} pages.', { p0: n }))
     if (del.length >= n) fail(t('A deck needs at least one page, so I kept it.'))
     // more than one page goes only after the user says yes: a pasted homework task once deleted 9 of 10 pages
+    const confirmedYesButton = Boolean(s.pending?.options?.length === 2 && s.pending.options[0].trim() === text.trim() && (s.deleteAsked?.length || args.yes_to_delete_question === true))
     const repeatedWish = args.yes_to_delete_question === true && args.user_asked_to_cut === true && del.every(id => deleteAnswered.includes(id)) // those pages or some of them
-    if (del.length > 1 && !del.every(id => deleteConfirmable.includes(id)) && !repeatedWish) {
+    if (del.length > 1 && !confirmedYesButton && !del.every(id => deleteConfirmable.includes(id)) && !repeatedWish) {
       // the counts before and after, in words: "delete 27 slides" on a 28-page deck was confirmed and left 1 (2026-11-12)
       const q = t('Delete {p0} of your {p1} pages ({p2})? {p3} would remain. Nothing is deleted yet.', { p0: del.length, p1: n, p2: spans(del.map(id => pos(id) + 1)), p3: n - del.length })
       s.deleteAsked = del
@@ -2996,11 +3004,28 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
         if (to && to !== i + 1 && near.includes(to - 1)) return { movedTo: to } // done below, as that page's own step
       }
       if (!(e instanceof NoChange) || editedThisTurn.has(slides.value[i].id)) throw e
+      // Wording baked inside a raster background picture cannot be edited as text; explain honestly and offer removing it.
+      const slNow = slides.value[i]
+      if ((slNow.background?.type === 'image' || slNow.elements.some(isBackdrop)) && (isRemoveWordRequest(text) || isRemoveWordRequest(args.instruction))) {
+        s.pending = {
+          request: text,
+          question: '',
+          options: ['Remove the background picture'],
+          offer: true,
+          localize: true,
+          repeat: [{ action: 'set_background', args: { pages: [i + 1], color: '#FFFFFF', photo_query: '', like_other_pages: false, said_background: 'background', page_picture: 0 } }],
+          pages: [i + 1],
+        }
+        askedThisTurn = true
+        localizeStepReply = true
+        return `That wording is part of the slide's background picture rather than an editable text box, so it cannot be removed directly from the image. Tap below if you want me to clear the background picture cleanly.`
+      }
       if (lastEditAdvanced || !(e as any).tooHard) throw e // the advanced model already had its try, or nothing was needed
       if (canAdvanced) return editSlide(i, args.instruction, true)
       const line = offer()
       throw line ? new NoChange(`${e.message} ${line}`) : e
     })
+    if (localizeStepReply) return String(reply)
     // what the message names is on a neighbouring page: that page's edit, as its own step, and the user told so
     if (reply && typeof reply === 'object' && 'movedTo' in (reply as any)) {
       const to = Number((reply as any).movedTo)
@@ -3075,16 +3100,17 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const sampleHtml = String(sample?.content || sample?.text?.content || '')
     // a name in quotes is written &quot;Helvetica Neue&quot; once the browser has re-written the style: it read as "quot"
     const sampleFont = fontFamilyOf(sampleHtml).split('&quot;').join('') || sample?.defaultFontName || sample?.text?.defaultFontName
-    const font = [...String(sampleFont || args.font || '')].filter(ch => isLetter(ch) || (ch >= '0' && ch <= '9') || ' ,_-'.includes(ch)).join('').trim().slice(0, 60) // a font name, nothing CSS can parse further
+    const rawFont = String(sampleFont || args.font || '').trim() || (targets.length > 1 ? pickDominantFont(slides.value, elText) : '')
+    const font = [...rawFont].filter(ch => isLetter(ch) || (ch >= '0' && ch <= '9') || ' ,_-'.includes(ch)).join('').trim().slice(0, 60) // a font name, nothing CSS can parse further
     if (!font) askBack(t('Which font?'))
     const setIn = (html: string) => setFontFamily(html, font)
     let n = 0
     for (const id of targets) {
       const sl = slides.value[pos(id)]
-      const title = (e: any) => e.textType === 'title' || e.text?.type === 'title' || e === readingOrder(sl).find((x: any) => elText(x))
+      const marked = (e: any) => e.textType === 'title' || e.text?.type === 'title'
+      const title = (slide: any, e: any) => marked(e) || (!slide.elements.some(marked) && e === readingOrder(slide).find((x: any) => elText(x)))
       for (const e of sl.elements as any[]) {
-        if (!(e.type === 'text' || (e.type === 'shape' && e.text)) || !elText(e)) continue
-        if (args.scope === 'titles' ? !title(e) : args.scope === 'body' ? title(e) : false) continue
+        if (!matchesTextScope(sl, e, args.scope, mainStore.activeElementIdList, title, elText)) continue
         if (e.type === 'text') slidesStore.updateElement({ id: e.id, props: { defaultFontName: font, content: setIn(e.content) }, slideId: id })
         else slidesStore.updateElement({ id: e.id, props: { text: { ...e.text, defaultFontName: font, content: setIn(e.text.content) } }, slideId: id })
         touched([id]) // only a page whose text got the font counts as changed (a flat-picture page has none)
@@ -3100,8 +3126,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const marked = (e: any) => e.textType === 'title' || e.text?.type === 'title'
     // the first text is the title only on a page with no element marked as one (a header above it is not the title)
     const isTitle = (sl: any, e: any) => marked(e) || (!sl.elements.some(marked) && e === readingOrder(sl).find((x: any) => elText(x)))
-    const inScope = (sl: any, e: any) => (e.type === 'text' || (e.type === 'shape' && e.text)) && elText(e)
-      && (args.scope === 'titles' ? isTitle(sl, e) : args.scope === 'body' ? !isTitle(sl, e) : true)
+    const inScope = (sl: any, e: any) => matchesTextScope(sl, e, args.scope, mainStore.activeElementIdList, isTitle, elText)
     const html = (e: any) => String(e.type === 'text' ? e.content : e.text?.content || '')
     const sizes = (h: string) => pxSizes(h)
     // "titles 28pt": the size PowerPoint shows after download (the export's own px-to-pt ratio); the scale factor gave 27px
@@ -3190,8 +3215,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const targets = args.pages?.length ? nums(args.pages) : slides.value.map(x => x.id)
     const marked = (e: any) => e.textType === 'title' || e.text?.type === 'title'
     const isTitle = (sl: any, e: any) => marked(e) || (!sl.elements.some(marked) && e === readingOrder(sl).find((x: any) => elText(x)))
-    const inScope = (sl: any, e: any) => (e.type === 'text' || (e.type === 'shape' && e.text)) && elText(e)
-      && (args.scope === 'titles' ? isTitle(sl, e) : args.scope === 'body' ? !isTitle(sl, e) : true)
+    const inScope = (sl: any, e: any) => matchesTextScope(sl, e, args.scope, mainStore.activeElementIdList, isTitle, elText)
     const color = isHex6(args.color) ? String(args.color) : ''
     const phrase = String(args.phrase || '').trim()
     const want = { bold: args.bold, italic: args.italic, underline: args.underline }
@@ -3314,6 +3338,15 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       if (ownFill || !unreadableText(slides.value[pos(id)].elements as any[]).includes(e.id)) continue
       slidesStore.updateElement({ id: e.id, props: { fill: bandFill([color]) }, slideId: id })
       panelled++
+    }
+    if (color && recoloured.length) {
+      for (const id of new Set(recoloured.map(([pid]) => pid))) {
+        const sl = slides.value[pos(id)]
+        if (!sl) continue
+        for (const patch of fixSlideThemeContrast(sl, color, isBand, elText)) {
+          slidesStore.updateElement({ id: patch.id, props: patch.props as any, slideId: id })
+        }
+      }
     }
     // Text that already is the colour asked for and sits on a picture is hard to read because of the picture: "the
     // cover's text is unreadable, change its colour", "whiter", "white I said" on white letters over a pale photo was
@@ -4269,8 +4302,10 @@ const deckTurn = async (text: string): Promise<void> => {
   if (!Object.keys(openedSlides).length) rememberOriginal() // a deck opened another way (?pptx=, a local session): its state before the first change
   // the Yes button confirms; so does a typed reply to the question when the router, reading it, asks again to delete
   // exactly those pages as the user's own wish ("можешь их заменить!" got the same question back, 2026-11-12)
-  deleteConfirmable = s.deleteAsked && text.trim() === t('Yes, delete them') ? s.deleteAsked : []
-  deleteAnswered = s.deleteAsked && text.trim() !== t('No, keep them') ? s.deleteAsked : []
+  const yesDeleteBtn = text.trim() === t('Yes, delete them').trim() || (!!s.pending?.options?.length && s.pending.options[0].trim() === text.trim())
+  const noKeepBtn = text.trim() === t('No, keep them').trim() || (s.pending?.options?.length === 2 && s.pending.options[1].trim() === text.trim())
+  deleteConfirmable = s.deleteAsked && yesDeleteBtn ? s.deleteAsked : []
+  deleteAnswered = s.deleteAsked && !noKeepBtn ? s.deleteAsked : []
   s.deleteAsked = undefined
   askedThisTurn = false
   userText = text
@@ -4469,8 +4504,10 @@ const deckTurn = async (text: string): Promise<void> => {
       c.args = { file: look, colors: want !== 'logo', logo: want !== 'colors' }
     }
     // one step per round: when the model batches calls it numbers later ones as if earlier ones had run, so the rest
-    // is re-planned against the updated deck in the next round
-    const work = calls.filter((c: any) => !['finish', 'rebuild_from_template', 'create_deck'].includes(c.action)).slice(0, 1)
+    // is re-planned against the updated deck in the next round. Never export ahead of a pending edit/theme in the same batch.
+    const pendingCalls = calls.filter((c: any) => !['finish', 'rebuild_from_template', 'create_deck'].includes(c.action))
+    const editFirst = pendingCalls.filter((c: any) => !['download_deck', 'share_deck'].includes(c.action))
+    const work = (editFirst.length ? editFirst : pendingCalls).slice(0, 1)
     // "make the presentation more detailed" edited pages 2 and 1 and offered the rest as a tap (3 of 3 eval runs,
     // 2026-11-13): an edit the router itself says is for the whole presentation runs on every page, once. Not a
     // redesign or a hard edit: those keep edit_page, its paywall and the advanced model (with the offer for the rest)
@@ -4499,11 +4536,11 @@ const deckTurn = async (text: string): Promise<void> => {
     if (!work.length && !skipped.length && !leftNudged && done.length && !failed && !askedThisTurn && (!s.pending || s.pending.offer)) {
       const r = await fetch('/api/tools/ask_json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ instruction:
         `A user asked a slide editor: ${JSON.stringify(text.slice(0, 3000))}\nThe steps the editor ran: ${JSON.stringify(done.map((d: string) => d.slice(0, 300)))}\n`
-        + 'Only two kinds of part count: deleting a page the user named, or a new page they asked for (a conclusion, a sources page, "add a slide about X"). List each such part that no step did. Nothing else: pictures, texts and designs on existing pages are never listed. '
-        + 'JSON {"missing": [{"tool": "delete_pages" or "add_page", "part": "the part, in the user\'s words"}]}; [] when there is none.' }) }).catch(() => null)
-      // pages only: asked about every kind of part, it read "remove the barista photo, put a café photo" as two and the
+        + 'Only three kinds of part count: deleting a page the user named (delete_pages), adding a new page they asked for (add_page: a conclusion, a sources page, "add a slide about X"), or another explicitly numbered page the user named that received zero steps yet (edit_page, only when an explicit page number like "slide 10" has no step at all; NEVER list a second tweak or picture change on a page that already ran a step). '
+        + 'JSON {"missing": [{"tool": "delete_pages" or "add_page" or "edit_page", "part": "the part, in the user\'s words"}]}; [] when there is none.' }) }).catch(() => null)
+      // pages only (or an untouched explicitly numbered page): asked about every kind of part, it read "remove the barista photo, put a café photo" as two and the
       // router undid the right picture (2 of 4 runs, 2026-11-19)
-      const missing = r?.ok ? ((await r.json().catch(() => ({})))?.missing || []).filter((m: any) => ['delete_pages', 'add_page'].includes(m?.tool) && m?.part) : []
+      const missing = r?.ok ? ((await r.json().catch(() => ({})))?.missing || []).filter((m: any) => ['delete_pages', 'add_page', 'edit_page'].includes(m?.tool) && m?.part) : []
       skipped = missing.map((m: any) => `${m.tool} (${String(m.part).slice(0, 120)})`)
     }
     if (!work.length && skipped.length && !leftNudged && done.length && !failed && !askedThisTurn && (!s.pending || s.pending.offer)) {
@@ -4555,6 +4592,7 @@ const deckTurn = async (text: string): Promise<void> => {
     const extra = work.find((c: any) => c.action === 'edit_page' && c.args?.new_content && !c.args?.page_named && created() >= 1)
       || work.find(dropsNew)
       || work.find(leftWrong)
+      || work.find((c: any) => c.action === 'delete_pages' && !c.args?.user_asked_to_cut && (c.args?.pages || []).some((p: number) => !!ids[p - 1] && editedThisTurn.has(ids[p - 1])))
       // after those steps the router redid slides 1-5 one by one with the same parts (replay 2026-11-27)
       // (only once that step changed the slide: one that failed leaves the slide to the router)
       || work.find((c: any) => c.action === 'edit_page' && !askCalls.has(c) && askIds.has(landsOn(c)) && editedThisTurn.has(landsOn(c)))
@@ -4712,6 +4750,7 @@ const deckTurn = async (text: string): Promise<void> => {
       let reply = ''
       try {
         lastEditTerse = '' // set only by a page edit that ran: a paywalled redesign of slide 5 was reported as the earlier "Slide 8 updated." (2026-11-17)
+        localizeStepReply = false
         // a reference list with no search behind it: the page wrote "fill in the sources here" as its literature list
         // (a teacher's "a literature list at the end, as I asked in my request", 2026-11-15, replayed 2026-11-20). The
         // papers found for this topic go to the page itself (the router's instruction said "include the verified
@@ -4762,7 +4801,7 @@ const deckTurn = async (text: string): Promise<void> => {
         continue
       }
       replies.push(reply)
-      if (['answer_question', 'ask_user', 'say_unable'].includes(c.action)) free.push(reply)
+      if (['answer_question', 'ask_user', 'say_unable'].includes(c.action) || localizeStepReply) free.push(reply)
       ran.push(c)
       if (!['answer_question', 'ask_user', 'say_unable', 'read_file', 'web_search', 'find_papers', 'read_link', 'go_to_page', 'open_design', 'download_deck'].includes(c.action)) {
         lastGoodSlides = JSON.parse(JSON.stringify(slides.value)) // what a later step's crash rolls back to

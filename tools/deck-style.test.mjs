@@ -20,6 +20,9 @@ const {
   applyCopiedPageStyle,
   canResolveOwnImages,
   fixSlideThemeContrast,
+  isRemoveWordRequest,
+  matchesTextScope,
+  pickDominantFont,
   shouldKeepImage,
 } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`)
 
@@ -454,4 +457,69 @@ test('deck_chat honors explicit DECK_ROUTER_MODEL=gemini-2.5-flash and falls bac
       process.env.DECK_ROUTER_MODEL = origRouter
     }
   }
+})
+
+test('matchesTextScope isolates selected elements when present and falls back otherwise', () => {
+  const sl = {
+    id: 's1',
+    elements: [
+      { id: 't1', type: 'text', textType: 'title', content: '<p>Heading</p>', defaultFontName: 'Inter' },
+      { id: 'b1', type: 'text', content: '<p>Active box</p>', defaultFontName: 'Roboto' },
+      { id: 'b2', type: 'shape', text: { content: '<p>Summary box</p>', defaultFontName: 'Roboto' } },
+      { id: 'img1', type: 'image', src: 'https://example.com/a.jpg' },
+    ],
+  }
+  const isTitle = (_s, e) => e.id === 't1'
+  assert.equal(matchesTextScope(sl, sl.elements[0], 'selected', ['b1'], isTitle, deps.elText), false)
+  assert.equal(matchesTextScope(sl, sl.elements[1], 'selected', ['b1'], isTitle, deps.elText), true)
+  assert.equal(matchesTextScope(sl, sl.elements[2], 'selected', ['b1'], isTitle, deps.elText), false)
+  assert.equal(matchesTextScope(sl, sl.elements[3], 'selected', ['img1'], isTitle, deps.elText), false)
+  // No text-bearing element selected -> safely applies to all text elements on slide
+  assert.equal(matchesTextScope(sl, sl.elements[0], 'selected', [], isTitle, deps.elText), true)
+  assert.equal(matchesTextScope(sl, sl.elements[2], 'body', ['b1'], isTitle, deps.elText), true)
+  assert.equal(matchesTextScope(sl, sl.elements[0], 'titles', ['b1'], isTitle, deps.elText), true)
+})
+
+test('pickDominantFont picks the most common explicit font across slides', () => {
+  const slides = [
+    {
+      id: 's1',
+      elements: [
+        { id: 'a', type: 'text', content: '<p>One</p>', defaultFontName: 'Georgia' },
+        { id: 'b', type: 'text', content: '<p style="font-family: Inter;">Two</p>' },
+      ],
+    },
+    {
+      id: 's2',
+      elements: [
+        { id: 'c', type: 'text', content: '<p>Three</p>', defaultFontName: 'Inter' },
+        { id: 'd', type: 'shape', text: { content: '<p>Four</p>', defaultFontName: 'Inter' } },
+      ],
+    },
+  ]
+  assert.equal(pickDominantFont(slides, deps.elText), 'Inter')
+  assert.equal(pickDominantFont([{ id: 'empty', elements: [] }], deps.elText), '')
+})
+
+test('applyCopiedPageStyle strips full-slide shape tint overlays and isRemoveWordRequest detects removal phrasing', () => {
+  const src = {
+    id: 'src',
+    background: { type: 'solid', color: '#ffffff' },
+    elements: [
+      { id: 't1', type: 'text', textType: 'title', content: '<p><span style="color: #111827;">Title</span></p>' },
+    ],
+  }
+  const target = {
+    id: 'dst',
+    background: { type: 'solid', color: '#ffffff' },
+    elements: [
+      { id: 'overlay', type: 'shape', left: 0, top: 0, width: 960, height: 540, fill: 'rgba(28, 173, 228, 0.2)' },
+      { id: 'dst-title', type: 'text', textType: 'title', left: 50, top: 40, width: 800, height: 60, content: '<p>Target</p>' },
+    ],
+  }
+  const out = applyCopiedPageStyle(src, target, deps)
+  assert.equal(out.elements.some(e => e.id === 'overlay'), false)
+  assert.equal(out.elements.some(e => e.id === 'dst-title'), true)
+  assert.equal(isRemoveWordRequest('Togli i testi alcol cosa succede davvero'), true)
+  assert.equal(isRemoveWordRequest('Make the title bigger'), false)
 })

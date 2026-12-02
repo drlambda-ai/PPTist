@@ -35,7 +35,7 @@ const TOOLS = [
   fn('add_page', 'Add one or more new pages with new content after a given page ("add 3 slides on X", "expand into more slides").', {
     instruction: { type: 'string', description: 'What the new page(s) must say, specific and complete. When the user gives the words for the page ("додай слайд з назвою X і текст Y", "add a slide titled X with the text Y"): their title and their text in full, word for word and in their language, never summarised or translated here, with the order to put every sentence of it on the page as written (split into points at most), nothing left out and nothing added' },
     count: { type: 'integer', description: 'How many new pages, usually 1' },
-    after: { ...page, description: 'The page the new one goes after. A closing, thank-you, conclusion, questions or references slide goes after the LAST page (or before an existing closing slide), whatever page the user is on ("thêm phần chào kết thúc" went in at page 7 of 9, 2026-11-25)' },
+    after: { ...page, description: 'The page the new one goes after (`0` = at the very start before page 1 when the user explicitly says "at the start/beginning"). A closing, thank-you, conclusion, questions or references slide goes after the LAST page (or before an existing closing slide), whatever page the user is on ("thêm phần chào kết thúc" went in at page 7 of 9, 2026-11-25)' },
     layout_from: { ...page, description: 'Existing page whose layout fits the new content best' },
     after_named: { type: 'boolean', description: 'true if the user named where (a page number, "at the end", "after the agenda", a title), and for a closing, thank-you, conclusion, questions or references slide, whose place is the end; false for "after this one", "here", "next" or nothing. "On the next slide" after something the message names ("the solutions to these 2 exercises on the next slide") is named: true, after the last page that holds it' },
     topics: { type: 'array', items: { type: 'string' }, description: 'One topic per new page, in order (["TikTok", "Reddit"] for "one about TikTok and one about Reddit"); [] when the pages share one topic' },
@@ -66,7 +66,7 @@ const TOOLS = [
     // examples are" (2026-11-20)
     on_page: { type: 'integer', description: 'The page the table goes ON when the user puts it on a page ("on this slide"/"here" = the current page, "on slide 4" = 4); 0 for a new page. With no page named, a table of examples or facts goes ON the page whose content it shows when that page has room (a title and one short text), else on a new page right after it (on_page 0, after = that page): a page already full of cards or points has no room. One call per topic when they ask for tables; never on the title page, the contents page or a page about something else, wherever the user is looking; "after" is never 0 (that is before the title page). A listed [table: ...] on a page the user says is wrong ("the tables only where the examples are") is deleted there with edit_page' },
   }, ['instruction', 'after', 'on_page']),
-  fn('delete_pages', 'Delete one or more pages.', {
+  fn('delete_pages', 'Delete one or more pages. NEVER delete page N when the message asks to write or replace content ON page N ("забери 10 слайд напиши на ньому висновки" / "clean slide 10 and put conclusions on it" = edit_page replaces_content: true on page N, never delete_pages).', {
     pages, user_asked_to_cut: { type: 'boolean', description: 'true ONLY if the user\'s words ask to delete, remove or cut pages, or to reduce the deck' },
     yes_to_delete_question: { type: 'boolean', description: 'true ONLY when the user\'s latest message answers the question "Delete N pages?" with a yes ("да", "yes, replace them", "можешь их заменить"); false for a no, a refusal, or any other message' },
     pages_left: { type: 'integer', description: 'When the user gives how many pages the deck should have in the end ("10 slides", "має бути 10 слайдів", "only 8", "reduce to 5"): that number, also when answering the question about it; 0 otherwise. Then list the least essential pages first: when the list is longer than needed, only its first pages go' },
@@ -90,7 +90,7 @@ const TOOLS = [
     page_named: { type: 'boolean', description: 'true if the user named or clearly identified the page: a number, "the cover", "the last slide", a title, "the other / remaining slides", "these slides" when the question they answer listed them, or a plan that lists pages; false ONLY when they mean the page they are looking at ("this slide", "here", or nothing about pages)' },
     translate_to: { type: 'string', description: 'The target language when this edit is a translation of the page, else ""' },
     hard: { type: 'boolean', description: 'true when it needs real spatial or structural work: a diagram, flowchart, family tree, timeline, Gantt chart, or redesigning a crowded layout. false for wording, style and small moves' },
-    redesign: { type: 'boolean', description: 'A named arrangement ("horizontal", "side by side", "two columns", "text on the left") is a concrete change: false. true when the user asks to make the page look better in general with no concrete change named ("mejora el diseño", "make it look better/more attractive/professional", "improve the design", "keep the images and improve it"); false when they name what to change (a colour, size, font, text, position)' },
+    redesign: { type: 'boolean', description: 'A named arrangement ("horizontal", "side by side", "two columns", "text on the left") or neatly positioning an added/existing image ("insert it properly so it looks nice", "Нормально вставь його, щоб було красиво") is a concrete/layout adjustment: false. true when the user asks to redesign the whole page visually with no concrete change named ("mejora el diseño", "make it look better/more attractive/professional", "improve the design", "keep the images and improve it"); false when they name what to change (a colour, size, font, text, position, fixing image placement)' },
     new_content: { type: 'boolean', description: 'true when the user pastes a lot of new material or asks for a new slide (it then becomes a new page). false for changing what is already there, adding an example or detail to it, or when the user says "this slide" or "here"' },
     whole_deck_option: { type: 'string', description: '"" when the user named the page ("slide 5: ...") or already said every/each/all slides or the presentation as a whole ("презентацію", "the presentation": then use edit_all_pages, not this), in this message or in the request they are answering (then do each page). Otherwise: When the request does not say where and could also mean the whole deck: a short button label in the user\'s language offering that ("Apply to the whole deck"). "" when it is clearly about this page' },
     user_said_whole_deck: { type: 'boolean', description: 'true when the user\'s words make the whole presentation the target ("the presentation", "this presentation", "презентацію", "la presentación", "bài thuyết trình", "bu sunum", "all slides", "every page"), in this message or the request it answers, also a complaint about the presentation ("this presentation came out as a summary, I wanted more detail"), and an audience for "it" with no page named ("make it simple for students", "make it for kids": an audience is for the whole talk): the editor then does it on every page ("make the presentation more detailed" -> true, and whole_deck_option ""). false when they name a page, say "this slide", or say nothing about where' },
@@ -108,9 +108,9 @@ const TOOLS = [
   }, ['items', 'whole_deck']),
   fn('set_font', 'Change the font family of text, on some or all pages (done directly, keeps every layout).', {
     pages: { ...pages, description: 'Pages; empty = every page' },
-    font: { type: 'string', description: 'Font family name, e.g. "Microsoft YaHei", "Arial", "SimHei"; "" with same_as_page. No font named ("change the font", "đổi font chữ") -> one you choose that fits the deck and its language, never "" (an empty font asked "Which font?" and ended the message before the restyle it also asked for, 2026-11-23)' },
+    font: { type: 'string', description: 'Font family name, e.g. "Microsoft YaHei", "Arial", "SimHei"; "" ONLY when same_as_page > 0. Never leave both font "" and same_as_page 0: for "change the font" or "consistent font for all slides", set same_as_page to the main content slide (or choose a clean font matching the deck language)' },
     same_as_page: { type: 'integer', description: 'To match another page\'s font ("same font as slide 1"): that page number, else 0' },
-    scope: { type: 'string', enum: ['all', 'titles', 'body'], description: 'all text, only titles, or only non-title text' },
+    scope: { type: 'string', enum: ['all', 'titles', 'body', 'selected'], description: 'all text, only titles, only non-title text, or selected (when context lists a selected element and the user asks about "this/the active/selected textbox")' },
     page_named: { type: 'boolean', description: 'true if the user named the page ("на 3 слайде", "slide 2", "the cover"); false for "this slide"/"here"/nothing. Named, the reply never offers the same on the other pages ("на 3 слайде сделай текст черным" was asked about the other pages, replay 2026-11-24)' },
   }, ['pages', 'page_named', 'font', 'same_as_page', 'scope']),
   fn('move_logo', 'Move or resize the user\'s logo, or their own attached picture, where it already is on the slides ("move my logo to the top right and make it small", "logo smaller", "mueve mi logotipo arriba a la derecha"). Done directly, exact. When the slides have no logo the editor itself asks the user to attach it.', {
@@ -118,9 +118,9 @@ const TOOLS = [
     corner: { type: 'string', enum: ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'same'], description: 'Where it goes; "same" when only the size changes' },
     size: { type: 'string', enum: ['smaller', 'bigger', 'same'], description: '"same" when only the place changes' },
   }, ['pages', 'corner', 'size']),
-  fn('set_font_size', 'Make text bigger or smaller, on some or all pages (done directly, exact): "title bigger", "more", "font size like slide 1". Only the SIZE of letters: "more text", "add text", "більше тексту", "más texto" ask for more WORDS (edit_page, or edit_all_pages for the whole deck), never this.', {
+  fn('set_font_size', 'Make text bigger or smaller, on some or all pages (done directly, exact): "title bigger", "more", "font size like slide 1", "active textbox too small" (use scope: "selected" when context shows a selected element and they ask about this/active/selected box). Only the SIZE of letters: "more text", "add text", "більше тексту", "más texto" ask for more WORDS (edit_page, or edit_all_pages for the whole deck), never this.', {
     pages: { ...pages, description: 'Pages; empty = every page' },
-    scope: { type: 'string', enum: ['all', 'titles', 'body'], description: 'all text, only titles, or only non-title text' },
+    scope: { type: 'string', enum: ['all', 'titles', 'body', 'selected'], description: 'all text, only titles, only non-title text, or selected (ONLY the selected text/shape in context when they refer to "active/selected textbox" or "this text")' },
     scale: { type: 'number', description: 'Factor: 1.3 = bigger / "more" / "a bit more" (never under 1.2: a smaller step is not seen), 1.6 = much bigger / "even bigger" / insisting ("to raaaa", "!!!", the same ask again) / "so it reads from the back", 0.8 = smaller' },
     same_as_page: { type: 'integer', description: 'To match another page\'s text size ("as big as slide 1"): that page number, else 0' },
     points: { type: 'number', description: 'An exact size the user names ("28pt", "size 24", "字号 20"): that number, else 0' },
@@ -128,9 +128,9 @@ const TOOLS = [
     page_named: { type: 'boolean', description: 'true if the user named the page ("slide 2", "the cover"); false for "this slide"/"here"/nothing' },
     shorten_to_fit: { type: 'boolean', description: 'true ONLY when the user asks for bigger text AND allows or asks for shorter wording for it ("bigger, shorten if needed", "größer, ggf. kürzen", "kürzen und größere Schrift", "only keywords so the font can be bigger"): a text box with no room to grow then has its wording shortened by the editor and grows, in this one step, so no edit_page for the shortening. false otherwise: the words stay as they are' },
   }, ['pages', 'page_named', 'scope', 'scale', 'same_as_page', 'points', 'back', 'shorten_to_fit']),
-  fn('set_text_style', 'Change how existing text LOOKS, on some or all pages (done directly, exact, keeps every word and layout): its colour ("text black", "make the title white", "font colour light yellow", "chữ màu vàng", "текст чёрным"), bold, italic or underline, for all text, the titles, the body, or the words the user names ("underline 4.5 billion", "put X in bold"). A colour for the text, letters or font is this, never set_background, set_font or apply_theme. Asked again or "more" ("whiter", "make it white I said") -> do it again, never answer that it already looks that way. Words that cannot be read or seen against what is behind them ("words not visible", "can\'t read the text"), asked again too -> this with the colour that contrasts, never edit_page: text on a picture also gets a see-through band behind it. "Lighter / darker colour" that names no text, letters or font ("зміни колір на світліший", "на всіх слайдах зроби світліший колір", "make the colours lighter") is about the slide\'s colours, never this: edit_page, or edit_all_pages when asked for all slides.', {
+  fn('set_text_style', 'Change how existing text LOOKS, on some or all pages (done directly, exact, keeps every word and layout): its colour ("text black", "make the title white", "font colour light yellow", "chữ màu vàng", "текст чёрным"), bold, italic or underline, for all text, the titles, the body, only the selected element (scope: "selected"), or the words the user names ("underline 4.5 billion", "put X in bold"). A colour for the text, letters or font is this, never set_background, set_font or apply_theme. Asked again or "more" ("whiter", "make it white I said") -> do it again, never answer that it already looks that way. Words that cannot be read or seen against what is behind them ("words not visible", "can\'t read the text", "letters illegible"), asked again too -> this with the colour that contrasts (if only a selected shape/textbox is unreadable, use scope: "selected" or edit_page so other light boxes keep dark text), never edit_page for whole-slide readability: text on a picture also gets a see-through band behind it. "Lighter / darker colour" that names no text, letters or font ("зміни колір на світліший", "на всіх слайдах зроби світліший колір", "make the colours lighter") is about the slide\'s colours, never this: edit_page, or edit_all_pages when asked for all slides.', {
     pages: { ...pages, description: 'Pages; empty = every page' },
-    scope: { type: 'string', enum: ['all', 'titles', 'body'], description: 'all text, only titles, or only non-title text' },
+    scope: { type: 'string', enum: ['all', 'titles', 'body', 'selected'], description: 'all text, only titles, only non-title text, or selected (ONLY the selected text/shape in context when they refer to "active/selected textbox", "this box", or a selected dark box whose contrast is bad)' },
     phrase: { type: 'string', description: 'The exact words on the slide to style when the user names words ("underline 4.5 billion" -> "4.5 billion"), copied as they are written on the slide; "" for all the text in scope' },
     color: { type: 'string', description: 'The text colour #RRGGBB ("black" -> #000000, "whiter" -> #FFFFFF, "light yellow" -> #FFF2A8); "" keeps the colours' },
     bold: { type: 'string', enum: ['on', 'off', 'same'] },
@@ -199,7 +199,7 @@ const TOOLS = [
     element: { type: 'string', description: 'Which element, as the user described it (e.g. "the photo", "image 2", "the title")' },
     copy: { type: 'boolean', description: 'true = keep the original too (copy), false = move' },
   }, ['from', 'to', 'element', 'copy']),
-  fn('add_image', 'Insert a NEW picture on a page (a stock photo, a real picture from Wikimedia for medical subjects and real named things, or AI-generated), at a given place.', {
+  fn('add_image', 'Insert a NEW additional picture on a page without removing existing ones (for replacing/swapping existing pictures on a page that already has pictures, use change_image instead). Accepts a stock photo, a real picture from Wikimedia for medical subjects and real named things, or AI-generated, at a given place.', {
     index: page,
     query: { type: 'string', description: 'Search words (English; for wikimedia the exact name of the real thing) or the image-generation prompt' },
     source: { type: 'string', enum: ['photo', 'wikimedia', 'ai', 'attached'], description: SOURCE },
@@ -209,7 +209,7 @@ const TOOLS = [
       properties: { x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' } },
     },
     page_named: { type: 'boolean', description: 'true if the user named the page, or asked for every/each/all/the other slides (in this message or the question it answers: one step per page, each naming its page); false ONLY for "this slide"/"here"/nothing' },
-    replaces_existing: { type: 'boolean', description: 'true when the user asks to change or replace a picture rather than add one' },
+    replaces_existing: { type: 'boolean', description: 'true ONLY if a replacement somehow routes here; prefer change_image whenever replacing existing picture(s)' },
     items: { type: 'array', items: { type: 'string' }, description: 'Several pictures: of listed things ("examples of A, B, C and D": one search per thing the message or the page names, never more than it names), or a number of pictures ("6 pictures of X", "3 photos": exactly that many searches, each a different view or part of X); up to 6, in English (the source rules apply to them as to query: medical subjects are wikimedia); the editor places them in a row or a grid; [] for a single picture' },
     medical: { type: 'boolean', description: 'true when the picture is of a medical subject (a disease or its types, a sign, symptom, organ, scan, X-ray, histology)' },
     asked_for_ai: { type: 'boolean', description: 'true ONLY when the user\'s own words ask for an AI-generated, drawn, cartoon or illustrated picture ("generate", "draw", "AI", "нарисуй", "vẽ"); "make/add/insert a picture" is false' },
@@ -268,7 +268,7 @@ const TOOLS = [
   fn('web_search', 'Search the web for facts, statistics, recent information, examples, evidence, citations or sources. Returns an answer with real source links under "Done so far"; then put them on the slide(s) with edit_page/add_page, citing only those links.', {
     query: { type: 'string', description: 'What to search for, specific to the slide topic' },
   }, ['query']),
-  fn('download_deck', 'Download the deck as a file ("下载", "download", "export"): PowerPoint, PDF or images (a zip) really download. Google Slides / Keynote / other formats are not direct exports: use pptx and the reply says so.', {
+  fn('download_deck', 'Download the deck as a file ("下载", "download", "export"): PowerPoint, PDF or images (a zip) really download. Google Slides / Keynote / other formats are not direct exports: use pptx and the reply says so. NEVER call download_deck BEFORE requested edits or theme changes ("redo it with a changed theme", "change the theme and download"): finish apply_theme / edits FIRST, then call download_deck last.', {
     format: { type: 'string', enum: ['pptx', 'pdf', 'images'], description: 'pptx unless the user names PDF or images' },
     asked: { type: 'string', description: 'The format the user asked for in their words ("Google Slides", "Keynote", "pdf", ""), so the reply can say what was substituted' },
     substituted: { type: 'boolean', description: 'true ONLY when the user asked for a format this editor cannot export to directly (Google Slides, Keynote, Word, video) and the PowerPoint file stands in for it; false when they asked for PowerPoint in any language or spelling ("повер поінт", "PPT", "пауэр поинт", "파워포인트"), for PDF, for images, or named no format' },
@@ -277,16 +277,16 @@ const TOOLS = [
   fn('open_step', 'Open another ChatSlide page when the user asks to go there or wants what it does: scripts (write/see the narration scripts page), video (turn the deck into a video, voice-over, avatar), outlines (the outline step), dashboard (their projects; where a new project starts).', {
     step: { type: 'string', enum: ['scripts', 'video', 'outlines', 'dashboard'] },
   }, ['step']),
-  fn('set_page_size', 'Change the slide shape of the whole deck: poster, portrait, A4, 4:3, 16:9, or exact dimensions.', {
+  fn('set_page_size', 'Change the physical slide aspect ratio or paper dimensions of the whole deck: poster, portrait, A4, 4:3, 16:9, or exact dimensions. NEVER for layout, formatting, visual style, or content redesign ("different format", "regenerate in a different format"): use edit_all_pages or apply_theme instead.', {
     width: { type: 'number', description: 'Relative width, e.g. 16, 4, 3 (feet) or 210 (mm)' },
     height: { type: 'number', description: 'Relative height, e.g. 9, 3, 4 (feet) or 297 (mm)' },
   }, ['width', 'height']),
-  fn('copy_page_style', 'Apply one page\'s look (background, title/body text colours, fonts and content box fills/borders) to other pages, when the user names that source ("make the textboxes consistent colour and fonts like slide 25", "use this slide\'s colours on all slides", "match slide 3\'s style") or asks for "the same background as the other slides" (from = the nearest other page). If they also want matching sizes or alignment, call match_look too. "Keep it consistent" alone with no source page is apply_theme or set_background on every page.', {
+  fn('copy_page_style', 'Apply one page\'s look (background, title/body text colours, fonts and content box fills/borders) to other pages, when the user names that source ("make the textboxes consistent colour and fonts like slide 25", "use this slide\'s colours on all slides", "match slide 3\'s style") or asks for "the same background as the other slides" (from = the nearest page that has that look; if the user specifically asks for a simple/plain background, pick a plain page with no background picture or use set_background). If they also want matching sizes or alignment, call match_look too. "Keep it consistent" alone with no source page is apply_theme or set_background on every page.', {
     from: page,
     page_named: { type: 'boolean', description: 'true ONLY if the user named the source page; false for "this slide"' },
     pages: { ...pages, description: 'Pages to change — include EVERY page number the user names ("slide 3 and 24" -> [3, 24], never drop one); empty = every other page' },
   }, ['from', 'page_named', 'pages']),
-  fn('say_unable', 'The request is clear, but neither this editor nor any tool here can do it. Say so plainly instead of doing something else. Never for text the user wants written "as a Word / PDF / document file" (a speech, an oral defence, a script, a summary, questions): only the file is missing, so write that text in full now with answer_question and say it can be copied into a document; an offer to write it is not an answer. Program code that is not slide content (a game or Roblox script, an auto-play piano script with a menu and buttons, an app, a bot) -> this: the editor makes slides and cannot write or run programs; never edit_page a slide "about" that script instead.', {
+  fn('say_unable', 'The request is clear, but neither this editor nor any tool here can do it. Say so plainly instead of doing something else. Never for text the user wants written "as a Word / PDF / document file" (a speech, an oral defence, a script, a summary, questions): only the file is missing, so write that text in full now with answer_question and say it can be copied into a document; an offer to write it is not an answer. Program code or interactive software that is not slide content (a game or Roblox script, an auto-play piano script with buttons/menus, "tạo script đánh đàn piano...", an app, a bot) -> ALWAYS call say_unable directly (never answer_question to ask if they want runnable code vs slide text, and never edit_page a slide "about" that script).', {
     what: { type: 'string', description: 'The capability that is missing, in English, in a few words' },
     message: { type: 'string', description: 'For the user, in their language: what cannot be done yet, and what you can do instead' },
   }, ['what', 'message']),
@@ -314,7 +314,7 @@ const TOOLS = [
     instead: { type: 'string', description: 'If the user also said what they wanted instead ("the image, not the background"), that request in full ("replace the content picture on page 6 with a map of the United States"); "" for a plain undo' },
   }, ['instead']),
   fn('redo', 'Redo the last undone change.', {}, []),
-  fn('finish', 'Stop: after at least one step was applied and every part of the request that a tool here can do has had its step (deleting pages included: call delete_pages itself, it shows the user its own confirmation; never ask_user about a deletion). A part whose step failed is done: never try it again with another tool. List in not_done only parts NOT done because no tool can do them or a step failed, in the user\'s language; empty when all is done.', {
+  fn('finish', 'Stop: after at least one step was applied and every part of the request that a tool here can do has had its step (deleting pages included: call delete_pages itself, it shows the user its own confirmation; never ask_user about a deletion). A part whose step failed or hit a plan/paywall gate is done: never try it again with another tool, and leave not_done empty when no other part remains (the paywall/step message already told the user). List in not_done only remaining parts NOT done because no tool can do them, in the user\'s language; empty when all is done.', {
     not_done: { type: 'string', description: 'e.g. "I can\'t add the table from your PDF: the file isn\'t attached here." Empty if everything was done.' },
     skipped_tools: { type: 'array', items: { type: 'string' }, description: 'Names of tools here for parts the user ASKED for that you have not called yet (["delete_pages"] when they asked to delete a slide and it has not run). [] when every asked part has had its step, or a part does not apply (a page with no picture to replace) or no tool can do it.' },
   }, ['not_done', 'skipped_tools']),
@@ -351,7 +351,7 @@ Rules:
 1. "this page/slide", "here" = the page the user is looking at. "next/previous page" are relative to it. Page numbers are 1-based and
    ALWAYS refer to the deck exactly as listed below, even when you make several calls.
 2. A request with several parts is done one step at a time: call the tool for the NEXT part only; you will be asked
-   again with the updated deck. Do every part; never drop one.
+   again with the updated deck. Do every part (including every explicitly numbered page in "improve slides 4 and 10"); never drop one and never call finish while any named page still has no step.
    Steps already applied for this request are listed under "Done so far"; the deck below already reflects them.
    Call the tool(s) for what remains, or finish when nothing remains.
    Several new pages in one message -> ONE add_page with count (and every topic in its instruction), never one call each.
@@ -396,7 +396,7 @@ Rules:
    as readable and no message shown gives the name, read_file "Original request" FIRST (the name is there, not in the
    deck), then edit_page whose instruction quotes the name itself, word for word ("add 'Ivan Petrenko, group 2-25' under
    the title"); the page edit never sees the request (asked to sign the cover in it, the user got their text set black
-   again, 2026-11-29). A page they name for it is that page, not the cover.
+   again, 2026-11-29). A page they name for it is that page, not the cover. If the same message ALSO complains text was made a bad colour ("не видно чия презентація та навіщо ти зробив чорним"), ALWAYS also run set_text_style to fix that colour to contrast cleanly with its background before calling finish — never skip fixing the colour in not_done.
    Remove the background ("убери фон", "bỏ nền", "quita el fondo") of a page -> remove_images on that page (its
    background picture goes) or set_background with a plain colour; never edit_page.
    The shapes, blobs, lines or patterns of the background ("arka plan şekilleri", "фигуры на фоне", "the background
@@ -406,7 +406,7 @@ Rules:
    pages share that background.
    No page named -> the current page; "all slides"/"cả 10 slide" -> every page.
    ALL changes to one page go into ONE edit_page call with one combined instruction.
-   The same change on every page -> edit_all_pages.
+   The same change on every page -> edit_all_pages (including "different/new format" or "regenerate in different format" when no aspect ratio like 16:9/4:3/A4/portrait is named — never set_page_size).
    Removing pictures -> remove_images (not edit_page).
 5. A new or different picture -> change_image on the pictures on the page, never image 0 (the background) unless the user
    says background. Never an icon or a [logo] unless the user names it. If that page has no image except icons/logos, use
@@ -462,8 +462,7 @@ Rules:
    Only such symbols are drawn. A picture of a thing (an animal, a person, a plant, an object, a scene), also as an
    outline, silhouette, line drawing or sketch ("add an outline of a black cat sitting", "a silhouette of a runner") ->
    add_image (its source by the rules for pictures): drawn from shapes it came out as nothing visible (2026-11-20).
-   Text AND pictures in one message ("write X on slide 5 and insert example pictures") -> the edit_page for the text,
-   then the pictures too, never only the text. Pictures of listed items ("examples of A, B, C and D"), or "a picture for each type / variant / point" where the
+   Text AND pictures in one message ("write X on slide 5 and insert example pictures", "replace numbers on slides with photos and clean text") -> edit_all_pages (when plural "on slides" / across the deck) or edit_page for the text/numbers AND the picture steps too (add_image/change_image across those slides, never skipping the slide on screen). Pictures of listed items ("examples of A, B, C and D"), or "a picture for each type / variant / point" where the
    types are on the page -> ONE add_image with items = those things (from the message or from the page text), never
    edit_page and never "not changed"
    (never several add_image calls for them), each item its own search words.
