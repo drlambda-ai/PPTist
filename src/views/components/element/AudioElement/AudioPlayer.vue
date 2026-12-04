@@ -11,6 +11,7 @@
       @durationchange="handleDurationchange()"
       @timeupdate="handleTimeupdate()"
       @play="handlePlayed()"
+      @pause="handlePaused()"
       @ended="handleEnded()"
       @progress="handleProgress()"
       @error="handleError()"
@@ -75,7 +76,8 @@
 <script lang="ts" setup>
 import { t } from '@/i18n'
 
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import { createMediaPlaybackController } from '@/utils/mediaPlayback'
 import message from '@/utils/message'
 
 const props = withDefaults(defineProps<{
@@ -132,24 +134,27 @@ const seek = (time: number) => {
   currentTime.value = time
 }
 
-const play = () => {
-  if (!audioRef.value) return
-
-  paused.value = false
-  audioRef.value.play()
+let lastErrorToastAt = 0
+const reportLoadError = () => {
+  const now = Date.now()
+  if (now - lastErrorToastAt < 500) return
+  lastErrorToastAt = now
+  message.error(t('视频加载失败'))
 }
 
-const pause = () => {
-  if (!audioRef.value) return
+const playback = createMediaPlaybackController({
+  getElement: () => audioRef.value,
+  onPausedChange: value => {
+    paused.value = value
+  },
+  onPlaybackError: () => {
+    reportLoadError()
+  },
+})
 
-  paused.value = true
-  audioRef.value.pause()
-}
-
-const toggle = () => {
-  if (paused.value) play() 
-  else pause()
-}
+const play = () => playback.play()
+const pause = () => playback.pause()
+const toggle = () => playback.toggle()
 
 const setVolume = (percentage: number) => {
   if (!audioRef.value) return
@@ -171,7 +176,11 @@ const handleTimeupdate = () => {
 }
 
 const handlePlayed = () => {
-  paused.value = false
+  playback.onPlay()
+}
+
+const handlePaused = () => {
+  playback.onPause()
 }
 
 const handleEnded = () => {
@@ -186,7 +195,10 @@ const handleProgress = () => {
   loaded.value = audioRef.value?.buffered.length ? audioRef.value.buffered.end(audioRef.value.buffered.length - 1) : 0
 }
 
-const handleError = () => message.error(t('视频加载失败'))
+const handleError = () => {
+  playback.sync()
+  reportLoadError()
+}
 
 const thumbMove = (e: MouseEvent | TouchEvent) => {
   if (!audioRef.value || !playBarWrapRef.value) return
@@ -277,6 +289,15 @@ const toggleVolume = () => {
     setVolume(0)
   }
 }
+
+watch(() => props.src, () => {
+  lastErrorToastAt = 0
+  playback.reset()
+})
+
+onBeforeUnmount(() => {
+  playback.dispose()
+})
 
 defineExpose({
   toggle,

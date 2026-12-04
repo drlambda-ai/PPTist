@@ -27,8 +27,8 @@
         @timeupdate="handleTimeupdate()"
         @ended="handleEnded()"
         @progress="handleProgress()"
-        @play="autoHideController(); paused = false"
-        @pause="autoHideController()"
+        @play="handlePlay()"
+        @pause="handlePause()"
         @error="handleError()"
       ></video>
       <div class="bezel">
@@ -118,7 +118,8 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, useTemplateRef, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { createMediaPlaybackController } from '@/utils/mediaPlayback'
 import useMSE from './useMSE'
 
 const props = withDefaults(defineProps<{
@@ -191,26 +192,28 @@ const seek = (time: number) => {
   currentTime.value = time
 }
 
-const play = () => {
-  if (!videoRef.value) return
+const loadError = ref(false)
 
-  paused.value = false
-  videoRef.value.play()
-  bezelTransition.value = true
-}
+const playback = createMediaPlaybackController({
+  getElement: () => videoRef.value,
+  onPausedChange: value => {
+    paused.value = value
+  },
+  onPlaySuccess: () => {
+    loadError.value = false
+    bezelTransition.value = true
+  },
+  onPauseSuccess: () => {
+    bezelTransition.value = true
+  },
+  onPlaybackError: () => {
+    loadError.value = true
+  },
+})
 
-const pause = () => {
-  if (!videoRef.value) return
-
-  paused.value = true
-  videoRef.value.pause()
-  bezelTransition.value = true
-}
-
-const toggle = () => {
-  if (paused.value) play() 
-  else pause()
-}
+const play = () => playback.play()
+const pause = () => playback.pause()
+const toggle = () => playback.toggle()
 
 const setVolume = (percentage: number) => {
   if (!videoRef.value) return
@@ -248,8 +251,21 @@ const handleProgress = () => {
   loaded.value = videoRef.value?.buffered.length ? videoRef.value.buffered.end(videoRef.value.buffered.length - 1) : 0
 }
 
-const loadError = ref(false)
-const handleError = () => loadError.value = true
+const handlePlay = () => {
+  loadError.value = false
+  playback.onPlay()
+  autoHideController()
+}
+
+const handlePause = () => {
+  playback.onPause()
+  autoHideController()
+}
+
+const handleError = () => {
+  loadError.value = true
+  playback.sync()
+}
 
 const thumbMove = (e: MouseEvent | TouchEvent) => {
   if (!videoRef.value || !playBarWrapRef.value) return
@@ -366,6 +382,16 @@ onMounted(() => {
       ctx.drawImage(videoRef.value!, 0, 0, bgCanvasRef.value!.width, bgCanvasRef.value!.height)
     })
   }, { once: true })
+})
+
+watch(() => props.src, () => {
+  loadError.value = false
+  playback.reset()
+})
+
+onBeforeUnmount(() => {
+  clearTimeout(autoHideControllerTimer.value)
+  playback.dispose()
 })
 
 useMSE(props.src, videoRef)
