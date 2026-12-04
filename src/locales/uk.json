@@ -1402,5 +1402,7 @@
   "Switched page {p0} to the {p1} layout.": "Слайд {p0} перемкнено на макет «{p1}».",
   "Added a {p0} diagram slide \"{p1}\".": "Додано слайд зі схемою ({p0}) «{p1}».",
   "This slide has charts, tables, or media that cannot be remixed automatically.": "Цей слайд містить діаграми, таблиці або медіа й не може бути автоматично перезібраний.",
-  "Please provide at least two items for the diagram.": "Надайте щонайменше два елементи для схеми."
+  "Please provide at least two items for the diagram.": "Надайте щонайменше два елементи для схеми.",
+  "Apply Brand Kit": "Застосувати брендбук",
+  "Brand Kit applied to all slides.": "Брендбук застосовано до всіх слайдів."
 }

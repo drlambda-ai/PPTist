@@ -1402,5 +1402,7 @@
   "Switched page {p0} to the {p1} layout.": "Đã chuyển trang {p0} sang bố cục {p1}.",
   "Added a {p0} diagram slide \"{p1}\".": "Đã thêm trang sơ đồ {p0} \"{p1}\".",
   "This slide has charts, tables, or media that cannot be remixed automatically.": "Trang chiếu này có biểu đồ, bảng hoặc phương tiện nên không thể tự động đổi bố cục.",
-  "Please provide at least two items for the diagram.": "Vui lòng cung cấp ít nhất hai mục cho sơ đồ."
+  "Please provide at least two items for the diagram.": "Vui lòng cung cấp ít nhất hai mục cho sơ đồ.",
+  "Apply Brand Kit": "Áp dụng bộ thương hiệu",
+  "Brand Kit applied to all slides.": "Đã áp dụng bộ thương hiệu cho tất cả các trang."
 }

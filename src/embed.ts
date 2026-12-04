@@ -1,3 +1,5 @@
+import type { BrandKitConfig, NativeVectorSpec } from '@/utils/nativeVectorDeck'
+
 // Inside ChatSlide's editor page: PPTist is served same-origin at /api/pptist/ and the page hands it this object.
 // API calls go through ChatSlide's proxy with the user's token; the deck is loaded and saved per project.
 export interface ChatSlideHost {
@@ -44,6 +46,10 @@ export interface ChatSlideHost {
   askFiles?: (question: string) => Promise<{ answer: string, source: string } | null>
   // AI picture through ChatSlide's image route (its credits, gates and moderation); { src } or { error }
   generateImage?: (prompt: string, aspectRatio: '16:9' | '9:16') => Promise<{ src?: string, error?: string }>
+  // Native vector generation spec for direct first-open deck build (bypasses Classic -> PptxGenJS -> pptxtojson)
+  vectorSpec?: () => Promise<NativeVectorSpec | null> | NativeVectorSpec | null
+  // Brand Kit configuration for theme colors, font pairing, logo, and slide footer hydration
+  brandKit?: () => Promise<BrandKitConfig | null> | BrandKitConfig | null
 }
 
 // The Share button (desktop and phone bars): the editor had none, so shares fell to zero at launch (2026-11-10).
@@ -74,12 +80,14 @@ export const takeSpend = () => {
 }
 
 export const host: ChatSlideHost | null = (() => {
+  if (typeof window === 'undefined') return null
   try {
     const p = window.parent as any
-    return p !== window && p.__chatslide ? p.__chatslide : null
+    if (p !== window && p.__chatslide) return p.__chatslide
+    return (window as any).__chatslide || null
   }
   catch {
-    return null // cross-origin parent: not ChatSlide
+    return (window as any).__chatslide || null // cross-origin parent: check local window fallback
   }
 })()
 

@@ -1402,5 +1402,7 @@
   "Switched page {p0} to the {p1} layout.": "Switched page {p0} to the {p1} layout.",
   "Added a {p0} diagram slide \"{p1}\".": "Added a {p0} diagram slide \"{p1}\".",
   "This slide has charts, tables, or media that cannot be remixed automatically.": "This slide has charts, tables, or media that cannot be remixed automatically.",
-  "Please provide at least two items for the diagram.": "Please provide at least two items for the diagram."
+  "Please provide at least two items for the diagram.": "Please provide at least two items for the diagram.",
+  "Apply Brand Kit": "Apply Brand Kit",
+  "Brand Kit applied to all slides.": "Brand Kit applied to all slides."
 }

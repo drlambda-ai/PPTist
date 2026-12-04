@@ -9,7 +9,7 @@ from PIL import Image
 from playwright.sync_api import sync_playwright
 
 GEN = Path(__file__).resolve().parents[2] / 'public' / 'mocks' / 'gen'
-PINIA = "document.querySelector('#app').__vue_app__.config.globalProperties.$pinia"
+PINIA = "document.querySelector('#app')?.__vue_app__?.config?.globalProperties?.$pinia"
 url = os.environ.get('PPTIST_URL', 'https://pptist-five.vercel.app')
 bypass = os.environ.get('PPTIST_BYPASS', '')
 only = sys.argv[sys.argv.index('--only') + 1].split(',') if '--only' in sys.argv else None
@@ -19,7 +19,7 @@ with sync_playwright() as pw:
     b = pw.chromium.launch()
     page = b.new_page(viewport={'width': 1600, 'height': 950})
     page.goto(f'{url}/?x-vercel-protection-bypass={bypass}&x-vercel-set-bypass-cookie=true' if bypass else url, timeout=90000)
-    page.wait_for_function(f"() => {PINIA}._s.get('slides')?.slides.length > 0", timeout=90000)
+    page.wait_for_function(f"() => ({PINIA})?._s?.get('slides')?.slides?.length > 0", timeout=90000)
     page.add_style_tag(content='.template-deck-panel { display: none !important }')
     for t in ids:
         d = json.loads((GEN / f'{t}.json').read_text())

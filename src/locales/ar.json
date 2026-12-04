@@ -1402,5 +1402,7 @@
   "Switched page {p0} to the {p1} layout.": "تم تحويل الصفحة {p0} إلى تخطيط {p1}.",
   "Added a {p0} diagram slide \"{p1}\".": "تمت إضافة شريحة مخطط {p0} بعنوان \"{p1}\".",
   "This slide has charts, tables, or media that cannot be remixed automatically.": "تحتوي هذه الشريحة على مخططات أو جداول أو وسائط ولا يمكن إعادة تنسيقها تلقائيًا.",
-  "Please provide at least two items for the diagram.": "يرجى تقديم عنصرين على الأقل للمخطط."
+  "Please provide at least two items for the diagram.": "يرجى تقديم عنصرين على الأقل للمخطط.",
+  "Apply Brand Kit": "تطبيق هوية العلامة",
+  "Brand Kit applied to all slides.": "تم تطبيق هوية العلامة التجارية على جميع الشرائح."
 }

@@ -1402,5 +1402,7 @@
   "Switched page {p0} to the {p1} layout.": "La page {p0} a été passée en mise en page {p1}.",
   "Added a {p0} diagram slide \"{p1}\".": "Diapositive de diagramme {p0} « {p1} » ajoutée.",
   "This slide has charts, tables, or media that cannot be remixed automatically.": "Cette diapositive contient des graphiques, des tableaux ou des médias et ne peut pas être remixée automatiquement.",
-  "Please provide at least two items for the diagram.": "Veuillez fournir au moins deux éléments pour le diagramme."
+  "Please provide at least two items for the diagram.": "Veuillez fournir au moins deux éléments pour le diagramme.",
+  "Apply Brand Kit": "Appliquer le kit de marque",
+  "Brand Kit applied to all slides.": "Kit de marque appliqué à toutes les diapositives."
 }

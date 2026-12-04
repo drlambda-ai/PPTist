@@ -1402,5 +1402,7 @@
   "Switched page {p0} to the {p1} layout.": "Halaman {p0} diubah ke tata letak {p1}.",
   "Added a {p0} diagram slide \"{p1}\".": "Slide diagram {p0} \"{p1}\" telah ditambahkan.",
   "This slide has charts, tables, or media that cannot be remixed automatically.": "Slide ini memiliki grafik, tabel, atau media sehingga tidak dapat diubah tata letaknya secara otomatis.",
-  "Please provide at least two items for the diagram.": "Harap berikan setidaknya dua item untuk diagram."
+  "Please provide at least two items for the diagram.": "Harap berikan setidaknya dua item untuk diagram.",
+  "Apply Brand Kit": "Terapkan Brand Kit",
+  "Brand Kit applied to all slides.": "Brand Kit diterapkan ke semua slide."
 }

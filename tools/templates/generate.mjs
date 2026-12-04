@@ -1,4 +1,4 @@
-// Generates the template library: 10 palette families x 10 decoration motifs = 100 styles, each a full PPTist AI
+// Generates the template library: 14 palette families x 10 decoration motifs = 140 styles, each a full PPTist AI
 // template (the page contract useAIPPT fills: cover, contents 2-6 items, transition, content 1-4 items, end).
 // Deterministic, no model calls. Every template is validated (contrast, bounds, overlaps, contract) before it is
 // written; a failing one is reported and skipped.
@@ -12,17 +12,21 @@ const W = 1000, H = 562.5
 const OUT = path.join(path.dirname(new URL(import.meta.url).pathname), '../../public/mocks/gen')
 
 // ---- styles -------------------------------------------------------------------------------------------------------
-const PALETTES = [ // bg, surface (cards), primary, accent, text, muted
-  { name: 'Violet', bg: '#ffffff', surface: '#f5f3ff', primary: '#7c3aed', accent: '#f59e0b', text: '#1f1b2e', muted: '#5b5670' },
-  { name: 'Ocean', bg: '#f8fafc', surface: '#e0f2fe', primary: '#0369a1', accent: '#14b8a6', text: '#0f172a', muted: '#475569' },
-  { name: 'Forest', bg: '#fbfaf5', surface: '#ecfccb', primary: '#3f6212', accent: '#ca8a04', text: '#1c1917', muted: '#57534e' },
-  { name: 'Coral', bg: '#fffaf7', surface: '#ffe4dc', primary: '#c2410c', accent: '#0e7490', text: '#2b1d16', muted: '#6b5146' },
-  { name: 'Slate', bg: '#ffffff', surface: '#f1f5f9', primary: '#1e293b', accent: '#e11d48', text: '#0f172a', muted: '#475569' },
-  { name: 'Rose', bg: '#fff7f9', surface: '#ffe4ec', primary: '#be185d', accent: '#7c3aed', text: '#2a1520', muted: '#6b4a57' },
-  { name: 'Sand', bg: '#faf7f0', surface: '#efe6d2', primary: '#92400e', accent: '#065f46', text: '#292114', muted: '#5f533c' },
-  { name: 'Midnight', bg: '#0f172a', surface: '#1e293b', primary: '#38bdf8', accent: '#f472b6', text: '#f8fafc', muted: '#cbd5e1' },
-  { name: 'Graphite', bg: '#18181b', surface: '#27272a', primary: '#a3e635', accent: '#fb923c', text: '#fafafa', muted: '#d4d4d8' },
-  { name: 'Emerald Night', bg: '#052e2b', surface: '#0b3f3a', primary: '#34d399', accent: '#fbbf24', text: '#ecfdf5', muted: '#a7f3d0' },
+const PALETTES = [ // bg, surface (cards), primary, accent, text, muted, dark, mood, category
+  { name: 'Violet', bg: '#ffffff', surface: '#f5f3ff', primary: '#7c3aed', accent: '#f59e0b', text: '#1f1b2e', muted: '#5b5670', dark: false, mood: 'creative', category: 'creative' },
+  { name: 'Ocean', bg: '#f8fafc', surface: '#e0f2fe', primary: '#0369a1', accent: '#14b8a6', text: '#0f172a', muted: '#475569', dark: false, mood: 'executive', category: 'executive' },
+  { name: 'Forest', bg: '#fbfaf5', surface: '#ecfccb', primary: '#3f6212', accent: '#ca8a04', text: '#1c1917', muted: '#57534e', dark: false, mood: 'editorial', category: 'editorial' },
+  { name: 'Coral', bg: '#fffaf7', surface: '#ffe4dc', primary: '#c2410c', accent: '#0e7490', text: '#2b1d16', muted: '#6b5146', dark: false, mood: 'creative', category: 'creative' },
+  { name: 'Slate', bg: '#ffffff', surface: '#f1f5f9', primary: '#1e293b', accent: '#e11d48', text: '#0f172a', muted: '#475569', dark: false, mood: 'minimal', category: 'minimal' },
+  { name: 'Rose', bg: '#fff7f9', surface: '#ffe4ec', primary: '#be185d', accent: '#7c3aed', text: '#2a1520', muted: '#6b4a57', dark: false, mood: 'creative', category: 'creative' },
+  { name: 'Sand', bg: '#faf7f0', surface: '#efe6d2', primary: '#92400e', accent: '#065f46', text: '#292114', muted: '#5f533c', dark: false, mood: 'editorial', category: 'editorial' },
+  { name: 'Midnight', bg: '#0f172a', surface: '#1e293b', primary: '#38bdf8', accent: '#f472b6', text: '#f8fafc', muted: '#cbd5e1', dark: true, mood: 'dark', category: 'dark' },
+  { name: 'Graphite', bg: '#18181b', surface: '#27272a', primary: '#a3e635', accent: '#fb923c', text: '#fafafa', muted: '#d4d4d8', dark: true, mood: 'dark', category: 'dark' },
+  { name: 'Emerald Night', bg: '#052e2b', surface: '#0b3f3a', primary: '#34d399', accent: '#fbbf24', text: '#ecfdf5', muted: '#a7f3d0', dark: true, mood: 'dark', category: 'dark' },
+  { name: 'Executive Navy', bg: '#102a43', surface: '#1b3a57', primary: '#38bdf8', accent: '#f59e0b', extraAccents: ['#34d399'], text: '#f8fafc', muted: '#cbd5e1', dark: true, mood: 'executive', category: 'executive', fonts: ['Inter', 'Inter'] },
+  { name: 'Academic White', bg: '#ffffff', surface: '#f1f5f9', primary: '#1e3a5f', accent: '#8c1515', extraAccents: ['#64748b'], text: '#1e293b', muted: '#475569', dark: false, mood: 'academic', category: 'academic', fonts: ['Merriweather', 'SourceSansPro'] },
+  { name: 'Consulting Minimal', bg: '#f8fafc', surface: '#eef2f6', primary: '#003a70', accent: '#0f6b6e', extraAccents: ['#475569'], text: '#0f172a', muted: '#475569', dark: false, mood: 'minimal', category: 'minimal', fonts: ['Inter', 'Inter'] },
+  { name: 'Bento Obsidian', bg: '#0b0d12', surface: '#161a24', primary: '#818cf8', accent: '#22d3ee', extraAccents: ['#34d399'], text: '#f8fafc', muted: '#cbd5e1', dark: true, mood: 'dark', category: 'dark', fonts: ['Inter', 'Inter'] },
 ]
 const MOTIFS = ['sidebar', 'topband', 'corner', 'circles', 'frame', 'diagonal', 'underline', 'dots', 'split', 'minimal']
 const FONTS = [ // heading, body: only fonts PPTist loads (src/configs/font.ts)
@@ -35,7 +39,7 @@ const MOTIF_NAMES = { sidebar: 'Band', topband: 'Header', corner: 'Arc', circles
 export const styles = () => PALETTES.flatMap((p, i) => MOTIFS.map((m, j) => ({
   id: `gen_${String(i * 10 + j + 1).padStart(3, '0')}`,
   name: `${p.name} ${MOTIF_NAMES[m]}`,
-  palette: p, motif: m, fonts: FONTS[(i + j) % FONTS.length],
+  palette: p, motif: m, fonts: p.fonts || FONTS[(i + j) % FONTS.length],
 })))
 
 // ---- elements -----------------------------------------------------------------------------------------------------
@@ -158,7 +162,7 @@ const end = st => {
 
 export const build = st => ({
   title: st.name, width: W, height: H,
-  theme: { themeColors: [st.palette.primary, st.palette.accent], fontColor: st.palette.text, fontName: st.fonts[1], backgroundColor: st.palette.bg,
+  theme: { themeColors: [st.palette.primary, st.palette.accent, ...(st.palette.extraAccents || [])], fontColor: st.palette.text, fontName: st.fonts[1], backgroundColor: st.palette.bg,
     shadow: { h: 3, v: 3, blur: 2, color: '#808080' }, outline: { width: 2, color: '#525252', style: 'solid' } },
   slides: [cover(st, 0), cover(st, 1), ...[2, 3, 4, 5, 6].map(n => contents(st, n)), transition(st), ...[1, 2, 3, 4].map(n => content(st, n)), end(st)],
 })
@@ -220,7 +224,23 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (!check) {
     fs.mkdirSync(OUT, { recursive: true })
     for (const { st, tpl } of ok) fs.writeFileSync(path.join(OUT, `${st.id}.json`), JSON.stringify(tpl))
-    fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify(ok.map(({ st }) => ({ id: st.id, name: st.name, motif: st.motif, palette: st.palette.name, fonts: st.fonts }))))
+    fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify(ok.map(({ st }) => ({
+      id: st.id,
+      name: st.name,
+      motif: st.motif,
+      palette: st.palette.name,
+      fonts: st.fonts,
+      dark: Boolean(st.palette.dark),
+      mood: st.palette.mood,
+      category: st.palette.category || st.palette.mood,
+      colors: {
+        bg: st.palette.bg,
+        surface: st.palette.surface,
+        primary: st.palette.primary,
+        accent: st.palette.accent,
+        text: st.palette.text,
+      },
+    }))))
   }
   console.log(`${ok.length} templates pass, ${bad.length} fail`)
   for (const b of bad) console.log(`- ${b.id} ${b.name}: ${b.errs.slice(0, 4).join('; ')}${b.errs.length > 4 ? ` (+${b.errs.length - 4})` : ''}`)

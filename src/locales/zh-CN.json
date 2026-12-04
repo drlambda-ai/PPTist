@@ -1402,5 +1402,7 @@
   "Switched page {p0} to the {p1} layout.": "已将第 {p0} 页切换为「{p1}」版式。",
   "Added a {p0} diagram slide \"{p1}\".": "已新增「{p0}」图示页“{p1}”。",
   "This slide has charts, tables, or media that cannot be remixed automatically.": "当前页包含图表、表格或媒体元素，无法自动切换版式。",
-  "Please provide at least two items for the diagram.": "请至少提供两个图示节点。"
+  "Please provide at least two items for the diagram.": "请至少提供两个图示节点。",
+  "Apply Brand Kit": "应用品牌套件",
+  "Brand Kit applied to all slides.": "已将品牌套件应用到全部页面。"
 }

@@ -46,8 +46,21 @@ if (import.meta.env.MODE !== 'development' && !host) { // inside ChatSlide edits
 
 // the generated template library (tools/templates/generate.mjs) joins the built-in templates in the picker
 const loadGeneratedTemplates = async () => {
-  const list: { id: string, name: string }[] = await api.getMockData('gen/index').catch(() => [])
-  slidesStore.setTemplates([...slidesStore.templates, ...list.map(x => ({ id: `gen/${x.id}`, name: x.name, cover: `./mocks/gen/${x.id}.webp`, origin: 'ChatSlide' }))])
+  const list: { id: string, name: string, dark?: boolean, palette?: string, motif?: string, mood?: string, category?: string }[] = await api.getMockData('gen/index').catch(() => [])
+  slidesStore.setTemplates([
+    ...slidesStore.templates,
+    ...list.map(x => ({
+      id: `gen/${x.id}`,
+      name: x.name,
+      cover: `./mocks/gen/${x.id}.webp`,
+      origin: 'ChatSlide',
+      dark: Boolean(x.dark),
+      palette: x.palette,
+      motif: x.motif,
+      mood: x.mood,
+      category: x.category || x.mood,
+    })),
+  ])
 }
 
 onMounted(async () => {

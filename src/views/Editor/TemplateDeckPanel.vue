@@ -40,6 +40,13 @@
               <span class="attach" :class="{ disabled: !!busy }" :aria-label="t('Attach a company template (.pptx) or material')"><i-icon-park-outline:link /></span>
             </FileInput>
             <span class="attach" v-if="chatslide?.versions" :class="{ disabled: !!busy }" :aria-label="t('Version history')" :title="t('Version history')" @click="showVersions()"><i-icon-park-outline:history /></span>
+            <button
+              v-if="activeBrandKit && slides.length"
+              type="button"
+              class="brand-kit-btn"
+              :disabled="!!busy"
+              @click="applyActiveBrandKit()"
+            >{{ t('Apply Brand Kit') }}</button>
             <span class="grow"></span>
             <Button type="primary" size="small" :disabled="!!busy || !input.trim()" :title="busy ? t('Wait for the current step to finish, or click Cancel') : undefined" @click="send()">{{ t('Send') }}</Button>
           </div>
@@ -177,6 +184,7 @@ import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
 import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
 import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, fixSlideThemeContrast, matchesTextScope, pickDominantFont, resolveUnkeptContentImage, shouldKeepImage } from '@/utils/deckStyleHelpers'
+import { applyBrandKitToDeck, buildNativeVectorDeck, resolveBrandKitFonts, type BrandKitConfig } from '@/utils/nativeVectorDeck'
 import { loadGoogleFonts } from '@/utils/font'
 import { fileLook } from '@/utils/fileLook'
 import api from '@/services'
@@ -254,10 +262,36 @@ const { resetSlides } = useSlideHandler()
 const { addHistorySnapshot } = useHistorySnapshot()
 
 const s = reactive<Session>(loadSession())
+const activeBrandKit = ref<BrandKitConfig | null>(null)
+const hydrateBrandKitFonts = (kit: BrandKitConfig | null | undefined) => {
+  if (!kit) return
+  const { headingFont, bodyFont } = resolveBrandKitFonts(kit, '', '')
+  const fonts = [headingFont, bodyFont].filter(Boolean)
+  if (fonts.length) loadGoogleFonts(fonts)
+}
+const applyActiveBrandKit = () => {
+  if (!activeBrandKit.value || busy.value || !slides.value.length) return
+  const branded = applyBrandKitToDeck(slides.value, theme.value, activeBrandKit.value, {
+    viewportSize: viewportSize.value,
+    viewportRatio: viewportRatio.value,
+    rethemeSlides: true,
+  })
+  slidesStore.setTheme(branded.theme)
+  slidesStore.setSlides(branded.slides)
+  addHistorySnapshot()
+  s.edited = true
+  save()
+  say('assistant', t('Brand Kit applied to all slides.'))
+}
 // eval hook (scripts/deck-eval): a replayed real conversation's earlier messages go straight into the chat history
-;(window as any).__deckPanel = { s, fitOverflow: (...a: Parameters<typeof fitOverflow>) => fitOverflow(...a), resetUndo: async () => {
-  await db.snapshots.clear(); await snapshotStore.initSnapshotDatabase()
-} }
+;(window as any).__deckPanel = {
+  s,
+  fitOverflow: (...a: Parameters<typeof fitOverflow>) => fitOverflow(...a),
+  applyBrandKit: () => applyActiveBrandKit(),
+  resetUndo: async () => {
+    await db.snapshots.clear(); await snapshotStore.initSnapshotDatabase()
+  },
+}
 const input = ref('')
 const busy = ref('')
 const canCancel = ref(false)
@@ -5679,28 +5713,75 @@ onMounted(() => {
         slidesStore.setSlides(saved.slides)
         loadGoogleFonts(collectDeckFonts(saved.slides, saved.theme?.fontName || theme.value.fontName))
         slidesStore.updateSlideIndex(0)
+        Promise.resolve().then(() => chatslide!.brandKit?.()).then((kit) => {
+          if (!kit) return
+          activeBrandKit.value = kit
+          hydrateBrandKitFonts(kit)
+        }, () => undefined)
       }
       else {
         loadingPage = slides.value.map(x => x.id).join() // the empty page shown while it loads; set first, as a
         // failed conversion (the classic backup included) is reported in the chat, and a chat message saves
-        const link = await chatslide!.pptx()
-        const loaded = new Promise<void>(res => {
-          const stop = watch(slides, () => {
-            stop()
-            setTimeout(res, 1500) // let the import settle
+        const [vectorSpec, hostBrandKit] = await Promise.all([
+          Promise.resolve().then(() => chatslide!.vectorSpec?.()).catch(() => null),
+          Promise.resolve().then(() => chatslide!.brandKit?.()).catch(() => null),
+        ])
+        let builtNative = false
+        if (vectorSpec?.outline) {
+          try {
+            const kit = vectorSpec.brandKit ?? hostBrandKit ?? null
+            if (kit) {
+              activeBrandKit.value = kit
+              hydrateBrandKitFonts(kit)
+            }
+            const built = await buildNativeVectorDeck({
+              ...vectorSpec,
+              brandKit: kit,
+              viewportSize: vectorSpec.viewportSize ?? viewportSize.value,
+              viewportRatio: vectorSpec.viewportRatio ?? viewportRatio.value,
+            })
+            if (built.slides.length > 0) {
+              if (vectorSpec.viewportRatio) slidesStore.setViewportRatio(vectorSpec.viewportRatio)
+              slidesStore.setTheme(built.theme)
+              slidesStore.setSlides(built.slides)
+              slidesStore.updateSlideIndex(0)
+              loadGoogleFonts(collectDeckFonts(built.slides, built.theme.fontName))
+              s.mode = 'native'
+              s.edited = true
+              s.synced = { keys: pageKeys(slides.value), urls: {} }
+              opened = true
+              save()
+              builtNative = true
+            }
+          }
+          catch {
+            builtNative = false
+          }
+        }
+        if (!builtNative) {
+          const link = await chatslide!.pptx()
+          const loaded = new Promise<void>(res => {
+            const stop = watch(slides, () => {
+              stop()
+              setTimeout(res, 1500) // let the import settle
+            })
+            setTimeout(res, 20000)
           })
-          setTimeout(res, 20000)
-        })
-        await showPptx(link)
-        await loaded
-        await fitOverflow().catch(() => undefined)
-        s.edited = true // the editor copy is the deck from now on
-        s.synced = { keys: pageKeys(slides.value), urls: {} } // unchanged: the project keeps its own slides until an edit
-        URL.revokeObjectURL(link)
-        // saved at once: the saved deck is what makes the project open in this editor next time. Never a failed
-        // conversion: a saved blank page would be opened instead of the project's slides from then on
-        opened = true // (the loadingPage check still keeps a failed conversion's blank page out)
-        save()
+          await showPptx(link)
+          await loaded
+          await fitOverflow().catch(() => undefined)
+          if (hostBrandKit) {
+            activeBrandKit.value = hostBrandKit
+            hydrateBrandKitFonts(hostBrandKit)
+          }
+          s.edited = true // the editor copy is the deck from now on
+          s.synced = { keys: pageKeys(slides.value), urls: {} } // unchanged: the project keeps its own slides until an edit
+          URL.revokeObjectURL(link)
+          // saved at once: the saved deck is what makes the project open in this editor next time. Never a failed
+          // conversion: a saved blank page would be opened instead of the project's slides from then on
+          opened = true // (the loadingPage check still keeps a failed conversion's blank page out)
+          save()
+        }
       }
       // the files the user already gave this project: "use my file" reads them, no re-attach (12 replies asked for
       // the 📎 from users whose file the project already had, 2026-11-10 to 13). Not awaited: the deck opens first.
@@ -5914,6 +5995,26 @@ onMounted(() => {
   &.disabled {
     opacity: .4;
     pointer-events: none;
+  }
+}
+.brand-kit-btn {
+  border: 1px solid $borderColor;
+  background: #fff;
+  color: #555;
+  border-radius: 10px;
+  padding: 2px 8px;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: $themeColor;
+    color: $themeColor;
+  }
+  &:disabled {
+    opacity: .4;
+    cursor: not-allowed;
   }
 }
 .actions {

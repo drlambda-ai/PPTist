@@ -33,50 +33,63 @@
     </div>
 
     <div class="templates" v-else>
-      <div class="catalogs-wrap">
+      <div class="templates-toolbar">
         <input
           class="catalog-search"
           type="text"
           v-model="searchQuery"
           :placeholder="t('Search templates')"
         />
-        <div class="catalogs">
+        <div class="theme-filter-pills">
           <div
-            class="catalog"
-            :class="{ 'active': activeCatalog === item.id }"
-            v-for="item in filteredTemplates"
-            :key="item.id"
-            @click="changeCatalog(item.id)"
-          >{{ item.name }}</div>
-          <div class="empty-catalog" v-if="!filteredTemplates.length">{{ t('No matching templates') }}</div>
+            class="theme-pill"
+            :class="{ active: activeThemeFilter === item.value }"
+            v-for="item in themeFilters"
+            :key="item.value"
+            @click="setThemeFilter(item.value)"
+          >{{ item.label }}</div>
         </div>
       </div>
-      <div class="content" v-loading="{ state: loading, text: t('加载中...') }">
-        <div class="header">
-          <div class="types">
+      <div class="templates-body">
+        <div class="catalogs-wrap">
+          <div class="catalogs">
             <div
-              class="type"
-              :class="{ 'active': activeType === item.value }"
-              v-for="item in types"
-              :key="item.value"
-              @click="activeType = item.value"
-            >{{ item.label }}</div>
+              class="catalog"
+              :class="{ 'active': activeCatalog === item.id }"
+              v-for="item in filteredTemplates"
+              :key="item.id"
+              @click="changeCatalog(item.id)"
+            >{{ item.name }}</div>
+            <div class="empty-catalog" v-if="!filteredTemplates.length">{{ t('No matching templates') }}</div>
           </div>
-          <div class="insert-all" @click="insertTemplates({ slides, theme: templateTheme })">{{ t('插入全部') }}</div>
         </div>
-        <div class="list" ref="listRef">
-          <template v-for="slide in slides" :key="slide.id">
-            <div
-              class="slide-item"
-              v-if="slide.type === activeType || activeType === 'all'"
-            >
-              <ThumbnailSlide class="thumbnail" :slide="slide" :size="172" />
-
-              <div class="btns">
-                <Button class="btn" type="primary" size="small" @click="insertTemplate(slide)">{{ t('插入模板') }}</Button>
-              </div>
+        <div class="content" v-loading="{ state: loading, text: t('加载中...') }">
+          <div class="header">
+            <div class="types">
+              <div
+                class="type"
+                :class="{ 'active': activeType === item.value }"
+                v-for="item in types"
+                :key="item.value"
+                @click="activeType = item.value"
+              >{{ item.label }}</div>
             </div>
-          </template>
+            <div class="insert-all" v-if="slides.length" @click="insertTemplates({ slides, theme: templateTheme })">{{ t('插入全部') }}</div>
+          </div>
+          <div class="list" ref="listRef">
+            <template v-for="slide in slides" :key="slide.id">
+              <div
+                class="slide-item"
+                v-if="slide.type === activeType || activeType === 'all'"
+              >
+                <ThumbnailSlide class="thumbnail" :slide="slide" :size="172" />
+
+                <div class="btns">
+                  <Button class="btn" type="primary" size="small" @click="insertTemplate(slide)">{{ t('插入模板') }}</Button>
+                </div>
+              </div>
+            </template>
+          </div>
         </div>
       </div>
     </div>
@@ -86,7 +99,7 @@
 <script lang="ts" setup>
 import { t } from '@/i18n'
 
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useSlidesStore } from '@/store'
 import type { Slide, SlideTheme } from '@/types/slides'
@@ -106,6 +119,12 @@ const { templates, theme: deckTheme, currentSlide, viewportSize, viewportRatio }
 
 const activeMode = ref<'layouts' | 'templates'>('layouts')
 const searchQuery = ref('')
+const activeThemeFilter = ref<'all' | 'light' | 'dark'>('all')
+const themeFilters: Array<{ label: string; value: 'all' | 'light' | 'dark' }> = [
+  { label: t('全部'), value: 'all' },
+  { label: t('Light'), value: 'light' },
+  { label: t('Dark'), value: 'dark' },
+]
 
 const themeLayouts = computed(() =>
   buildThemeLayouts(deckTheme.value, currentSlide.value?.background, {
@@ -117,9 +136,18 @@ const themeLayouts = computed(() =>
 
 const filteredTemplates = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return templates.value
-  return templates.value.filter(item => item.name.toLowerCase().includes(q))
+  return templates.value.filter(item => {
+    if (activeThemeFilter.value === 'light' && item.dark) return false
+    if (activeThemeFilter.value === 'dark' && !item.dark) return false
+    if (!q) return true
+    const haystack = [item.name, item.palette, item.mood, item.motif].filter(Boolean).join(' ').toLowerCase()
+    return haystack.includes(q)
+  })
 })
+
+const setThemeFilter = (mode: 'all' | 'light' | 'dark') => {
+  activeThemeFilter.value = mode
+}
 
 const slides = ref<Slide[]>([])
 const templateTheme = ref<Partial<SlideTheme>>({})
@@ -139,19 +167,23 @@ const activeType = ref('all')
 
 const activeCatalog = ref('')
 const loading = ref(false)
+let catalogRequestSeq = 0
 
 const insertTemplate = (slide: Slide) => {
   emit('select', slide)
 }
 
 const insertTemplates = ({ slides, theme }: { slides: Slide[], theme: Partial<SlideTheme> }) => {
+  if (!slides.length) return
   emit('selectAll', { slides, theme })
 }
 
 const changeCatalog = (id: string) => {
+  const reqSeq = ++catalogRequestSeq
   loading.value = true
   activeCatalog.value = id
-  api.getMockData(activeCatalog.value).then(ret => {
+  api.getMockData(id).then(ret => {
+    if (reqSeq !== catalogRequestSeq) return
     slides.value = ret.slides
     if (ret.theme) templateTheme.value = ret.theme
 
@@ -159,14 +191,39 @@ const changeCatalog = (id: string) => {
 
     if (listRef.value) listRef.value.scrollTo(0, 0)
   }).catch(() => {
+    if (reqSeq !== catalogRequestSeq) return
     loading.value = false
   })
 }
 
+watch(filteredTemplates, list => {
+  if (activeMode.value !== 'templates') return
+  if (!list.length) {
+    catalogRequestSeq += 1
+    loading.value = false
+    activeCatalog.value = ''
+    slides.value = []
+    templateTheme.value = {}
+    return
+  }
+  if (!list.some(item => item.id === activeCatalog.value)) {
+    changeCatalog(list[0].id)
+  }
+})
+
 const switchToTemplates = () => {
   activeMode.value = 'templates'
-  if (!activeCatalog.value && templates.value.length) {
-    changeCatalog(templates.value[0].id)
+  const list = filteredTemplates.value
+  if (!list.length) {
+    catalogRequestSeq += 1
+    loading.value = false
+    activeCatalog.value = ''
+    slides.value = []
+    templateTheme.value = {}
+    return
+  }
+  if (!activeCatalog.value || !list.some(item => item.id === activeCatalog.value)) {
+    changeCatalog(list[0].id)
   }
 }
 </script>
@@ -267,9 +324,53 @@ const switchToTemplates = () => {
   flex: 1;
   min-height: 0;
   display: flex;
+  flex-direction: column;
+}
+.templates-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+.theme-filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border: 1px solid $borderColor;
+  border-radius: $borderRadius;
+  background-color: #f8f9fa;
+  flex-shrink: 0;
+
+  .theme-pill {
+    padding: 3px 9px;
+    border-radius: 3px;
+    font-size: 12px;
+    color: #666;
+    cursor: pointer;
+    transition: all $transitionDelay;
+    white-space: nowrap;
+
+    &:hover {
+      color: $textColor;
+    }
+
+    &.active {
+      color: $themeColor;
+      background-color: #fff;
+      font-weight: 700;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+  }
+}
+.templates-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
 }
 .catalogs-wrap {
-  width: 118px;
+  width: 126px;
   margin-right: 10px;
   padding-right: 10px;
   border-right: 1px solid $borderColor;
@@ -278,10 +379,10 @@ const switchToTemplates = () => {
   flex-shrink: 0;
 }
 .catalog-search {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   height: 28px;
   padding: 0 8px;
-  margin-bottom: 8px;
   font-size: 12px;
   border: 1px solid $borderColor;
   border-radius: $borderRadius;

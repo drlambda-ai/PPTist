@@ -837,4 +837,9 @@ export interface SlideTemplate {
   id: string
   cover: string
   origin?: string
+  dark?: boolean
+  palette?: string
+  motif?: string
+  mood?: string
+  category?: string
 }
