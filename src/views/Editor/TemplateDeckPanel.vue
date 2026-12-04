@@ -5729,7 +5729,7 @@ onMounted(() => {
         let builtNative = false
         if (vectorSpec?.outline) {
           try {
-            const kit = vectorSpec.brandKit ?? hostBrandKit ?? null
+            const kit = vectorSpec.brandKit !== undefined ? vectorSpec.brandKit : (hostBrandKit ?? null)
             if (kit) {
               activeBrandKit.value = kit
               hydrateBrandKitFonts(kit)
@@ -5748,7 +5748,8 @@ onMounted(() => {
               loadGoogleFonts(collectDeckFonts(built.slides, built.theme.fontName))
               s.mode = 'native'
               s.edited = true
-              s.synced = { keys: pageKeys(slides.value), urls: {} }
+              // Leave keys empty so initial sync/flush publishes slide snapshots to ChatSlide (Scripts/Share/reload)
+              s.synced = { keys: [], urls: {} }
               opened = true
               save()
               builtNative = true
@@ -5760,6 +5761,7 @@ onMounted(() => {
         }
         if (!builtNative) {
           const link = await chatslide!.pptx()
+          if (!link) throw new Error('No source presentation available to open')
           const loaded = new Promise<void>(res => {
             const stop = watch(slides, () => {
               stop()
