@@ -1,5 +1,5 @@
 <template>
-  <div class="common-element-operate">
+  <div v-if="elementInfo" class="common-element-operate">
     <BorderLine 
       class="operate-border-line"
       v-for="line in borderLines" 
@@ -56,9 +56,9 @@ const props = defineProps<{
 
 const { canvasScale } = storeToRefs(useMainStore())
 
-const scaleWidth = computed(() => props.elementInfo.width * canvasScale.value)
-const scaleHeight = computed(() => props.elementInfo.height * canvasScale.value)
+const scaleWidth = computed(() => (props.elementInfo?.width ?? 0) * canvasScale.value)
+const scaleHeight = computed(() => (props.elementInfo?.height ?? 0) * canvasScale.value)
 const { resizeHandlers, borderLines } = useCommonOperate(scaleWidth, scaleHeight)
 
-const cannotRotate = computed(() => ['chart', 'video', 'audio'].includes(props.elementInfo.type))
+const cannotRotate = computed(() => !props.elementInfo || ['chart', 'video', 'audio'].includes(props.elementInfo.type))
 </script>

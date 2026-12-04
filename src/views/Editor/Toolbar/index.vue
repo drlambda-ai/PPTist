@@ -19,6 +19,7 @@ import { computed, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMainStore } from '@/store'
 import { ToolbarStates } from '@/types/toolbar'
+import { resolveToolbarMode } from '@/utils/slideGuards'
 
 import ElementStylePanel from './ElementStylePanel/index.vue'
 import ElementPositionPanel from './ElementPositionPanel.vue'
@@ -30,7 +31,7 @@ import MultiStylePanel from './MultiStylePanel.vue'
 import Tabs from '@/components/Tabs.vue'
 
 const mainStore = useMainStore()
-const { activeElementIdList, activeElementList, activeGroupElementId, toolbarState } = storeToRefs(mainStore)
+const { activeElementIdList, activeElementList, activeGroupElementId, handleElement, toolbarState } = storeToRefs(mainStore)
 
 const elementTabs = [
   { label: t('样式'), key: ToolbarStates.EL_STYLE },
@@ -52,14 +53,14 @@ const setToolbarState = (value: ToolbarStates) => {
 }
 
 const currentTabs = computed(() => {
-  if (!activeElementIdList.value.length) return slideTabs
-  else if (activeElementIdList.value.length > 1) {
-    if (!activeGroupElementId.value) return multiSelectTabs
-
-    const activeGroupElement = activeElementList.value.find(item => item.id === activeGroupElementId.value)
-    if (activeGroupElement) return elementTabs
-    return multiSelectTabs
-  }
+  const mode = resolveToolbarMode({
+    activeElementIdList: activeElementIdList.value,
+    activeElementList: activeElementList.value,
+    activeGroupElementId: activeGroupElementId.value,
+    handleElement: handleElement.value,
+  })
+  if (mode === 'slide') return slideTabs
+  if (mode === 'multi') return multiSelectTabs
   return elementTabs
 })
 
@@ -68,9 +69,16 @@ watch(currentTabs, () => {
   if (!currentTabsValue.includes(toolbarState.value)) {
     mainStore.setToolbarState(currentTabsValue[0])
   }
-})
+}, { immediate: true })
 
 const currentPanelComponent = computed(() => {
+  if (
+    !handleElement.value &&
+    [ToolbarStates.EL_STYLE, ToolbarStates.EL_POSITION].includes(toolbarState.value)
+  ) {
+    return SlideDesignPanel
+  }
+
   const panelMap = {
     [ToolbarStates.EL_STYLE]: ElementStylePanel,
     [ToolbarStates.EL_POSITION]: ElementPositionPanel,

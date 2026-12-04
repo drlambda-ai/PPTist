@@ -2,7 +2,8 @@ import { storeToRefs } from 'pinia'
 import { nanoid } from 'nanoid'
 import { useSlidesStore, useMainStore } from '@/store'
 import type { PPTElement, Slide } from '@/types/slides'
-import { createSlideIdMap, createElementIdMap, getElementRange, remapLineConnections } from '@/utils/element'
+import { createSlideIdMap, createElementIdMap, remapLineConnections } from '@/utils/element'
+import { prepareElementsForSlide } from '@/utils/slideGuards'
 import useHistorySnapshot from '@/hooks/useHistorySnapshot'
 
 export default () => {
@@ -17,46 +18,11 @@ export default () => {
    * @param elements 元素列表数据
    */
   const addElementsFromData = (elements: PPTElement[]) => {
-    const { groupIdMap, elIdMap } = createElementIdMap(elements)
+    const prepared = prepareElementsForSlide(elements, currentSlide.value)
+    if (!prepared) return
 
-    const firstElement = elements[0]
-    let offset = 0
-    let lastSameElement: PPTElement | undefined
-    
-    do {
-      lastSameElement = currentSlide.value.elements.find(el => {
-        if (el.type !== firstElement.type) return false
-  
-        const { minX: oMinX, maxX: oMaxX, minY: oMinY, maxY: oMaxY } = getElementRange(el)
-        const { minX: nMinX, maxX: nMaxX, minY: nMinY, maxY: nMaxY } = getElementRange({
-          ...firstElement,
-          left: firstElement.left + offset,
-          top: firstElement.top + offset
-        })
-        if (
-          oMinX === nMinX &&
-          oMaxX === nMaxX &&
-          oMinY === nMinY &&
-          oMaxY === nMaxY
-        ) return true
-  
-        return false
-      })
-      if (lastSameElement) offset += 10
-
-    } while (lastSameElement)
-    
-    for (const element of elements) {
-      remapLineConnections(element, elIdMap)
-      element.id = elIdMap[element.id]
-
-      element.left = element.left + offset
-      element.top = element.top + offset
-
-      if (element.groupId) element.groupId = groupIdMap[element.groupId]
-    }
-    slidesStore.addElement(elements)
-    mainStore.setActiveElementIdList(Object.values(elIdMap))
+    slidesStore.addElement(prepared.elements)
+    mainStore.setActiveElementIdList(prepared.elIds)
     addHistorySnapshot()
   }
 
@@ -65,6 +31,7 @@ export default () => {
    * @param slide 页面数据
    */
   const addSlidesFromData = (slides: Slide[]) => {
+    if (!slides.length) return
     const slideIdMap = createSlideIdMap(slides)
     const newSlides = slides.map(slide => {
       const { groupIdMap, elIdMap } = createElementIdMap(slide.elements)

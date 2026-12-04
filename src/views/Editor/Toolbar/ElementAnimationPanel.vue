@@ -63,7 +63,7 @@
       @end="handleDragEnd"
     >
       <template #item="{ element }">
-        <div class="sequence-item" :class="[element.type, { 'active': handleElement?.id === element.elId }]" @click="selectElement(element.elId)">
+        <div v-if="element" class="sequence-item" :class="[element.type, { 'active': handleElement?.id === element.elId }]" @click="selectElement(element.elId)">
           <div class="sequence-content">
             <div class="index">{{element.index}}</div>
             <div class="text">「{{element.elType}}」{{element.animationEffect}}</div>
@@ -134,6 +134,7 @@ import {
   ANIMATION_CLASS_PREFIX,
 } from '@/configs/animation'
 import { ELEMENT_TYPE_ZH } from '@/configs/element'
+import { reorderAnimationList } from '@/utils/slideGuards'
 import useHistorySnapshot from '@/hooks/useHistorySnapshot'
 import useSelectElement from '@/hooks/useSelectElement'
 
@@ -193,11 +194,13 @@ const { selectElement } = useSelectElement()
 
 // 当前页面的动画列表
 const animationSequence = computed(() => {
+  if (!currentSlide.value?.elements) return []
   const animationSequence = []
   for (let i = 0; i < formatedAnimations.value.length; i++) {
     const item = formatedAnimations.value[i]
     for (let j = 0; j < item.animations.length; j++) {
       const animation = item.animations[j]
+      if (!animation) continue
       const el = currentSlide.value.elements.find(el => el.id === animation.elId)
       if (!el) continue
 
@@ -231,13 +234,9 @@ const deleteAnimation = (id: string) => {
 // 拖拽修改动画顺序后同步数据
 const handleDragEnd = (eventData: { newIndex: number; oldIndex: number }) => {
   const { newIndex, oldIndex } = eventData
-  if (newIndex === undefined || oldIndex === undefined || newIndex === oldIndex) return
+  const animations = reorderAnimationList(currentSlideAnimations.value, oldIndex, newIndex)
+  if (!animations) return
 
-  const animations: PPTAnimation[] = JSON.parse(JSON.stringify(currentSlideAnimations.value))
-  const animation = animations[oldIndex]
-  animations.splice(oldIndex, 1)
-  animations.splice(newIndex, 0, animation)
-  
   slidesStore.updateSlide({ animations })
   addHistorySnapshot()
 }
@@ -313,6 +312,7 @@ const updateElementAnimation = (type: AnimationType, effect: string) => {
 const handleAnimationId = ref('')
 // 添加元素动画，并执行一次预览
 const addAnimation = (type: AnimationType, effect: string) => {
+  if (!handleElementId.value) return
   if (handleAnimationId.value) {
     updateElementAnimation(type, effect)
     return

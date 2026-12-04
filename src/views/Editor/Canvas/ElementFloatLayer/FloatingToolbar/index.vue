@@ -1,5 +1,5 @@
 <template>
-  <div ref="toolbarRef" class="floating-toolbar" :style="toolbarStyle" @mousedown.stop>
+  <div v-if="elementInfo && currentToolbarComponent" ref="toolbarRef" class="floating-toolbar" :style="toolbarStyle" @mousedown.stop>
     <component
       :is="currentToolbarComponent"
       :elementInfo="elementInfo"
@@ -50,7 +50,7 @@ const currentToolbarComponent = computed<unknown>(() => {
     [ElementTypes.CHART]: ChartToolbar,
     [ElementTypes.LATEX]: LatexToolbar,
   }
-  return toolbarComponentMap[props.elementInfo.type]
+  return props.elementInfo ? (toolbarComponentMap[props.elementInfo.type] || null) : null
 })
 
 onMounted(measureToolbar)

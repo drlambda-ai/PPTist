@@ -7,6 +7,7 @@ const shouldResolveLineConnections = (elements: PPTElement[], previousElements: 
 
   return elements.some((element, index) => {
     const previous = previousElements[index]
+    if (!element || !previous) return element !== previous
     if (element === previous) return false
     if (element.id !== previous.id || element.type !== previous.type) return true
 
@@ -23,7 +24,7 @@ export default (currentSlide: Ref<Slide | undefined>) => {
   const localElements = ref<PPTElement[]>([])
 
   watchEffect(() => {
-    localElements.value = currentSlide.value ? JSON.parse(JSON.stringify(currentSlide.value.elements)) : []
+    localElements.value = currentSlide.value?.elements ? JSON.parse(JSON.stringify(currentSlide.value.elements)) : []
   })
 
   const elementList = computed({

@@ -65,6 +65,7 @@
 import { PRESET_THEMES } from '@/configs/theme'
 import { CLIPPATHS } from '@/configs/imageClip'
 import { t as tApp, direction, lang, translatorIn } from '@/i18n'
+import { pickUpperTextElements } from '@/utils/slideGuards'
 
 // Each line the app writes (in the app language), by its text: its string, parameters and count, so the reply can say it
 // again in the language of the user's message from the same strings in that locale (see finalize). The count picks the
@@ -1026,12 +1027,14 @@ const textOnPictures = (els: any[]) => {
 const shrinkOntoText = async (id: string) => {
   const at = () => slides.value.findIndex(x => x.id === id)
   const show = async () => {
-    slidesStore.updateSlideIndex(at())
+    const idx = at()
+    if (idx === -1) return []
+    slidesStore.updateSlideIndex(idx)
     await nextTick()
     await new Promise(r => setTimeout(r, 350)) // the editor measures and stores the new heights
-    return slides.value[at()].elements as any[]
+    return (slides.value[at()]?.elements || []) as any[]
   }
-  const uppers = (els: any[]) => [...textOnText(els)].map(k => k.split('|').map(x => els.find(e => e.id === x)).sort((a, b) => a.top - b.top)[0]).filter(e => e.type === 'text')
+  const uppers = (els: any[]) => pickUpperTextElements(els, textOnText(els))
   let els = await show()
   if (!uppers(els).length) return false
   const start = JSON.stringify(els)

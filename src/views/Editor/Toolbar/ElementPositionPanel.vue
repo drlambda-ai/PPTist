@@ -1,13 +1,13 @@
 <template>
-  <div class="element-positopn-panel">
+  <div class="element-positopn-panel" v-if="handleElement">
     <div class="title">{{ t('层级：') }}</div>
     <ButtonGroup class="row">
-      <Button style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.TOP)"><i-icon-park-outline:send-to-back /> {{ t('置顶') }}</Button>
-      <Button style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.BOTTOM)"><i-icon-park-outline:bring-to-front-one /> {{ t('置底') }}</Button>
+      <Button style="flex: 1;" @click="orderElement(handleElement, ElementOrderCommands.TOP)"><i-icon-park-outline:send-to-back /> {{ t('置顶') }}</Button>
+      <Button style="flex: 1;" @click="orderElement(handleElement, ElementOrderCommands.BOTTOM)"><i-icon-park-outline:bring-to-front-one /> {{ t('置底') }}</Button>
     </ButtonGroup>
     <ButtonGroup class="row">
-      <Button style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.UP)"><i-icon-park-outline:BringToFront /> {{ t('上移') }}</Button>
-      <Button style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.DOWN)"><i-icon-park-outline:SentToBack /> {{ t('下移') }}</Button>
+      <Button style="flex: 1;" @click="orderElement(handleElement, ElementOrderCommands.UP)"><i-icon-park-outline:BringToFront /> {{ t('上移') }}</Button>
+      <Button style="flex: 1;" @click="orderElement(handleElement, ElementOrderCommands.DOWN)"><i-icon-park-outline:SentToBack /> {{ t('下移') }}</Button>
     </ButtonGroup>
 
     <Divider />
@@ -52,7 +52,7 @@
       </NumberInput>
     </div>
 
-    <template v-if="handleElement!.type !== 'line'">
+    <template v-if="handleElement.type !== 'line'">
       <div class="row">
         <NumberInput
           :min="minSize"
@@ -67,7 +67,7 @@
             {{ t('宽度：') }}
           </template>
         </NumberInput>
-        <template v-if="['image', 'shape', 'audio'].includes(handleElement!.type)">
+        <template v-if="['image', 'shape', 'audio'].includes(handleElement.type)">
           <span style="width: 10%;" class="icon-btn" :class="{ 'active': fixedRatio }" v-tooltip="fixedRatio ? t('解除宽高比锁定') : t('宽高比锁定')" @click="updateFixedRatio(!fixedRatio)">
             <i-icon-park-outline:lock v-if="fixedRatio" />
             <i-icon-park-outline:unlock v-else />
@@ -78,7 +78,7 @@
           :min="minSize"
           :max="800"
           :step="5"
-          :disabled="isAutoHeightText || handleElement!.type === 'table'"
+          :disabled="isAutoHeightText || handleElement.type === 'table'"
           :value="height" 
           @update:value="value => updateHeight(value)"
           style="width: 45%;"
@@ -90,7 +90,7 @@
       </div>
     </template>
 
-    <template v-if="!['line', 'video', 'audio'].includes(handleElement!.type)">
+    <template v-if="!['line', 'video', 'audio'].includes(handleElement.type)">
       <Divider />
 
       <div class="row">
@@ -175,11 +175,13 @@ const { addHistorySnapshot } = useHistorySnapshot()
 
 // 设置元素位置
 const updateLeft = (value: number) => {
+  if (!handleElement.value || !handleElementId.value) return
   const props = { left: value }
   slidesStore.updateElement({ id: handleElementId.value, props })
   addHistorySnapshot()
 }
 const updateTop = (value: number) => {
+  if (!handleElement.value || !handleElementId.value) return
   const props = { top: value }
   slidesStore.updateElement({ id: handleElementId.value, props })
   addHistorySnapshot()
@@ -190,6 +192,7 @@ const updateTop = (value: number) => {
 const updateShapePathData = (width: number, height: number) => {
   if (handleElement.value && handleElement.value.type === 'shape' && 'pathFormula' in handleElement.value && handleElement.value.pathFormula) {
     const pathFormula = SHAPE_PATH_FORMULAS[handleElement.value.pathFormula]
+    if (!pathFormula) return null
 
     let path = ''
     if ('editable' in pathFormula && pathFormula.editable) path = pathFormula.formula(width, height, handleElement.value.keypoints!)
@@ -254,6 +257,7 @@ const updateHeight = (value: number) => {
 }
 
 const updateRotate = (value: number) => {
+  if (!handleElement.value || !handleElementId.value) return
   const props = { rotate: value }
   slidesStore.updateElement({ id: handleElementId.value, props })
   addHistorySnapshot()
@@ -261,6 +265,7 @@ const updateRotate = (value: number) => {
 
 // 固定元素的宽高比
 const updateFixedRatio = (value: boolean) => {
+  if (!handleElement.value || !handleElementId.value) return
   const props = { fixedRatio: value }
   slidesStore.updateElement({ id: handleElementId.value, props })
   addHistorySnapshot()
@@ -268,6 +273,7 @@ const updateFixedRatio = (value: boolean) => {
 
 // 将元素旋转45度（顺时针或逆时针）
 const updateRotate45 = (command: '+' | '-') => {
+  if (!handleElement.value || !handleElementId.value) return
   let _rotate = Math.floor(rotate.value / 45) * 45
   if (command === '+') _rotate = _rotate + 45
   else if (command === '-') _rotate = _rotate - 45

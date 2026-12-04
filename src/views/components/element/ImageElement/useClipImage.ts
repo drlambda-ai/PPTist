@@ -1,28 +1,16 @@
 import { computed, type Ref } from 'vue'
 import { CLIPPATHS, ClipPathTypes } from '@/configs/imageClip'
 import type { PPTImageElement } from '@/types/slides'
+import { resolveClipShapeEntry } from '@/utils/slideGuards'
 
 export default (element: Ref<PPTImageElement>) => {
   const clipShape = computed(() => {
-    let _clipShape = CLIPPATHS.rect
-    
-    if (element.value.clip) {
-      const shape = element.value.clip.shape || ClipPathTypes.RECT
-      _clipShape = CLIPPATHS[shape]
-    }
-    if (_clipShape.radius !== undefined && element.value.radius) {
-      _clipShape = {
-        ..._clipShape,
-        radius: `${element.value.radius}px`,
-        style: `inset(0 round ${element.value.radius}px)`,
-      }
-    }
-
-    return _clipShape
+    const shape = element.value?.clip?.shape || ClipPathTypes.RECT
+    return resolveClipShapeEntry(CLIPPATHS, shape, element.value?.radius)
   })
 
   const imgPosition = computed(() => {
-    if (!element.value.clip) {
+    if (!element.value?.clip?.range) {
       return {
         top: '0',
         left: '0',

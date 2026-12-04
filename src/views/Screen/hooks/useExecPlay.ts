@@ -62,7 +62,12 @@ export default () => {
     // 正在执行动画时，禁止其他新的动画开始
     if (inAnimation.value) return
 
-    const { animations, autoNext } = formatedAnimations.value[animationIndex.value]
+    const step = formatedAnimations.value[animationIndex.value]
+    if (!step) {
+      inAnimation.value = false
+      return
+    }
+    const { animations, autoNext } = step
     animationIndex.value += 1
 
     // 标记开始执行动画
@@ -72,6 +77,10 @@ export default () => {
 
     // 依次执行该位置中的全部动画
     for (const animation of animations) {
+      if (!animation) {
+        endAnimationCount += 1
+        continue
+      }
       const elRef: HTMLElement | null = document.querySelector(`#screen-element-${animation.elId} [class^=base-element-]`)
       if (!elRef) {
         endAnimationCount += 1
@@ -106,12 +115,17 @@ export default () => {
       }
       elRef.addEventListener('animationend', handleAnimationEnd, { once: true })
     }
+
+    if (endAnimationCount === animations.length) {
+      inAnimation.value = false
+      if (autoNext) runAnimation()
+    }
   }
 
   onMounted(() => {
     const firstAnimations = formatedAnimations.value[0]
     if (firstAnimations && firstAnimations.animations.length) {
-      const autoExecFirstAnimations = firstAnimations.animations.every(item => item.trigger === 'auto' || item.trigger === 'meantime')
+      const autoExecFirstAnimations = firstAnimations.animations.every(item => item && (item.trigger === 'auto' || item.trigger === 'meantime'))
       if (autoExecFirstAnimations) runAnimation()
     }
   })
@@ -121,9 +135,11 @@ export default () => {
   // 强调动画无持久效果，也无须处理
   const restoreAnimationState = (targetIndex: number) => {
     for (let i = 0; i < targetIndex && i < formatedAnimations.value.length; i++) {
-      const { animations } = formatedAnimations.value[i]
+      const step = formatedAnimations.value[i]
+      if (!step) continue
+      const { animations } = step
       for (const animation of animations) {
-        if (animation.type !== 'out') continue
+        if (!animation || animation.type !== 'out') continue
         const elRef: HTMLElement | null = document.querySelector(`#screen-element-${animation.elId} [class^=base-element-]`)
         if (!elRef) continue
         const animationName = `${ANIMATION_CLASS_PREFIX}${animation.effect}`
@@ -135,10 +151,14 @@ export default () => {
 
   // 撤销元素动画，除了将索引前移外，还需要清除动画状态
   const revokeAnimation = () => {
+    if (animationIndex.value <= 0) return
     animationIndex.value -= 1
-    const { animations } = formatedAnimations.value[animationIndex.value]
+    const step = formatedAnimations.value[animationIndex.value]
+    if (!step) return
+    const { animations } = step
 
     for (const animation of animations) {
+      if (!animation) continue
       const elRef: HTMLElement | null = document.querySelector(`#screen-element-${animation.elId} [class^=base-element-]`)
       if (!elRef) continue
       
@@ -149,7 +169,7 @@ export default () => {
     }
 
     // 如果撤销时该位置有且仅有强调动画，则继续执行一次撤销
-    if (animations.every(item => item.type === 'attention')) execPrev(false)
+    if (animations.every(item => item?.type === 'attention')) execPrev(false)
   }
 
   // 关闭自动播放

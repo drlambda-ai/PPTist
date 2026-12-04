@@ -1,5 +1,6 @@
 <template>
   <div 
+    v-if="elementInfo"
     class="editable-element"
     ref="elementRef"
     :id="`editable-element-${elementInfo.id}`"
@@ -8,6 +9,7 @@
     }"
   >
     <component
+      v-if="currentElementComponent"
       :is="currentElementComponent"
       :elementInfo="elementInfo"
       :selectElement="selectElement"
@@ -63,7 +65,7 @@ const currentElementComponent = computed<unknown>(() => {
     [ElementTypes.VIDEO]: VideoElement,
     [ElementTypes.AUDIO]: AudioElement,
   }
-  return elementTypeMap[props.elementInfo.type] || null
+  return props.elementInfo ? (elementTypeMap[props.elementInfo.type] || null) : null
 })
 
 const { orderElement } = useOrderElement()
@@ -75,6 +77,7 @@ const { copyElement, pasteElement, cutElement } = useCopyAndPasteElement()
 const { selectAllElements } = useSelectElement()
 
 const contextmenus = (): ContextmenuItem[] => {
+  if (!props.elementInfo) return []
   if (props.elementInfo.lock) {
     return [{
       text: t('解锁'), 

@@ -1,5 +1,6 @@
 <template>
   <div 
+    v-if="elementInfo"
     class="base-element"
     :class="`base-element-${elementInfo.id}`"
     :style="{
@@ -7,6 +8,7 @@
     }"
   >
     <component
+      v-if="currentElementComponent"
       :is="currentElementComponent"
       :elementInfo="elementInfo"
       target="thumbnail"
@@ -45,6 +47,6 @@ const currentElementComponent = computed<unknown>(() => {
     [ElementTypes.VIDEO]: BaseVideoElement,
     [ElementTypes.AUDIO]: BaseAudioElement,
   }
-  return elementTypeMap[props.elementInfo.type] || null
+  return props.elementInfo ? (elementTypeMap[props.elementInfo.type] || null) : null
 })
 </script>

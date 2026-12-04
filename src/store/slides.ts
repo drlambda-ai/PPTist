@@ -4,6 +4,7 @@ import { omit } from 'lodash'
 import { sanitizeElements, sanitizeSlides } from '@/utils/sanitizeSlides'
 import type { Slide, SlideTheme, PPTElement, PPTAnimation, SlideTemplate } from '@/types/slides'
 import { detachMovedLineConnections, hasLineConnectionChanges, resolveLineConnections } from '@/utils/element'
+import { deleteSlidesById, filterValidAnimations, resolveSlideIndex } from '@/utils/slideGuards'
 
 interface RemovePropData {
   id: string
@@ -76,9 +77,7 @@ export const useSlidesStore = defineStore('slides', {
       const currentSlide = state.slides[state.slideIndex]
       if (!currentSlide?.animations) return []
 
-      const els = currentSlide.elements
-      const elIds = els.map(el => el.id)
-      return currentSlide.animations.filter(animation => elIds.includes(animation.elId))
+      return filterValidAnimations(currentSlide.animations, currentSlide.elements)
     },
 
     // 格式化的当前页动画
@@ -88,9 +87,7 @@ export const useSlidesStore = defineStore('slides', {
       const currentSlide = state.slides[state.slideIndex]
       if (!currentSlide?.animations) return []
 
-      const els = currentSlide.elements
-      const elIds = els.map(el => el.id)
-      const animations = currentSlide.animations.filter(animation => elIds.includes(animation.elId))
+      const animations = filterValidAnimations(currentSlide.animations, currentSlide.elements)
 
       const formatedAnimations: FormatedAnimation[] = []
       for (const animation of animations) {
@@ -143,18 +140,20 @@ export const useSlidesStore = defineStore('slides', {
   
     addSlide(slide: Slide | Slide[]) {
       const slides = sanitizeSlides(Array.isArray(slide) ? slide : [slide])
+      if (!slides.length) return
       for (const slide of slides) {
         if (slide.sectionTag) delete slide.sectionTag
         slide.elements = resolveLineConnections(slide.elements)
       }
 
-      const addIndex = this.slideIndex + 1
+      const addIndex = Math.max(0, Math.min(this.slideIndex + 1, this.slides.length))
       this.slides.splice(addIndex, 0, ...slides)
       this.slideIndex = addIndex
     },
   
     updateSlide(props: Partial<Slide>, slideId?: string) {
-      const slideIndex = slideId ? this.slides.findIndex(item => item.id === slideId) : this.slideIndex
+      const slideIndex = resolveSlideIndex(this.slides, slideId, this.slideIndex)
+      if (slideIndex === -1) return
       const newProps = props.elements ? { ...props, elements: resolveLineConnections(props.elements) } : props
       this.slides[slideIndex] = { ...this.slides[slideIndex], ...newProps }
     },
@@ -169,32 +168,11 @@ export const useSlidesStore = defineStore('slides', {
     },
   
     deleteSlide(slideId: string | string[]) {
-      const slidesId = Array.isArray(slideId) ? slideId : [slideId]
-      const slides: Slide[] = JSON.parse(JSON.stringify(this.slides))
-  
-      const deleteSlidesIndex = []
-      for (const deletedId of slidesId) {
-        const index = slides.findIndex(item => item.id === deletedId)
-        deleteSlidesIndex.push(index)
+      const result = deleteSlidesById(this.slides, slideId, this.slideIndex)
+      if (!result.deletedCount) return
 
-        const deletedSlideSection = slides[index].sectionTag
-        if (deletedSlideSection) {
-          const handleSlideNext = slides[index + 1]
-          if (handleSlideNext && !handleSlideNext.sectionTag) {
-            delete slides[index].sectionTag
-            slides[index + 1].sectionTag = deletedSlideSection
-          }
-        }
-
-        slides.splice(index, 1)
-      }
-      let newIndex = Math.min(...deleteSlidesIndex)
-  
-      const maxIndex = slides.length - 1
-      if (newIndex > maxIndex) newIndex = maxIndex
-  
-      this.slideIndex = newIndex
-      this.slides = slides
+      this.slideIndex = result.slideIndex
+      this.slides = result.slides
     },
   
     updateSlideIndex(index: number) {
@@ -202,25 +180,31 @@ export const useSlidesStore = defineStore('slides', {
     },
   
     addElement(element: PPTElement | PPTElement[]) {
+      const slideIndex = resolveSlideIndex(this.slides, undefined, this.slideIndex)
+      if (slideIndex === -1) return
       const elements = Array.isArray(element) ? element : [element]
+      if (!elements.length) return
       sanitizeElements(elements)
-      const currentSlideEls = this.slides[this.slideIndex].elements
+      const currentSlideEls = this.slides[slideIndex].elements
       const newEls = [...currentSlideEls, ...elements]
-      this.slides[this.slideIndex].elements = resolveLineConnections(newEls)
+      this.slides[slideIndex].elements = resolveLineConnections(newEls)
     },
 
     deleteElement(elementId: string | string[]) {
+      const slideIndex = resolveSlideIndex(this.slides, undefined, this.slideIndex)
+      if (slideIndex === -1) return
       const elementIdList = Array.isArray(elementId) ? elementId : [elementId]
-      const currentSlideEls = this.slides[this.slideIndex].elements
+      const currentSlideEls = this.slides[slideIndex].elements
       const newEls = currentSlideEls.filter(item => !elementIdList.includes(item.id))
-      this.slides[this.slideIndex].elements = resolveLineConnections(newEls)
+      this.slides[slideIndex].elements = resolveLineConnections(newEls)
     },
   
     updateElement(data: UpdateElementData) {
       const { id, props, slideId } = data
       const elIdList = typeof id === 'string' ? [id] : id
 
-      const slideIndex = slideId ? this.slides.findIndex(item => item.id === slideId) : this.slideIndex
+      const slideIndex = resolveSlideIndex(this.slides, slideId, this.slideIndex)
+      if (slideIndex === -1) return
       const slide = this.slides[slideIndex]
       const propNames = Object.keys(props)
       let connectionsChanged = false
@@ -239,7 +223,8 @@ export const useSlidesStore = defineStore('slides', {
       const { id, propName } = data
       const propsNames = typeof propName === 'string' ? [propName] : propName
   
-      const slideIndex = this.slideIndex
+      const slideIndex = resolveSlideIndex(this.slides, undefined, this.slideIndex)
+      if (slideIndex === -1) return
       const slide = this.slides[slideIndex]
       let connectionsChanged = false
       const elements = slide.elements.map(el => {

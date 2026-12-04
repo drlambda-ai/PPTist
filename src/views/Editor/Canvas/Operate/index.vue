@@ -1,5 +1,6 @@
 <template>
   <div
+    v-if="elementInfo"
     class="operate"
     :class="{ 'multi-select': isMultiSelect && !isActive }"
     :style="{
@@ -10,7 +11,7 @@
     }"
   >
     <component
-      v-if="isSelected"
+      v-if="isSelected && currentOperateComponent"
       :is="currentOperateComponent"
       :elementInfo="elementInfo"
       :handlerVisible="!elementInfo.lock && (isActiveGroupElement || !isMultiSelect)"
@@ -70,11 +71,11 @@ const currentOperateComponent = computed<unknown>(() => {
     [ElementTypes.VIDEO]: CommonElementOperate,
     [ElementTypes.AUDIO]: CommonElementOperate,
   }
-  return elementTypeMap[props.elementInfo.type] || null
+  return props.elementInfo ? (elementTypeMap[props.elementInfo.type] || null) : null
 })
 
-const rotate = computed(() => 'rotate' in props.elementInfo ? props.elementInfo.rotate : 0)
-const height = computed(() => 'height' in props.elementInfo ? props.elementInfo.height : 0)
+const rotate = computed(() => props.elementInfo && 'rotate' in props.elementInfo ? props.elementInfo.rotate : 0)
+const height = computed(() => props.elementInfo && 'height' in props.elementInfo ? props.elementInfo.height : 0)
 </script>
 
 <style lang="scss" scoped>
