@@ -4,7 +4,6 @@
   font-size: 16px;
   overflow-wrap: break-word;
   word-break: normal;
-  white-space: normal;
 
   &:not(.ProseMirror-static) {
     user-select: text;
@@ -94,6 +93,10 @@
   [data-indent='8'] {
     padding-left: 8em;
   }
+}
+
+.ProseMirror-static {
+  white-space: normal;
 }
 
 .ProseMirror-selectednode {
