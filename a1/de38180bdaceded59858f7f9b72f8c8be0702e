@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: Independent Antigravity patch reviewer (Codex CLI workspace out of credits)
+Reviewed-At: 2026-12-04T01:58:27Z
+Fixed: MediaInput cancel/unmount guard; scoped run() cancel and upload-size classification; abort-aware showPptx before template commit; normalize_pptx_path temp-file cleanup and 200MB zip cap; fittingFigures fallback scan exclusion.
