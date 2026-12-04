@@ -100,6 +100,10 @@
       <Button style="flex: 1;" @click="cleanWhiteCanvas()"><i-icon-park-outline:clear-format /> {{ t('Clean white canvas') }}</Button>
     </div>
 
+    <div class="row">
+      <Button style="flex: 1;" @click="remixCurrentSlide()"><i-icon-park-outline:magic /> {{ t('Remix slide layout') }}</Button>
+    </div>
+
     <Divider />
 
     <div class="row">
@@ -375,6 +379,7 @@ import { PRESET_THEMES, type PresetTheme } from '@/configs/theme'
 import { FONTS, FONT_PAIRINGS, type FontPairing } from '@/configs/font'
 import useHistorySnapshot from '@/hooks/useHistorySnapshot'
 import useSlideTheme from '@/hooks/useSlideTheme'
+import useRemixSlideLayout from '@/hooks/useRemixSlideLayout'
 import { getImageDataURL } from '@/utils/image'
 import { toFixed } from '@/utils/common'
 import { loadGoogleFonts } from '@/utils/font'
@@ -429,6 +434,7 @@ const background = computed(() => {
 })
 
 const { addHistorySnapshot } = useHistorySnapshot()
+const { remixCurrentSlide } = useRemixSlideLayout()
 const {
   applyPresetTheme,
   applyThemeToAllSlides,

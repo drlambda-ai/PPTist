@@ -120,6 +120,10 @@
       <div class="insert-handler-item" :class="{ 'active': showSymbolPanel }" v-tooltip="t('插入符号')" @click="toggleSymbolPanel()">
         <i-icon-park-outline:symbol class="icon" /> <span class="text">{{ t('符号') }}</span>
       </div>
+      <Divider type="vertical" style="height: 20px; align-self: center; margin: 0 4px;" />
+      <div class="insert-handler-item remix-handler-item" v-tooltip="t('Remix slide layout')" :aria-label="t('Remix slide layout')" @click="remixCurrentSlide()">
+        <i-icon-park-outline:magic class="icon" />
+      </div>
     </div>
 
     <div class="right-handler">
@@ -179,6 +183,7 @@ import type { PPTShapeElement } from '@/types/slides'
 import useScaleCanvas from '@/hooks/useScaleCanvas'
 import useHistorySnapshot from '@/hooks/useHistorySnapshot'
 import useCreateElement from '@/hooks/useCreateElement'
+import useRemixSlideLayout from '@/hooks/useRemixSlideLayout'
 
 import ShapePool from './ShapePool.vue'
 import LinePool from './LinePool.vue'
@@ -200,6 +205,7 @@ const { canUndo, canRedo } = storeToRefs(useSnapshotStore())
 const { theme, viewportRatio, viewportSize } = storeToRefs(slidesStore)
 
 const { redo, undo } = useHistorySnapshot()
+const { remixCurrentSlide } = useRemixSlideLayout()
 
 const {
   scaleCanvas,
@@ -389,6 +395,19 @@ const openImageLibPanel = () => {
 
     &.active {
       background-color: #f1f1f1;
+    }
+
+    &.remix-handler-item {
+      color: $themeColor;
+      padding: 0 8px;
+
+      .icon {
+        margin-right: 0;
+      }
+
+      &:hover {
+        background-color: rgba($color: $themeColor, $alpha: .08);
+      }
     }
 
     .icon {

@@ -66,6 +66,37 @@ const TOOLS = [
     // examples are" (2026-11-20)
     on_page: { type: 'integer', description: 'The page the table goes ON when the user puts it on a page ("on this slide"/"here" = the current page, "on slide 4" = 4); 0 for a new page. With no page named, a table of examples or facts goes ON the page whose content it shows when that page has room (a title and one short text), else on a new page right after it (on_page 0, after = that page): a page already full of cards or points has no room. One call per topic when they ask for tables; never on the title page, the contents page or a page about something else, wherever the user is looking; "after" is never 0 (that is before the title page). A listed [table: ...] on a page the user says is wrong ("the tables only where the examples are") is deleted there with edit_page' },
   }, ['instruction', 'after', 'on_page']),
+  fn('switch_slide_layout', 'Reflow an existing slide\'s content into a named Smart Layout archetype (bento-grid, two-columns, three-cards, process-steps, key-metrics, comparison-matrix, quadrant-matrix, funnel-flow, horizontal-roadmap, assertion-evidence, academic-references, visual-left, visual-right, quote, title-content), preserving its text, images, and dark/light theme. Use when the user asks to convert/remix/switch a slide into a specific visual layout ("turn slide 3 into a bento grid", "switch this to a 2x2 quadrant", "make this slide a funnel", "re-layout as 3 cards", "format as assertion-evidence").', {
+    page,
+    layout: {
+      type: 'string',
+      enum: ['bento-grid', 'two-columns', 'three-cards', 'process-steps', 'key-metrics', 'comparison-matrix', 'quadrant-matrix', 'funnel-flow', 'horizontal-roadmap', 'assertion-evidence', 'academic-references', 'visual-left', 'visual-right', 'quote', 'title-content'],
+      description: 'Target Smart Layout archetype for the slide',
+    },
+  }, ['page', 'layout']),
+  fn('add_diagram', 'Add a new slide with a clean, editable native vector diagram (flowchart, cycle, pyramid, hub-spoke, or matrix-2x2) using shapes, connector arrows, and contrast-checked text inheriting the deck theme/background. Use when the user asks for a new flowchart, process cycle, pyramid/hierarchy, hub-and-spoke architecture, or 2x2 matrix slide.', {
+    after_page: { type: 'integer', description: '1-based page number to insert after (0 = before page 1; -1 = after the current slide)' },
+    title: { type: 'string', description: 'Slide title in the deck\'s language' },
+    kind: {
+      type: 'string',
+      enum: ['flowchart', 'cycle', 'pyramid', 'hub-spoke', 'matrix-2x2'],
+      description: 'Native vector diagram type',
+    },
+    items: {
+      type: 'array',
+      description: '2 to 6 diagram nodes or stages in order',
+      items: {
+        type: 'object',
+        properties: {
+          label: { type: 'string', description: 'Short node title (2-6 words)' },
+          detail: { type: 'string', description: 'Concise 1-sentence explanation, or "" if none' },
+        },
+        required: ['label', 'detail'],
+        additionalProperties: false,
+      },
+    },
+    message_new_pages: { type: 'integer', description: 'How many new pages the user\'s message asks for IN TOTAL (all steps together; a single diagram slide = 1)' },
+  }, ['after_page', 'title', 'kind', 'items', 'message_new_pages']),
   fn('delete_pages', 'Delete one or more pages. NEVER delete page N when the message asks to write or replace content ON page N ("забери 10 слайд напиши на ньому висновки" / "clean slide 10 and put conclusions on it" = edit_page replaces_content: true on page N, never delete_pages).', {
     pages, user_asked_to_cut: { type: 'boolean', description: 'true ONLY if the user\'s words ask to delete, remove or cut pages, or to reduce the deck' },
     yes_to_delete_question: { type: 'boolean', description: 'true ONLY when the user\'s latest message answers the question "Delete N pages?" with a yes ("да", "yes, replace them", "можешь их заменить"); false for a no, a refusal, or any other message' },
@@ -591,11 +622,11 @@ Rules:
    "The pictures" (plural, any language) means all of them: change_image with all_pictures true, never a question.
    create_deck ONLY when this message itself asks for a new presentation on a topic; never for a complaint, a correction
    or a follow-up. "A slide" (one) is add_page, never a new deck. "Can you do X in language Y?" -> do X only if it is
-   about new content; otherwise answer_question and leave the deck alone. "Repeat that in Y" is about this chat: answer_question. "Open the background/theme/design menu" -> open_design. A diagram on a new page -> add_page with hard true.
+   about new content; otherwise answer_question and leave the deck alone. "Repeat that in Y" is about this chat: answer_question. "Open the background/theme/design menu" -> open_design. A new flowchart, cycle, pyramid, hub-and-spoke, or 2x2 matrix diagram slide -> add_diagram; other custom diagrams on a new page -> add_page with hard true.
    "Add a real-world example" -> edit_page: the example goes ON that page, never a new page.
    A new diagram, tree, chart or table, or new content -> a new page (new_content true), unless the user named the page.
    A table or pictures "on this slide" / "here" go ON the current page (add_table_page on_page, add_image index), never a new page. "I can't download / export fails" -> download_deck, try it now.
-   "Change the layout of all slides" -> edit_all_pages. A template or theme with no file attached -> open_design.
+   Switching an existing slide to a named visual layout (bento grid, two columns, three cards, 4-step process, key metrics, comparison matrix, quadrant matrix, funnel, roadmap, assertion-evidence, academic references, visual left/right, quote) -> switch_slide_layout. "Change the layout of all slides" -> edit_all_pages. A template or theme with no file attached -> open_design.
    "Make a copy / repeat this slide", "N more slides with the same content" -> duplicate_pages of the current page, a
    page number from the listed deck. "I want N slides" with no word about cutting, when the deck has more than N
    -> ask_user: keep the N most important pages, or make a new N-slide deck. Never delete on that guess.

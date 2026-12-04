@@ -64,6 +64,8 @@
 <script lang="ts" setup>
 import { PRESET_THEMES } from '@/configs/theme'
 import { CLIPPATHS } from '@/configs/imageClip'
+import { hasNonReflowableElements, LAYOUT_NAME_KEYS, reflowSlideToLayout, SWITCHABLE_LAYOUT_IDS } from '@/configs/layouts'
+import { buildVectorDiagramSlide, DIAGRAM_KIND_NAME_KEYS, type DiagramKind } from '@/configs/diagrams'
 import { t as tApp, direction, lang, translatorIn } from '@/i18n'
 import { pickUpperTextElements } from '@/utils/slideGuards'
 
@@ -2460,6 +2462,71 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     slidesStore.updateSlideIndex(after)
     return t('Added a table page "{p0}".', { p0: titleAt(after) })
   }
+  if (action === 'switch_slide_layout') {
+    const pageNum = args.page === undefined || args.page === null ? (slideIndex.value + 1) : Number(args.page)
+    const id = idOf(pageNum)
+    const idx = pos(id)
+    const target = slides.value[idx]
+    if (!target) fail(t('There is no page {p0} (the deck has {p1}).', { p0: pageNum, p1: ids.length }))
+    if (isFlat(target)) fail(t('This slide is a flat image and cannot be remixed into a layout.'))
+    if (hasNonReflowableElements(target, viewportSize.value, viewportRatio.value)) {
+      fail(t('This slide has charts, tables, or media that cannot be remixed automatically.'))
+    }
+    const requestedLayout = String(args.layout || 'title-content')
+    const layoutId = (SWITCHABLE_LAYOUT_IDS as readonly string[]).includes(requestedLayout) ? requestedLayout : 'title-content'
+    const reflowed = reflowSlideToLayout(target, layoutId, theme.value, viewportSize.value, viewportRatio.value, { t })
+    slidesStore.updateSlide({ elements: reflowed.elements, background: reflowed.background, type: reflowed.type }, id)
+    mainStore.setActiveElementIdList([])
+    touched([id])
+    slidesStore.updateSlideIndex(idx)
+    const layoutNameKey = LAYOUT_NAME_KEYS[layoutId] || 'Title & Content'
+    return t('Switched page {p0} to the {p1} layout.', { p0: idx + 1, p1: t(layoutNameKey) })
+  }
+  if (action === 'add_diagram') {
+    const diagramItems = Array.isArray(args.items)
+      ? args.items
+          .map((it: any) => ({ label: String(it?.label || '').trim(), detail: String(it?.detail || '').trim() }))
+          .filter((it: { label: string }) => Boolean(it.label))
+          .slice(0, 6)
+      : []
+    if (diagramItems.length < 2) {
+      fail(t('Please provide at least two items for the diagram.'))
+    }
+    const rawAfter = args.after_page
+    let after: number
+    if (rawAfter === 0) {
+      after = 0
+    }
+    else if (rawAfter === undefined || rawAfter === null || Number(rawAfter) < 0) {
+      after = beforeClosing(slideIndex.value + 1)
+    }
+    else {
+      const clampedPage = Math.min(Number(rawAfter), ids.length)
+      after = beforeClosing(pos(idOf(clampedPage)) + 1)
+    }
+    const rawKind = String(args.kind || 'flowchart')
+    const validKinds: DiagramKind[] = ['flowchart', 'cycle', 'pyramid', 'hub-spoke', 'matrix-2x2']
+    const kind: DiagramKind = validKinds.includes(rawKind as DiagramKind) ? (rawKind as DiagramKind) : 'flowchart'
+    const refSlide = slides.value[Math.max(0, after - 1)] || slides.value[slideIndex.value]
+    const diagramSlide = buildVectorDiagramSlide({
+      title: String(args.title || ''),
+      kind,
+      items: diagramItems,
+      theme: theme.value,
+      background: refSlide?.background,
+      viewportSize: viewportSize.value,
+      viewportRatio: viewportRatio.value,
+      t,
+    })
+    const list = [...slides.value]
+    list.splice(after, 0, diagramSlide)
+    slidesStore.setSlides(list)
+    createdThisMessage.add(diagramSlide.id)
+    mainStore.setActiveElementIdList([])
+    slidesStore.updateSlideIndex(after)
+    const kindLabel = t(DIAGRAM_KIND_NAME_KEYS[kind])
+    return t('Added a {p0} diagram slide "{p1}".', { p0: kindLabel, p1: titleAt(after) })
+  }
   // the colours and the logo of the user's own .pptx/.ppsx (the file the deck was made from, or one attached here)
   if (action === 'use_file_look') {
     const listed = s.docs.filter(d => hasExt(d.name, 'pptx', 'ppsx'))
@@ -4619,7 +4686,7 @@ const deckTurn = async (text: string): Promise<void> => {
   const picturedPages = new Set<string>() // pages that got a picture for an every-page request in this message
   let picNudgedAt = 0 // picturedPages.size when the router was last sent back for the pages left
   let everyPageAction = 'add_image' // which every-page picture step this message runs: a replace lists only pages with a picture
-  const ADDS = ['add_page', 'add_chart_page', 'add_table_page', 'expand_page']
+  const ADDS = ['add_page', 'add_chart_page', 'add_table_page', 'add_diagram', 'expand_page']
   const adds = (c: any) => ADDS.includes(c.action) && !(Number(c.args?.on_page) > 0) // a table ON a page adds no page
   // pages this message animated (an earlier step's arguments, as logged in done); none listed means every page
   const animatedThisTurn = (pages?: number[]) => done.some((d) => {
