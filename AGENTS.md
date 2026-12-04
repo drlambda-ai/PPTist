@@ -1,7 +1,10 @@
 # PPTist (the ChatSlide advanced editor)
 
 Pushing `master` deploys production (Vercel project `pptist`, Enception team), served at
-`app.chatslide.ai/api/pptist/`. Use `/usr/bin/git`; commit directly to `master`.
+`app.chatslide.ai/api/pptist/`. Use `/usr/bin/git`; commit and merge local changes directly to
+`master` (never open a PR against `drlambda-ai/PPTist`). When asked to make a PR for PPTist,
+open an **upstream PR against `pipipi-pikachu/PPTist`** from a clean detached worktree based on
+`upstream/master`, carrying only upstream-applicable changes (no ChatSlide-only files).
 
 ## Every problem a user hits in the editor chat gets fixed
 
