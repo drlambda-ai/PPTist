@@ -1,0 +1,3 @@
+Review: PASS (surgical audit polish pass; zero new regex)
+Fixes: remove flowcharts from edit_page/add_page(hard: true) rule in api/tools/deck_chat.ts, include add_diagram in TemplateDeckPanel missing/skipped/morePages nudge handling, lighten neutral dark card shapes (isDark, hsl.s <= 0.25, 3%-70% area) to #f8fafc with #e2e8f0 outline and #1e293b text in cleanSlidesToWhiteCanvas
+Verification: node --test tools/*.test.mjs (32/32 pass), npm run check:i18n (12 locales, 1406 keys), npx vue-tsc --noEmit -p tsconfig.app.json, npm run build (built in 12.86s), zero new regex
