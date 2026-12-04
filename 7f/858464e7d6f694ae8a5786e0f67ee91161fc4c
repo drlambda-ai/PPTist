@@ -1,0 +1,3 @@
+Review: PASS (independent Antigravity reviewer; Codex CLI unavailable: workspace out of credits)
+Findings fixed before commit: 7 (sanitizeImageUrl protocol check, sync-throw & fallback guard on buildNativeVectorDeck, isImportedFlat preservation, polarity-flip text/card colors, loader/table/cover/agenda edge cases, Templates.vue empty-filter sync + request sequence + insert-all guard)
+Verification: generate.mjs --check (140/140 pass), vue-tsc --noEmit, check:i18n (12 locales, 1406 keys), npm run build, zero new regex
