@@ -1,0 +1,3 @@
+Review: PASS (cross-repo integration findings from independent Phase 4B reviewer; Codex CLI unavailable: workspace out of credits)
+Fixes: leave s.synced.keys empty after buildNativeVectorDeck so initial sync/flush populates ChatSlide parsed_slides, respect explicit vectorSpec.brandKit === null, throw when fallback chatslide.pptx() returns empty link
+Verification: vue-tsc --noEmit, check:i18n, npm run build, zero new regex
