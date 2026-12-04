@@ -14,7 +14,10 @@
           {{ t("Hi! Ask me to change anything in this deck: text, pictures, charts, pages or language. Attach your company's PowerPoint template or a PDF, Word, Excel or Markdown file with 📎 and I'll build from it.") }}
         </div>
         <div class="msg" :class="m.role" v-for="(m, i) in s.history" :key="i">{{ m.text }}<div class="rate" v-if="m.turn && chatslide?.feedback && (m.rating !== undefined || i === s.history.length - 1)"><span :class="{ on: m.rating === 1 }" :aria-label="t('Good reply')" @click="rate(m, true)"><i-icon-park-outline:thumbs-up /></span><span :class="{ on: m.rating === 0 }" :aria-label="t('Bad reply')" @click="rate(m, false)"><i-icon-park-outline:thumbs-down /></span></div><input class="why" v-if="m.rating === 0 && m.comment === undefined" v-model="drafts[i]" :placeholder="t('What went wrong? (optional)')" @keydown.enter="e => { if (!e.isComposing && e.keyCode !== 229) comment(m, i) }" @blur="comment(m, i)" /></div>
-        <div class="msg assistant loading" v-if="busy">{{ busy }}</div>
+        <div class="msg assistant loading" v-if="busy">
+          <span>{{ busy }}</span>
+          <button v-if="canCancel" class="cancel-busy" type="button" @click="cancelBusy()">{{ t('Cancel') }}</button>
+        </div>
         <div class="choices" v-if="!busy && (s.pending?.options?.length || upgradeHint)">
           <span class="choice" v-for="o in s.pending?.options || []" :key="o" @click="input = o; send()">{{ o }}</span>
           <span class="choice" v-if="upgradeHint" @click="hostSteps()?.offerAdvanced?.()">{{ t('Upgrade to the advanced model') }}</span>
@@ -33,12 +36,12 @@
         <div class="input-box" @dragover.prevent @drop.prevent="e => attach(e.dataTransfer?.files)">
           <TextArea v-model:value="input" :rows="inline ? 2 : 3" :placeholder="t('e.g. Make page 3 shorter / Add a page on Q3 risks / Use the attached data')" @enter="onEnter" />
           <div class="input-row">
-            <FileInput accept=".pptx,.xlsx,.csv,.txt,.md,.docx,.pdf,.json,.png,.jpg,.jpeg,.webp,.gif" @change="files => attach(files)">
+            <FileInput :disabled="!!busy" accept=".pptx,.ppsx,.xlsx,.csv,.txt,.md,.docx,.pdf,.json,.png,.jpg,.jpeg,.webp,.gif" @change="files => attach(files)">
               <span class="attach" :class="{ disabled: !!busy }" :aria-label="t('Attach a company template (.pptx) or material')"><i-icon-park-outline:link /></span>
             </FileInput>
             <span class="attach" v-if="chatslide?.versions" :class="{ disabled: !!busy }" :aria-label="t('Version history')" :title="t('Version history')" @click="showVersions()"><i-icon-park-outline:history /></span>
             <span class="grow"></span>
-            <Button type="primary" size="small" :disabled="!!busy || !input.trim()" @click="send()">{{ t('Send') }}</Button>
+            <Button type="primary" size="small" :disabled="!!busy || !input.trim()" :title="busy ? t('Wait for the current step to finish, or click Cancel') : undefined" @click="send()">{{ t('Send') }}</Button>
           </div>
         </div>
         <!-- free users see what a paid plan adds; a tap opens ChatSlide's plans -->
@@ -177,6 +180,7 @@ import type { Slide, PPTImageElement, PPTElement } from '@/types/slides'
 import type { AIPPTSlide } from '@/types/AIPPT'
 import { jsonrepair } from 'jsonrepair'
 import { upload } from '@/utils/blobUpload'
+import message from '@/utils/message'
 import Button from '@/components/Button.vue'
 import TextArea from '@/components/TextArea.vue'
 import FileInput from '@/components/FileInput.vue'
@@ -252,6 +256,19 @@ const s = reactive<Session>(loadSession())
 } }
 const input = ref('')
 const busy = ref('')
+const canCancel = ref(false)
+let activeAbort: AbortController | null = null
+let attachCancelled = false
+let userCancelled = false
+const cancelBusy = () => {
+  attachCancelled = true
+  userCancelled = true
+  activeAbort?.abort()
+}
+const MAX_ATTACH_BYTES = 50 * 1024 * 1024
+const MEDIA_EXTS = ['mp4', 'mov', 'webm', 'avi', 'mkv', 'm4v', 'mp3', 'wav', 'm4a', 'ogg']
+const DOC_EXTS = ['pptx', 'ppsx', 'pdf', 'docx', 'xlsx', 'csv', 'tsv', 'txt', 'md', 'json']
+const IMG_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'gif']
 const messagesRef = ref<HTMLElement>()
 let blobMode = ''
 
@@ -422,6 +439,7 @@ if (!(window as any).__deckFetchRetry) {
 const close = () => mainStore.setTemplateDeckPanelState(false)
 
 const run = async (label: string, fn: () => Promise<void>) => {
+  userCancelled = false
   busy.value = label
   try {
     await fn()
@@ -430,14 +448,22 @@ const run = async (label: string, fn: () => Promise<void>) => {
     // the steps finished before the failure are kept and saved: every message says so, or a retry redoes paid work
     const kept = !!(e as any)?.keptSteps
     const keptLine = kept ? ` ${t('The changes made before it are kept.')}` : ''
+    const errMsg = String((e as Error)?.message || '')
+    const errName = String((e as any)?.name || '')
     if (e instanceof OutOfCredits) say('assistant', t("You're out of credits (this needs {p0}, you have {p1}). Upgrade your plan to keep going.", { p0: e.required, p1: e.credits }) + keptLine)
-    else if ((m => ['Anthropic ', 'OpenAI '].some(v => { const k = m.indexOf(v); return k >= 0 && numbersIn(m.slice(k + v.length, k + v.length + 4)).some(n => n >= 100 && n <= 999) }))(String((e as Error).message))) {
+    else if (errName === 'BlobRequestAbortedError' || (userCancelled && (errName === 'AbortError' || errMsg.toLowerCase().includes('aborted')))) {
+      say('assistant', t('Cancelled.') + keptLine)
+    }
+    else if (errName === 'BlobFileTooLargeError' || errMsg.includes('maximumSizeInBytes') || (errMsg.startsWith('Vercel Blob:') && errMsg.toLowerCase().includes('too large'))) {
+      say('assistant', t('That file is too large. The limit is 50 MB.') + keptLine)
+    }
+    else if ((m => ['Anthropic ', 'OpenAI '].some(v => { const k = m.indexOf(v); return k >= 0 && numbersIn(m.slice(k + v.length, k + v.length + 4)).some(n => n >= 100 && n <= 999) }))(errMsg)) {
       say('assistant', kept ? t('The AI service is unavailable right now. Please try again in a moment.') + keptLine : t('The AI service is unavailable right now; nothing was changed. Please try again in a moment.'))
     }
     // a bug of ours, or a storage / network failure (prod 2026-11-12: "Vercel Blob: Failed to retrieve the client token"),
     // never shown raw to the user (it is in the turn record with its stack)
     else if (e instanceof SyntaxError || e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError
-      || (m => m.startsWith('Vercel Blob:') || ['Failed to fetch', 'NetworkError', 'Load failed'].some(v => m.includes(v)))(String((e as Error)?.message))) {
+      || (m => m.startsWith('Vercel Blob:') || ['Failed to fetch', 'NetworkError', 'Load failed'].some(v => m.includes(v)))(errMsg)) {
       say('assistant', (e as any).keptSteps
         ? t('Something went wrong on our side partway through; the changes made before it are kept. Please ask for the rest again.')
         : t('Something went wrong on our side; nothing was changed. Please try again.'))
@@ -445,39 +471,89 @@ const run = async (label: string, fn: () => Promise<void>) => {
     else say('assistant', t('That failed: ') + ((e as Error).message || e) + keptLine)
   }
   lastGoodSlides = null // the copy is only for the turn that just ended
+  userCancelled = false
   busy.value = ''
 }
 
-const deckApi = async (action: string, body: any) => {
-  const r = await fetch('/api/deck', { method: 'POST', body: JSON.stringify({ action, ...body }) })
-  const data = await r.json()
-  if (data.error) throw new Error(data.error)
-  return data
+async function withCancel<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController()
+  activeAbort = controller
+  canCancel.value = true
+  try {
+    return await fn(controller.signal)
+  }
+  finally {
+    if (activeAbort === controller) activeAbort = null
+    canCancel.value = false
+  }
+}
+
+const deckApi = async (action: string, body: any, signal?: AbortSignal) => {
+  const controller = new AbortController()
+  const onAbort = () => controller.abort()
+  if (signal?.aborted) controller.abort()
+  else signal?.addEventListener('abort', onAbort, { once: true })
+  let timedOut = false
+  const timer = action === 'read'
+    ? window.setTimeout(() => { timedOut = true; controller.abort() }, 90_000)
+    : 0
+  try {
+    const r = await fetch('/api/deck', { method: 'POST', body: JSON.stringify({ action, ...body }), signal: controller.signal })
+    const data = await r.json()
+    if (data.error) throw new Error(data.error)
+    return data
+  }
+  catch (e) {
+    if (timedOut) throw new Error(t('Reading that file timed out. Please try a smaller file or try again.'))
+    throw e
+  }
+  finally {
+    if (timer) clearTimeout(timer)
+    signal?.removeEventListener('abort', onAbort)
+  }
 }
 
 // Big files go straight to blob storage (function bodies are capped at 4.5MB on Vercel).
-const uploadFile = async (file: File): Promise<string> => {
-  if (!blobMode) blobMode = (await (await fetch('/api/deck_config')).json()).blob
+const uploadFile = async (file: File, opts?: { signal?: AbortSignal, onProgress?: (pct: number) => void }): Promise<string> => {
+  if (!blobMode) blobMode = (await (await fetch('/api/deck_config', { signal: opts?.signal })).json()).blob
   if (blobMode === 'vercel') {
-    return (await upload(`deck/${file.name}`, file, { access: 'public', handleUploadUrl: '/api/deck_upload' })).url
+    return (await upload(`deck/${file.name}`, file, {
+      access: 'public',
+      handleUploadUrl: '/api/deck_upload',
+      multipart: file.size > 5 * 1024 * 1024,
+      abortSignal: opts?.signal,
+      onUploadProgress: e => opts?.onProgress?.(Math.round(e.percentage)),
+    })).url
   }
-  const r = await fetch('/api/deck_put', { method: 'POST', body: file, headers: { 'X-Filename': encodeURIComponent(file.name) } })
+  const r = await fetch('/api/deck_put', {
+    method: 'POST',
+    body: file,
+    headers: { 'X-Filename': encodeURIComponent(file.name) },
+    signal: opts?.signal,
+  })
   return (await r.json()).url
 }
 
-const showPptx = async (url: string) => {
-  const blob = await (await fetch(url)).blob()
+const showPptx = async (url: string, signal?: AbortSignal) => {
+  const blob = await (await fetch(url, { signal })).blob()
+  if (signal?.aborted) throw new DOMException('aborted', 'AbortError')
   importPPTXFile([new File([blob], 'deck.pptx')], { cover: true })
 }
 
-const uploadTemplate = (file: File) => run(t('Learning the template (about a minute)…'), async () => {
-  const templateUrl = await uploadFile(file)
-  const learned = await deckApi('learn', { templateUrl })
+const uploadTemplate = (file: File) => run(t('Uploading {p0}…', { p0: file.name }), () => withCancel(async (signal) => {
+  const templateUrl = await uploadFile(file, {
+    signal,
+    onProgress: pct => { busy.value = t('Uploading {p0} ({p1}%)…', { p0: file.name, p1: pct }) },
+  })
+  busy.value = t('Learning the template (about a minute)…')
+  const learned = await deckApi('learn', { templateUrl }, signal)
+  if (signal.aborted) throw new DOMException('aborted', 'AbortError')
+  await showPptx(templateUrl, signal)
+  if (signal.aborted) throw new DOMException('aborted', 'AbortError')
   s.template = { name: file.name, ...learned }
   save()
-  await showPptx(templateUrl)
   say('assistant', t('Template ready: {p0} layouts. The deck will be built on it.', { p0: learned.analysis.length }))
-})
+}))
 
 const removeTemplate = () => {
   s.template = null
@@ -485,7 +561,7 @@ const removeTemplate = () => {
 }
 
 // The user's own picture: uploaded once, then placed by the chat ("put my photo on slide 3")
-const uploadPicture = (file: File) => run(t('Uploading {p0}…', { p0: file.name }), async () => {
+const uploadPicture = (file: File) => run(t('Uploading {p0}…', { p0: file.name }), () => withCancel(async (signal) => {
   // re-encoded through a canvas: only raster pixels are published (never SVG/HTML or a spoofed type), at most 2000 px
   const bmp = await createImageBitmap(file).catch(() => null)
   if (!bmp) fail(t('{p0} is not a picture I can use.', { p0: file.name }))
@@ -499,16 +575,21 @@ const uploadPicture = (file: File) => run(t('Uploading {p0}…', { p0: file.name
   const taken = new Set((s.images || []).map(m => m.name))
   let name = noExt(file.name) + '.png'
   for (let n = 2; taken.has(name); n++) name = `${noExt(file.name)} (${n}).png`
-  s.images = [...(s.images || []), { name, url: await uploadFile(new File([blob], name, { type: 'image/png' })) }]
+  const url = await uploadFile(new File([blob], name, { type: 'image/png' }), {
+    signal,
+    onProgress: pct => { busy.value = t('Uploading {p0} ({p1}%)…', { p0: file.name, p1: pct }) },
+  })
+  s.images = [...(s.images || []), { name, url }]
   save()
-})
+}))
 
 const docFiles = new Map<string, File>() // this session's attached documents, for pulling their figures out
 const figuresOf = new Map<string, { url: string, page?: number }[]>() // extracted once per file
 // The pictures of the user's file that fit a page. Extraction keeps every embedded picture in file order, and the
 // first one was placed whatever the page was about: a photo-grid tile or a logo for "use an image from my paper"
-// (production run, 2026-11-28). Now: tiny pictures, strips and pictures already in the deck are left out, the
-// largest twelve go on one numbered sheet, and a vision model picks for what the user asked and the page says.
+// (production run, 2026-11-28). Now: tiny pictures, strips and pictures already in the deck are left out, full-page
+// portrait scans are ranked below real figures, up to twelve go on one numbered sheet, and a vision model picks for
+// what the user asked and the page says — or abstains ([]) when only scanned text pages are present.
 // Pictures that cannot be loaded here keep the file's order, as before
 const fittingFigures = async (figs: { url: string, page?: number }[], count: number, asked: string, about: string, used: Set<string>) => {
   const loaded = await Promise.all(figs.slice(0, 60).map(async (m) => {
@@ -520,11 +601,12 @@ const fittingFigures = async (figs: { url: string, page?: number }[], count: num
       return null
     }
   }))
+  if (!loaded.some(Boolean)) return figs.filter(m => !used.has(m.url)).slice(0, count)
+  const isPageScan = (x: { w: number, h: number }) => x.h > x.w * 1.15 && x.w * x.h > 1_200_000
   const sized = loaded.filter((x): x is NonNullable<typeof x> => !!x && Math.max(x.w, x.h) >= 200 && x.w * x.h >= 40000 && Math.max(x.w, x.h) <= 6 * Math.min(x.w, x.h) && !used.has(x.m.url))
-    .sort((a, b) => b.w * b.h - a.w * a.h).slice(0, 12)
-  if (!sized.length) return figs.filter(m => !used.has(m.url)).slice(0, count)
-  if (sized.length <= count) return sized.map(x => x.m)
-  const cell = 256, cols = 4
+    .sort((a, b) => Number(isPageScan(a)) - Number(isPageScan(b)) || b.w * b.h - a.w * a.h).slice(0, 12)
+  if (!sized.length) return []
+  const cell = 256, cols = Math.min(4, sized.length)
   const canvas = document.createElement('canvas')
   canvas.width = cols * cell
   canvas.height = Math.ceil(sized.length / cols) * cell
@@ -539,17 +621,22 @@ const fittingFigures = async (figs: { url: string, page?: number }[], count: num
     ctx.fillText(String(i + 1), left + 6, top + 20)
   })
   const r = await fetch('/api/tools/ask_json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: canvas.toDataURL('image/jpeg', 0.8),
-    instruction: `These numbered pictures come from the user's own document. Pick the ${count} that fit${count === 1 ? 's' : ''} this slide best, for what the user asked and what the slide says. A real figure, chart, diagram or table of the subject comes before a decorative photo.\n`
-      + `The user asked: ${JSON.stringify(asked.slice(0, 500))}\nThe slide says: ${JSON.stringify(about.slice(0, 1500))}\nReturn JSON {"pick": [<the numbers, best first>]}.` }) }).catch(() => null)
+    instruction: `These numbered pictures come from the user's own document. Pick up to ${count} that fit this slide best, for what the user asked and what the slide says. A real figure, chart, diagram, photo or visual table of the subject comes before a decorative photo.\n`
+      + `NEVER pick scanned document pages, full-page text scans, legal or HIPAA forms, invoices, letters, or text-only screenshots.\n`
+      + `The user asked: ${JSON.stringify(asked.slice(0, 500))}\nThe slide says: ${JSON.stringify(about.slice(0, 1500))}\n`
+      + `Return JSON {"pick": [<the numbers, best first>]}. Return {"pick": []} if none of the images are real figures, charts, diagrams, or photos.` }) }).catch(() => null)
   const pick = r?.ok ? (await r.json().catch(() => ({})))?.pick : null
-  const order = [...new Set([...(Array.isArray(pick) ? pick : []).map(Number).filter(n => n >= 1 && n <= sized.length), ...sized.map((_, i) => i + 1)])]
-  return order.slice(0, count).map(n => sized[n - 1].m)
+  if (r?.ok && Array.isArray(pick)) {
+    const valid = [...new Set(pick.map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= sized.length))]
+    return valid.slice(0, count).map(n => sized[n - 1].m)
+  }
+  return sized.filter(x => !isPageScan(x)).slice(0, count).map(x => x.m)
 }
 // A listed file as the user uploaded it: attached in this session, or one the project already had (asked from ChatSlide)
-// The one presentation whose look can be read now: the only .pptx listed (by name: a re-attached file is listed twice),
+// The one presentation whose look can be read now: the only .pptx/.ppsx listed (by name: a re-attached file is listed twice),
 // a project file or one attached in this session. The router is told the same fact (files[].look).
 const lookFile = () => {
-  const names = [...new Set(s.docs.filter(d => hasExt(d.name, 'pptx')).map(d => d.name))]
+  const names = [...new Set(s.docs.filter(d => hasExt(d.name, 'pptx', 'ppsx')).map(d => d.name))]
   return names.length === 1 && (s.docs.some(d => d.name === names[0] && d.project) || docFiles.has(names[0])) ? names[0] : ''
 }
 const fileOf = async (name: string) => {
@@ -573,13 +660,18 @@ const filePages = (text: string): { n: number, text: string }[] => {
   // markers a reader wrote count up from 1; anything else is the document's own words ("Slide 3:" inside a text)
   return out.length && out.every((p, k) => p.n === k + 1) ? out : []
 }
-const uploadContent = (file: File) => run(t('Reading {p0}…', { p0: file.name }), async () => {
-  const r = await deckApi('read', { url: await uploadFile(file), name: file.name })
+const uploadContent = (file: File) => run(t('Uploading {p0}…', { p0: file.name }), () => withCancel(async (signal) => {
+  const url = await uploadFile(file, {
+    signal,
+    onProgress: pct => { busy.value = t('Uploading {p0} ({p1}%)…', { p0: file.name, p1: pct }) },
+  })
+  busy.value = t('Reading {p0}…', { p0: file.name })
+  const r = await deckApi('read', { url, name: file.name }, signal)
   s.docs.push({ name: r.name, text: r.text })
   docFiles.set(r.name, file)
   figuresOf.delete(r.name) // a new file under the same name: its own figures, not the old file's
   save()
-})
+}))
 
 
 // ---- template path: the deck server builds every version ----
@@ -2283,11 +2375,11 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     slidesStore.updateSlideIndex(after)
     return t('Added a table page "{p0}".', { p0: titleAt(after) })
   }
-  // the colours and the logo of the user's own .pptx (the file the deck was made from, or one attached here)
+  // the colours and the logo of the user's own .pptx/.ppsx (the file the deck was made from, or one attached here)
   if (action === 'use_file_look') {
-    const listed = s.docs.filter(d => hasExt(d.name, 'pptx'))
+    const listed = s.docs.filter(d => hasExt(d.name, 'pptx', 'ppsx'))
     const file = await fileOf(listed.some(d => d.name === args.file) || listed.length !== 1 ? args.file : listed[0].name)
-    if (!file || !hasExt(file.name, 'pptx')) fail(t('No PowerPoint file of yours is here yet: attach it with the 📎 icon.'))
+    if (!file || !hasExt(file.name, 'pptx', 'ppsx')) fail(t('No PowerPoint file of yours is here yet: attach it with the 📎 icon.'))
     busy.value = t('Reading the look of {p0}…', { p0: file!.name })
     const look = await file!.arrayBuffer().then(normalizePptx).then(b => parse(b, { imageMode: 'base64', videoMode: 'blob', audioMode: 'blob' })).then(fileLook)
       .catch(() => fail(t('I could not read {p0} as a PowerPoint file.', { p0: file!.name })))
@@ -2399,7 +2491,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const chosen = onPages.length ? await fittingFigures(onPages, Math.min(Math.max(args.count || 1, 1), 6), text, target ? readingOrder(target).map(elText).filter(Boolean).join(' | ') : '',
       new Set(slides.value.flatMap(sl => sl.elements.filter((e: any) => e.type === 'image').map((e: any) => e.src)))) : []
     if (!chosen.length) {
-      fail(figs.length
+      fail(want.length && !onPages.length && figs.length
         ? (t('There are no pictures on page(s) {p0} of {p1} (it has {p2}, on pages {p3}).', { p0: want.join(', '), p1: file.name, p2: figs.length, p3: [...new Set(figs.map(m => m.page))].filter(Boolean).join(', ') }, listed(want)))
         : (t('{p0} has no pictures I can use.', { p0: file.name })))
     }
@@ -2790,7 +2882,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const doc = named ? undefined : s.docs.find(d => d.name === args.file) || (s.docs.length === 1 ? s.docs[0] : undefined)
     // an attached picture: its text, read by the vision model ("write what's in my picture into the slides" was
     // answered "I can't read the attached image", 2026-11-11)
-    const pic = named || (!doc && s.images?.length === 1 && !hasExt(String(args.file || ''), 'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'csv', 'txt', 'md') ? s.images[0] : undefined)
+    const pic = named || (!doc && s.images?.length === 1 && !hasExt(String(args.file || ''), 'pdf', 'doc', 'docx', 'ppt', 'pptx', 'ppsx', 'xls', 'xlsx', 'csv', 'txt', 'md') ? s.images[0] : undefined)
     if (pic) {
       busy.value = t('Reading {p0}…', { p0: pic.name })
       const r = await fetch('/api/tools/ask_json', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -5026,14 +5118,40 @@ const send = () => {
   }).finally(() => { replyTurn = '' })
 }
 
-// One attach control (or drop files on the box): a .pptx becomes the company template while none is set and no deck
+// One attach control (or drop files on the box): a .pptx/.ppsx becomes the company template while none is set and no deck
 // was built or opened yet (s.edited: a ChatSlide deck, which a template import would replace); everything else is material
-const attach = (files?: FileList | File[] | null) => {
-  if (busy.value || !files) return
+const attach = async (files?: FileList | File[] | null) => {
+  if (!files || !files.length) return
+  if (busy.value) {
+    message.warning(t('Please wait for the current step to finish, or click Cancel.'))
+    return
+  }
+  const valid: File[] = []
   for (const f of Array.from(files)) {
-    if (f.type.startsWith('image/')) uploadPicture(f)
-    else if (hasExt(f.name, 'pptx') && !s.template && !s.mode && !s.edited) uploadTemplate(f)
-    else uploadContent(f)
+    const isMedia = hasExt(f.name, ...MEDIA_EXTS) || f.type.startsWith('video/') || f.type.startsWith('audio/')
+    if (isMedia) {
+      say('assistant', t("Video and audio files can't be attached to chat. To put one on a slide, use the Audio / video button in the top toolbar."))
+      continue
+    }
+    const isImage = f.type.startsWith('image/') || hasExt(f.name, ...IMG_EXTS)
+    const isDoc = hasExt(f.name, ...DOC_EXTS)
+    if (!isImage && !isDoc) {
+      say('assistant', t('{p0} is not a supported file type. Supported: PowerPoint (.pptx, .ppsx), PDF, Word, Excel, CSV, text, Markdown, or images.', { p0: f.name }))
+      continue
+    }
+    if (f.size > MAX_ATTACH_BYTES) {
+      say('assistant', t('{p0} is too large ({p1} MB). The limit is 50 MB.', { p0: f.name, p1: (f.size / (1024 * 1024)).toFixed(1) }))
+      continue
+    }
+    valid.push(f)
+  }
+  attachCancelled = false
+  for (const f of valid) {
+    if (attachCancelled) break
+    const isImage = f.type.startsWith('image/') || hasExt(f.name, ...IMG_EXTS)
+    if (isImage) await uploadPicture(f)
+    else if (hasExt(f.name, 'pptx', 'ppsx') && !s.template && !s.mode && !s.edited) await uploadTemplate(f)
+    else await uploadContent(f)
   }
 }
 
@@ -5514,7 +5632,26 @@ onMounted(() => {
     background: #f1f1f1;
   }
   &.loading {
-    opacity: 0.6;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    opacity: 0.85;
+  }
+  .cancel-busy {
+    flex-shrink: 0;
+    border: 1px solid #ccc;
+    background: #fff;
+    color: #555;
+    border-radius: 4px;
+    padding: 1px 7px;
+    font-size: 11px;
+    line-height: 1.5;
+    cursor: pointer;
+
+    &:hover {
+      border-color: $themeColor;
+      color: $themeColor;
+    }
   }
   .rate {
     display: flex;

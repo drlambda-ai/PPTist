@@ -10,6 +10,9 @@ import tempfile
 from . import agent, blob, engine
 
 
+SUPPORTED_READ_EXTS = (".txt", ".md", ".csv", ".tsv", ".json", ".xlsx", ".docx", ".pptx", ".ppsx", ".pdf")
+
+
 def _tmp(data, suffix):
     f = tempfile.NamedTemporaryFile(suffix=suffix, delete=False)
     f.write(data)
@@ -41,7 +44,7 @@ def to_text(name, raw):
             for t in d.tables:
                 lines += [" | ".join(c.text for c in r.cells) for r in t.rows]
             return "\n".join(lines)
-        if ext == ".pptx":
+        if ext in (".pptx", ".ppsx"):
             return "\n".join(f"[slide {s['n']}] " + " / ".join(x["text"] for x in s["slots"] if x["text"])
                              for s in engine.analyze(path))
         if ext == ".pdf":
@@ -113,6 +116,9 @@ def _ocr_pdf(path, page_numbers):
 
 def read(p):
     """{url, name} -> {name, text}: an uploaded content file as text (capped)."""
+    ext = os.path.splitext(p["name"])[1].lower()
+    if ext not in SUPPORTED_READ_EXTS:
+        raise ValueError(f"unsupported file type {ext}")
     text = to_text(p["name"], blob.get(p["url"]))
     return {"name": p["name"], "text": text[:200000], "chars": len(text)}
 

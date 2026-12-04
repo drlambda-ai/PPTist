@@ -4,9 +4,11 @@ Everything here is deterministic. The LLM only produces a spec (see agent.py); t
 spec + template into a native .pptx that keeps the template's own fonts, colours and pictures.
 """
 import copy
+from contextlib import contextmanager
 import math
 import os
 import subprocess
+import tempfile
 import unicodedata
 import zipfile
 from xml.sax.saxutils import escape
@@ -18,6 +20,8 @@ from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.ns import qn
 
 EMU_PER_PT = 12700
+SLIDESHOW_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.slideshow.main+xml"
+PRESENTATION_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"
 # Trend colours are off by default: ▲/▼ carry the direction in the template's own palette (and red/green read
 # opposite ways in China vs the West). TREND_COLORS="1E9E4A,D62828" turns colouring on.
 UP, DOWN = (os.environ.get("TREND_COLORS", "").split(",") + ["", ""])[:2]
@@ -108,14 +112,74 @@ def _chrome_shapes(prs):
     return out
 
 
+MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
+
+
+def normalize_pptx_path(path):
+    """Return (usable_path, tmp_path). For a .ppsx whose [Content_Types].xml declares slideshow.main+xml,
+    write a temporary .pptx copy with presentation.main+xml so python-pptx accepts it."""
+    if not zipfile.is_zipfile(path):
+        return path, None
+    with zipfile.ZipFile(path, "r") as zin:
+        if "[Content_Types].xml" not in zin.namelist():
+            return path, None
+        with zin.open("[Content_Types].xml") as ct_src:
+            ct_raw = ct_src.read(MAX_UNCOMPRESSED_BYTES + 1)
+            if len(ct_raw) > MAX_UNCOMPRESSED_BYTES:
+                raise ValueError("presentation archive too large")
+        ct = ct_raw.decode("utf-8", "replace")
+        if SLIDESHOW_CONTENT_TYPE not in ct:
+            return path, None
+        fixed_ct = ct.replace(SLIDESHOW_CONTENT_TYPE, PRESENTATION_CONTENT_TYPE).encode("utf-8")
+        tmp = tempfile.NamedTemporaryFile(suffix=".pptx", delete=False)
+        tmp.close()
+        try:
+            total = 0
+            with zipfile.ZipFile(tmp.name, "w", compression=zipfile.ZIP_DEFLATED) as zout:
+                for info in zin.infolist():
+                    if info.filename == "[Content_Types].xml":
+                        total += len(fixed_ct)
+                        if total > MAX_UNCOMPRESSED_BYTES:
+                            raise ValueError("presentation archive too large")
+                        zout.writestr(info, fixed_ct)
+                        continue
+                    dest = zipfile.ZipInfo(info.filename, date_time=info.date_time)
+                    dest.compress_type = zipfile.ZIP_DEFLATED
+                    with zin.open(info, "r") as src, zout.open(dest, "w") as dst:
+                        while True:
+                            chunk = src.read(65536)
+                            if not chunk:
+                                break
+                            total += len(chunk)
+                            if total > MAX_UNCOMPRESSED_BYTES:
+                                raise ValueError("presentation archive too large")
+                            dst.write(chunk)
+        except Exception:
+            if os.path.exists(tmp.name):
+                os.unlink(tmp.name)
+            raise
+        return tmp.name, tmp.name
+
+
+@contextmanager
+def _presentation(path):
+    usable, tmp = normalize_pptx_path(path)
+    try:
+        yield Presentation(usable)
+    finally:
+        if tmp and os.path.exists(tmp):
+            os.unlink(tmp)
+
+
 def chrome(path):
-    return [dict(id=k, text=sh.text_frame.text.strip()) for k, sh in _chrome_shapes(Presentation(path)).items()]
+    with _presentation(path) as prs:
+        return [dict(id=k, text=sh.text_frame.text.strip()) for k, sh in _chrome_shapes(prs).items()]
 
 
 def analyze(path):
-    prs = Presentation(path)
-    sw, sh = prs.slide_width, prs.slide_height
-    return [dict(n=i, slots=slots_of(s, sw, sh)) for i, s in enumerate(prs.slides, 1)]
+    with _presentation(path) as prs:
+        sw, sh = prs.slide_width, prs.slide_height
+        return [dict(n=i, slots=slots_of(s, sw, sh)) for i, s in enumerate(prs.slides, 1)]
 
 
 # ---------- slide cloning ----------
@@ -389,41 +453,41 @@ def fill_slide(slide, fills, emphasis=None, remove=(), lines=None, sw=None):
 
 def build(template_path, spec, out_path):
     """spec = {"slides": [{"template": n, "fills": {id: text}, "emphasis": {id: up|down|key}, "remove": [id]}]}"""
-    prs = Presentation(template_path)
-    originals = list(prs.slides)
-    old_ids = list(prs.slides._sldIdLst)
-    for item in spec["slides"]:
-        src = originals[int(item["template"]) - 1]
-        s = clone_slide(prs, src)
-        fill_slide(s, item.get("fills", {}), item.get("emphasis"), item.get("remove", []), item.get("lines"), prs.slide_width)
-    for sldId in old_ids:
-        _drop_slide(prs, sldId)
-    shapes = _chrome_shapes(prs)
-    for cid, text in spec.get("chrome", {}).items():
-        if cid in shapes:
-            sh = shapes[cid]
-            set_text(sh.text_frame, text, box=dict(w=sh.width, h=sh.height, pt=_font_pt(sh.text_frame), lines=1))
-    prs.save(out_path)
-    return out_path
+    with _presentation(template_path) as prs:
+        originals = list(prs.slides)
+        old_ids = list(prs.slides._sldIdLst)
+        for item in spec["slides"]:
+            src = originals[int(item["template"]) - 1]
+            s = clone_slide(prs, src)
+            fill_slide(s, item.get("fills", {}), item.get("emphasis"), item.get("remove", []), item.get("lines"), prs.slide_width)
+        for sldId in old_ids:
+            _drop_slide(prs, sldId)
+        shapes = _chrome_shapes(prs)
+        for cid, text in spec.get("chrome", {}).items():
+            if cid in shapes:
+                sh = shapes[cid]
+                set_text(sh.text_frame, text, box=dict(w=sh.width, h=sh.height, pt=_font_pt(sh.text_frame), lines=1))
+        prs.save(out_path)
+        return out_path
 
 
 def _preview_copy(pptx_path, out_dir):
     """Preview-only copy where every run holding CJK text names the CJK font. Templates often set the East Asian
     font to a Latin face (Inter); PowerPoint falls back to a CJK font on screen, LibreOffice sometimes drops the
     text instead, so the preview (and the template profile built from it) would miss it."""
-    prs = Presentation(pptx_path)
-    parts = [s.part for s in prs.slides] + [l.part for m in prs.slide_masters for l in m.slide_layouts]
-    for part in parts:
-        for r in part._element.iter(qn("a:r")):
-            if any(_is_wide(ch) for ch in r.findtext(qn("a:t")) or ""):
-                rPr = r.find(qn("a:rPr"))
-                if rPr is None:
-                    rPr = r.makeelement(qn("a:rPr"), {})
-                    r.insert(0, rPr)
-                _cjk_font(rPr, weight=False)  # as PowerPoint shows it: the font fallback, no added weight
-    out = os.path.join(out_dir, os.path.basename(pptx_path))
-    prs.save(out)
-    return out
+    with _presentation(pptx_path) as prs:
+        parts = [s.part for s in prs.slides] + [l.part for m in prs.slide_masters for l in m.slide_layouts]
+        for part in parts:
+            for r in part._element.iter(qn("a:r")):
+                if any(_is_wide(ch) for ch in r.findtext(qn("a:t")) or ""):
+                    rPr = r.find(qn("a:rPr"))
+                    if rPr is None:
+                        rPr = r.makeelement(qn("a:rPr"), {})
+                        r.insert(0, rPr)
+                    _cjk_font(rPr, weight=False)  # as PowerPoint shows it: the font fallback, no added weight
+        out = os.path.join(out_dir, os.path.basename(pptx_path))
+        prs.save(out)
+        return out
 
 
 def _preview_substitutes(pptx_path):

@@ -1294,5 +1294,17 @@
   "That change would have left text in the same colour as what is behind it, so it could not be read. Which colour should it be?": "كان ذلك التغيير سيجعل النص بلون ما خلفه نفسه فلا يمكن قراءته. ما اللون المطلوب؟",
   "Text that would not show on what is behind it got a see-through band, so it can be read.": "النص الذي لن يظهر على ما خلفه حصل على شريط شبه شفاف، لتسهل قراءته.",
   "Your deck could not be opened (the connection dropped). Reload the page; your deck was not changed.": "تعذّر فتح عرضك التقديمي (انقطع الاتصال). أعد تحميل الصفحة؛ لم يتم تغيير عرضك التقديمي.",
-  "What you named is on page {p0}, not page {p1}.": "ما ذكرته موجود في الصفحة {p0}، لا في الصفحة {p1}."
+  "What you named is on page {p0}, not page {p1}.": "ما ذكرته موجود في الصفحة {p0}، لا في الصفحة {p1}.",
+  "Cancel": "إلغاء",
+  "Cancelled.": "تم الإلغاء.",
+  "Uploading {p0} ({p1}%)…": "جارٍ رفع {p0} ({p1}%)…",
+  "Uploading…": "جارٍ الرفع…",
+  "Please wait for the current step to finish, or click Cancel.": "يرجى الانتظار حتى تنتهي الخطوة الحالية، أو النقر على إلغاء.",
+  "Wait for the current step to finish, or click Cancel": "انتظر حتى تنتهي الخطوة الحالية، أو انقر على إلغاء",
+  "Video and audio files can't be attached to chat. To put one on a slide, use the Audio / video button in the top toolbar.": "لا يمكن إرفاق ملفات الفيديو أو الصوت في الدردشة. لإضافة أحدها إلى شريحة، استخدم زر «صوت / فيديو» في شريط الأدوات العلوي.",
+  "{p0} is not a supported file type. Supported: PowerPoint (.pptx, .ppsx), PDF, Word, Excel, CSV, text, Markdown, or images.": "نوع الملف {p0} غير مدعوم. الأنواع المدعومة: PowerPoint (.pptx, .ppsx) وPDF وWord وExcel وCSV والنصوص وMarkdown والصور.",
+  "{p0} is too large ({p1} MB). The limit is 50 MB.": "حجم الملف {p0} كبير جدًا ({p1} ميجابايت). الحد الأقصى هو 50 ميجابايت.",
+  "That file is too large. The limit is 50 MB.": "هذا الملف كبير جدًا. الحد الأقصى هو 50 ميجابايت.",
+  "Reading that file timed out. Please try a smaller file or try again.": "انتهت مهلة قراءة هذا الملف. جرّب ملفًا أصغر أو أعد المحاولة.",
+  "Could not upload {p0}. Please try again.": "تعذر رفع {p0}. يرجى المحاولة مرة أخرى."
 }

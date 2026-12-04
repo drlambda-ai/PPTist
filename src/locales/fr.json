@@ -1294,5 +1294,17 @@
   "That change would have left text in the same colour as what is behind it, so it could not be read. Which colour should it be?": "Ce changement aurait laissé le texte de la même couleur que ce qui se trouve derrière lui, donc illisible. Quelle couleur faut-il ?",
   "Text that would not show on what is behind it got a see-through band, so it can be read.": "Le texte qui ne se verrait pas sur ce qu'il y a derrière a maintenant une bande semi-transparente, pour qu'il soit lisible.",
   "Your deck could not be opened (the connection dropped). Reload the page; your deck was not changed.": "Impossible d’ouvrir votre présentation (la connexion a été coupée). Rechargez la page ; votre présentation n’a pas été modifiée.",
-  "What you named is on page {p0}, not page {p1}.": "Ce que vous avez mentionné se trouve en page {p0}, pas en page {p1}."
+  "What you named is on page {p0}, not page {p1}.": "Ce que vous avez mentionné se trouve en page {p0}, pas en page {p1}.",
+  "Cancel": "Annuler",
+  "Cancelled.": "Annulé.",
+  "Uploading {p0} ({p1}%)…": "Envoi de {p0} ({p1} %)…",
+  "Uploading…": "Envoi en cours…",
+  "Please wait for the current step to finish, or click Cancel.": "Attendez la fin de l’étape en cours ou cliquez sur Annuler.",
+  "Wait for the current step to finish, or click Cancel": "Attendez la fin de l’étape en cours ou cliquez sur Annuler",
+  "Video and audio files can't be attached to chat. To put one on a slide, use the Audio / video button in the top toolbar.": "Les fichiers vidéo et audio ne peuvent pas être joints au chat. Pour en ajouter un à une diapositive, utilisez le bouton Audio / vidéo dans la barre d’outils supérieure.",
+  "{p0} is not a supported file type. Supported: PowerPoint (.pptx, .ppsx), PDF, Word, Excel, CSV, text, Markdown, or images.": "{p0} n’est pas un type de fichier pris en charge. Formats acceptés : PowerPoint (.pptx, .ppsx), PDF, Word, Excel, CSV, texte, Markdown ou images.",
+  "{p0} is too large ({p1} MB). The limit is 50 MB.": "{p0} est trop volumineux ({p1} Mo). La limite est de 50 Mo.",
+  "That file is too large. The limit is 50 MB.": "Ce fichier est trop volumineux. La limite est de 50 Mo.",
+  "Reading that file timed out. Please try a smaller file or try again.": "La lecture de ce fichier a expiré. Essayez un fichier plus petit ou réessayez.",
+  "Could not upload {p0}. Please try again.": "Impossible d’envoyer {p0}. Veuillez réessayer."
 }

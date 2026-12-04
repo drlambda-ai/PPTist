@@ -1294,5 +1294,17 @@
   "That change would have left text in the same colour as what is behind it, so it could not be read. Which colour should it be?": "That change would have left text in the same colour as what is behind it, so it could not be read. Which colour should it be?",
   "Text that would not show on what is behind it got a see-through band, so it can be read.": "Text that would not show on what is behind it got a see-through band, so it can be read.",
   "Your deck could not be opened (the connection dropped). Reload the page; your deck was not changed.": "Your deck could not be opened (the connection dropped). Reload the page; your deck was not changed.",
-  "What you named is on page {p0}, not page {p1}.": "What you named is on page {p0}, not page {p1}."
+  "What you named is on page {p0}, not page {p1}.": "What you named is on page {p0}, not page {p1}.",
+  "Cancel": "Cancel",
+  "Cancelled.": "Cancelled.",
+  "Uploading {p0} ({p1}%)…": "Uploading {p0} ({p1}%)…",
+  "Uploading…": "Uploading…",
+  "Please wait for the current step to finish, or click Cancel.": "Please wait for the current step to finish, or click Cancel.",
+  "Wait for the current step to finish, or click Cancel": "Wait for the current step to finish, or click Cancel",
+  "Video and audio files can't be attached to chat. To put one on a slide, use the Audio / video button in the top toolbar.": "Video and audio files can't be attached to chat. To put one on a slide, use the Audio / video button in the top toolbar.",
+  "{p0} is not a supported file type. Supported: PowerPoint (.pptx, .ppsx), PDF, Word, Excel, CSV, text, Markdown, or images.": "{p0} is not a supported file type. Supported: PowerPoint (.pptx, .ppsx), PDF, Word, Excel, CSV, text, Markdown, or images.",
+  "{p0} is too large ({p1} MB). The limit is 50 MB.": "{p0} is too large ({p1} MB). The limit is 50 MB.",
+  "That file is too large. The limit is 50 MB.": "That file is too large. The limit is 50 MB.",
+  "Reading that file timed out. Please try a smaller file or try again.": "Reading that file timed out. Please try a smaller file or try again.",
+  "Could not upload {p0}. Please try again.": "Could not upload {p0}. Please try again."
 }

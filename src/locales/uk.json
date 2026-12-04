@@ -1294,5 +1294,17 @@
   "That change would have left text in the same colour as what is behind it, so it could not be read. Which colour should it be?": "Після такої зміни текст став би того самого кольору, що й тло за ним, і його не можна було б прочитати. Який колір потрібен?",
   "Text that would not show on what is behind it got a see-through band, so it can be read.": "За текстом, який не було б видно на тлі позаду нього, з’явилася напівпрозора підкладка, щоб його можна було прочитати.",
   "Your deck could not be opened (the connection dropped). Reload the page; your deck was not changed.": "Не вдалося відкрити вашу презентацію (обірвалося з’єднання). Перезавантажте сторінку; презентацію не змінено.",
-  "What you named is on page {p0}, not page {p1}.": "Те, що ви назвали, є на сторінці {p0}, а не {p1}."
+  "What you named is on page {p0}, not page {p1}.": "Те, що ви назвали, є на сторінці {p0}, а не {p1}.",
+  "Cancel": "Скасувати",
+  "Cancelled.": "Скасовано.",
+  "Uploading {p0} ({p1}%)…": "Завантаження {p0} ({p1}%)…",
+  "Uploading…": "Завантаження…",
+  "Please wait for the current step to finish, or click Cancel.": "Зачекайте завершення поточного кроку або натисніть «Скасувати».",
+  "Wait for the current step to finish, or click Cancel": "Зачекайте завершення поточного кроку або натисніть «Скасувати»",
+  "Video and audio files can't be attached to chat. To put one on a slide, use the Audio / video button in the top toolbar.": "Відео- та аудіофайли не можна прикріпити до чату. Щоб додати їх на слайд, скористайтеся кнопкою «Аудіо / відео» на верхній панелі інструментів.",
+  "{p0} is not a supported file type. Supported: PowerPoint (.pptx, .ppsx), PDF, Word, Excel, CSV, text, Markdown, or images.": "Тип файлу {p0} не підтримується. Підтримуються: PowerPoint (.pptx, .ppsx), PDF, Word, Excel, CSV, текст, Markdown або зображення.",
+  "{p0} is too large ({p1} MB). The limit is 50 MB.": "Файл {p0} завеликий ({p1} МБ). Ліміт — 50 МБ.",
+  "That file is too large. The limit is 50 MB.": "Цей файл завеликий. Ліміт — 50 МБ.",
+  "Reading that file timed out. Please try a smaller file or try again.": "Час читання цього файлу вичерпано. Спробуйте менший файл або повторіть спробу.",
+  "Could not upload {p0}. Please try again.": "Не вдалося завантажити {p0}. Спробуйте ще раз."
 }

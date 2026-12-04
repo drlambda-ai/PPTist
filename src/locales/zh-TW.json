@@ -1294,5 +1294,17 @@
   "That change would have left text in the same colour as what is behind it, so it could not be read. Which colour should it be?": "這樣修改會讓文字與其後方的顏色相同，無法閱讀。應該用什麼顏色？",
   "Text that would not show on what is behind it got a see-through band, so it can be read.": "在背景上看不清楚的文字後面加了一條半透明底帶，方便閱讀。",
   "Your deck could not be opened (the connection dropped). Reload the page; your deck was not changed.": "無法開啟你的簡報（連線中斷）。請重新整理頁面；你的簡報沒有被更改。",
-  "What you named is on page {p0}, not page {p1}.": "你說的內容在第 {p0} 頁，不在第 {p1} 頁。"
+  "What you named is on page {p0}, not page {p1}.": "你說的內容在第 {p0} 頁，不在第 {p1} 頁。",
+  "Cancel": "取消",
+  "Cancelled.": "已取消。",
+  "Uploading {p0} ({p1}%)…": "正在上傳 {p0} ({p1}%)…",
+  "Uploading…": "正在上傳…",
+  "Please wait for the current step to finish, or click Cancel.": "請等待目前步驟完成，或點擊「取消」。",
+  "Wait for the current step to finish, or click Cancel": "請等待目前步驟完成，或點擊「取消」",
+  "Video and audio files can't be attached to chat. To put one on a slide, use the Audio / video button in the top toolbar.": "聊天室無法直接附加影片或音訊檔案。如需放入投影片，請使用頂部工具列的「音訊／影片」按鈕。",
+  "{p0} is not a supported file type. Supported: PowerPoint (.pptx, .ppsx), PDF, Word, Excel, CSV, text, Markdown, or images.": "不支援 {p0} 的檔案類型。支援格式：PowerPoint (.pptx、.ppsx)、PDF、Word、Excel、CSV、純文字、Markdown 或圖片。",
+  "{p0} is too large ({p1} MB). The limit is 50 MB.": "{p0} 過大（{p1} MB），檔案大小上限為 50 MB。",
+  "That file is too large. The limit is 50 MB.": "該檔案過大，檔案大小上限為 50 MB。",
+  "Reading that file timed out. Please try a smaller file or try again.": "讀取該檔案逾時，請改用較小的檔案或再試一次。",
+  "Could not upload {p0}. Please try again.": "無法上傳 {p0}，請再試一次。"
 }

@@ -1294,5 +1294,17 @@
   "That change would have left text in the same colour as what is behind it, so it could not be read. Which colour should it be?": "Ese cambio habría dejado el texto del mismo color que lo que tiene detrás, y no se podría leer. ¿De qué color debe ser?",
   "Text that would not show on what is behind it got a see-through band, so it can be read.": "El texto que no se vería sobre lo que tiene detrás tiene ahora una franja semitransparente, para que se pueda leer.",
   "Your deck could not be opened (the connection dropped). Reload the page; your deck was not changed.": "No se pudo abrir tu presentación (se cortó la conexión). Recarga la página; tu presentación no se modificó.",
-  "What you named is on page {p0}, not page {p1}.": "Lo que mencionaste está en la página {p0}, no en la {p1}."
+  "What you named is on page {p0}, not page {p1}.": "Lo que mencionaste está en la página {p0}, no en la {p1}.",
+  "Cancel": "Cancelar",
+  "Cancelled.": "Cancelado.",
+  "Uploading {p0} ({p1}%)…": "Subiendo {p0} ({p1}%)…",
+  "Uploading…": "Subiendo…",
+  "Please wait for the current step to finish, or click Cancel.": "Espera a que termine el paso actual o haz clic en Cancelar.",
+  "Wait for the current step to finish, or click Cancel": "Espera a que termine el paso actual o haz clic en Cancelar",
+  "Video and audio files can't be attached to chat. To put one on a slide, use the Audio / video button in the top toolbar.": "No se pueden adjuntar archivos de vídeo ni audio al chat. Para añadir uno a una diapositiva, usa el botón Audio y vídeo en la barra superior.",
+  "{p0} is not a supported file type. Supported: PowerPoint (.pptx, .ppsx), PDF, Word, Excel, CSV, text, Markdown, or images.": "{p0} no es un tipo de archivo compatible. Formatos compatibles: PowerPoint (.pptx, .ppsx), PDF, Word, Excel, CSV, texto, Markdown o imágenes.",
+  "{p0} is too large ({p1} MB). The limit is 50 MB.": "{p0} es demasiado grande ({p1} MB). El límite es de 50 MB.",
+  "That file is too large. The limit is 50 MB.": "Ese archivo es demasiado grande. El límite es de 50 MB.",
+  "Reading that file timed out. Please try a smaller file or try again.": "Se agotó el tiempo de espera al leer ese archivo. Prueba con un archivo más pequeño o inténtalo de nuevo.",
+  "Could not upload {p0}. Please try again.": "No se pudo subir {p0}. Inténtalo de nuevo."
 }

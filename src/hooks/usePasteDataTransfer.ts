@@ -45,21 +45,27 @@ export default () => {
     }
 
     if (!isFile && dataTransferFirstItem && dataTransferFirstItem.kind === 'file') {
-      if (!isFile && dataTransferFirstItem.type === 'application/vnd.openxmlformats-officedocument.presentationml.presentation') {
+      const isPptxMime = dataTransferFirstItem.type === 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+        || dataTransferFirstItem.type === 'application/vnd.openxmlformats-officedocument.presentationml.slideshow'
+      if (isPptxMime) {
         const pptxFile = dataTransferFirstItem.getAsFile()
         if (pptxFile) {
           importPPTXFile([pptxFile])
           isFile = true
         }
       }
-      else if (!isFile) {
+      else {
         const unknownFile = dataTransferFirstItem.getAsFile()
 
         if (unknownFile && unknownFile.name) {
-          const ext = unknownFile.name.split('.').pop() || ''
+          const ext = (unknownFile.name.split('.').pop() || '').toLowerCase()
 
           if (ext === 'pptist') {
             importSpecificFile([unknownFile])
+            isFile = true
+          }
+          else if (ext === 'pptx' || ext === 'ppsx') {
+            importPPTXFile([unknownFile])
             isFile = true
           }
         }

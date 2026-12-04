@@ -76,3 +76,9 @@ just the next request) are left out of the count. Report the count per cause alo
 - Destructive steps (delete several pages, restore, a new deck) change nothing until the user
   confirms, and every save is a version: ChatSlide keeps the newest 20 copies and one per hour for
   7 days, and the chat offers them (`version_history`).
+- Chat file attachments must validate file extension and 50 MB size on the client before setting
+  `busy` or uploading, provide progress and cancellation so `busy` cannot trap the Send button,
+  support `.ppsx` alongside `.pptx`, and guide video/audio drops to the toolbar's Audio / video
+  control.
+- `fittingFigures` must exclude scanned document pages / walls of text and allow abstention (`[]`)
+  rather than forcing an unpicked image onto a slide.

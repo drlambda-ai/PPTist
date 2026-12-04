@@ -1294,5 +1294,17 @@
   "That change would have left text in the same colour as what is behind it, so it could not be read. Which colour should it be?": "آن تغییر متن را هم‌رنگ چیزی می‌کرد که پشتش است و دیگر خوانده نمی‌شد. چه رنگی باشد؟",
   "Text that would not show on what is behind it got a see-through band, so it can be read.": "پشت متنی که روی زمینه‌اش دیده نمی‌شد یک نوار نیمه‌شفاف قرار گرفت تا خوانا باشد.",
   "Your deck could not be opened (the connection dropped). Reload the page; your deck was not changed.": "ارائهٔ شما باز نشد (اتصال قطع شد). صفحه را دوباره بارگیری کنید؛ ارائهٔ شما تغییری نکرده است.",
-  "What you named is on page {p0}, not page {p1}.": "آنچه نام بردید در صفحهٔ {p0} است، نه صفحهٔ {p1}."
+  "What you named is on page {p0}, not page {p1}.": "آنچه نام بردید در صفحهٔ {p0} است، نه صفحهٔ {p1}.",
+  "Cancel": "لغو",
+  "Cancelled.": "لغو شد.",
+  "Uploading {p0} ({p1}%)…": "در حال بارگذاری {p0} ({p1}٪)…",
+  "Uploading…": "در حال بارگذاری…",
+  "Please wait for the current step to finish, or click Cancel.": "لطفاً منتظر پایان مرحله فعلی بمانید یا روی لغو کلیک کنید.",
+  "Wait for the current step to finish, or click Cancel": "منتظر پایان مرحله فعلی بمانید یا روی لغو کلیک کنید",
+  "Video and audio files can't be attached to chat. To put one on a slide, use the Audio / video button in the top toolbar.": "فایل‌های ویدئو و صوت را نمی‌توان به گفتگو پیوست کرد. برای افزودن آن‌ها به اسلاید، از دکمه «صوت و تصویر» در نوار ابزار بالا استفاده کنید.",
+  "{p0} is not a supported file type. Supported: PowerPoint (.pptx, .ppsx), PDF, Word, Excel, CSV, text, Markdown, or images.": "نوع فایل {p0} پشتیبانی نمی‌شود. فرمت‌های مجاز: PowerPoint (.pptx, .ppsx)، PDF، Word، Excel، CSV، متن، Markdown یا تصویر.",
+  "{p0} is too large ({p1} MB). The limit is 50 MB.": "حجم {p0} بیش از حد مجاز است ({p1} مگابایت). سقف مجاز ۵۰ مگابایت است.",
+  "That file is too large. The limit is 50 MB.": "حجم این فایل بیش از حد مجاز است. سقف مجاز ۵۰ مگابایت است.",
+  "Reading that file timed out. Please try a smaller file or try again.": "زمان خواندن این فایل به پایان رسید. فایل کوچک‌تری را امتحان کنید یا دوباره تلاش کنید.",
+  "Could not upload {p0}. Please try again.": "بارگذاری {p0} انجام نشد. لطفاً دوباره تلاش کنید."
 }

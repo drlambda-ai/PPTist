@@ -1294,5 +1294,17 @@
   "That change would have left text in the same colour as what is behind it, so it could not be read. Which colour should it be?": "После такого изменения текст стал бы того же цвета, что и фон за ним, и его нельзя было бы прочитать. Какой цвет нужен?",
   "Text that would not show on what is behind it got a see-through band, so it can be read.": "За текстом, который не был бы виден на фоне позади него, появилась полупрозрачная подложка, чтобы его можно было прочитать.",
   "Your deck could not be opened (the connection dropped). Reload the page; your deck was not changed.": "Не удалось открыть вашу презентацию (оборвалось соединение). Перезагрузите страницу; презентация не изменена.",
-  "What you named is on page {p0}, not page {p1}.": "То, что вы назвали, находится на странице {p0}, а не {p1}."
+  "What you named is on page {p0}, not page {p1}.": "То, что вы назвали, находится на странице {p0}, а не {p1}.",
+  "Cancel": "Отмена",
+  "Cancelled.": "Отменено.",
+  "Uploading {p0} ({p1}%)…": "Загрузка {p0} ({p1}%)…",
+  "Uploading…": "Загрузка…",
+  "Please wait for the current step to finish, or click Cancel.": "Дождитесь завершения текущего шага или нажмите «Отмена».",
+  "Wait for the current step to finish, or click Cancel": "Дождитесь завершения текущего шага или нажмите «Отмена»",
+  "Video and audio files can't be attached to chat. To put one on a slide, use the Audio / video button in the top toolbar.": "Видео- и аудиофайлы нельзя прикрепить к чату. Чтобы добавить их на слайд, нажмите «Аудио и видео» на верхней панели инструментов.",
+  "{p0} is not a supported file type. Supported: PowerPoint (.pptx, .ppsx), PDF, Word, Excel, CSV, text, Markdown, or images.": "Тип файла {p0} не поддерживается. Поддерживаются: PowerPoint (.pptx, .ppsx), PDF, Word, Excel, CSV, текст, Markdown и изображения.",
+  "{p0} is too large ({p1} MB). The limit is 50 MB.": "Файл {p0} слишком большой ({p1} МБ). Ограничение — 50 МБ.",
+  "That file is too large. The limit is 50 MB.": "Этот файл слишком большой. Ограничение — 50 МБ.",
+  "Reading that file timed out. Please try a smaller file or try again.": "Превышено время чтения файла. Попробуйте файл меньшего размера или повторите попытку.",
+  "Could not upload {p0}. Please try again.": "Не удалось загрузить {p0}. Повторите попытку."
 }
