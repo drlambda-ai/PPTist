@@ -24,6 +24,7 @@ import type {
   SlideBackground,
   SlideTheme,
   TableCell,
+  TextType,
 } from '@/types/slides'
 import { applyFontPairingToSlides, collectDeckFonts } from '@/utils/deckStyleHelpers'
 import { loadGoogleFonts } from '@/utils/font'
@@ -217,6 +218,27 @@ const colorsEqual = (a?: string, b?: string): boolean => {
   return Boolean(ha && hb && ha === hb)
 }
 
+const hueDistance = (h1: number, h2: number): number => {
+  const diff = Math.abs(h1 - h2) % 360
+  return diff > 180 ? 360 - diff : diff
+}
+
+const alphaCompositeHex = (fgRaw: string, bgHex: string, opacity = 1): string => {
+  const baseHex = validHex(bgHex) || '#ffffff'
+  if (!fgRaw || !fgRaw.trim()) return baseHex
+  const fg = tinycolor(fgRaw.trim())
+  if (!fg.isValid()) return baseHex
+  const a = Math.max(0, Math.min(1, fg.getAlpha() * opacity))
+  if (a <= 0.01) return baseHex
+  if (a >= 0.99) return fg.toHexString().toLowerCase()
+  const fgRgb = fg.toRgb()
+  const bgRgb = tinycolor(baseHex).toRgb()
+  const r = Math.round(fgRgb.r * a + bgRgb.r * (1 - a))
+  const g = Math.round(fgRgb.g * a + bgRgb.g * (1 - a))
+  const b = Math.round(fgRgb.b * a + bgRgb.b * (1 - a))
+  return tinycolor({ r, g, b }).toHexString().toLowerCase()
+}
+
 export const normalizeTemplateId = (raw?: string, fallbackDark?: boolean): string => {
   const cleaned = String(raw || '').trim()
   if (!cleaned) return fallbackDark ? 'gen_101' : 'gen_121'
@@ -267,7 +289,7 @@ const extractTemplateColorRoles = (template?: VectorTemplateJSON | null): Templa
   )
   if (multiContent) {
     for (const el of multiContent.elements) {
-      if (el.type === 'shape' && !el.opacity && el.width >= 150 && el.height >= 150) {
+      if (el.type === 'shape' && (el.opacity === undefined || el.opacity >= 0.85) && el.width >= 150 && el.height >= 150) {
         const fill = validHex(el.fill)
         if (fill && fill !== bg && fill !== primary && fill !== accent) {
           surface = fill
@@ -368,22 +390,131 @@ const remapTemplateSlideColors = (
   tokens: LayoutTokens,
 ): Slide => {
   const next: Slide = JSON.parse(JSON.stringify(slide))
-  next.background = { type: 'solid', color: tokens.bgHex }
+  const bgChanged = !colorsEqual(oldRoles.bg, tokens.bgHex)
+  const oldIsDark = tinycolor(oldRoles.bg).isDark()
+  const nextIsDark = tinycolor(tokens.bgHex).isDark()
+  const polarityFlipped = oldIsDark !== nextIsDark
+  const primaryChanged = !colorsEqual(oldRoles.primary, tokens.badgeFill)
+  const accentChanged = !colorsEqual(oldRoles.accent, tokens.secondaryBadgeFill)
+
+  if (bgChanged) {
+    next.background = { type: 'solid', color: tokens.bgHex }
+  }
+  if (!bgChanged && !primaryChanged && !accentChanged) {
+    return next
+  }
+
+  const oldPrimaryHsl = tinycolor(oldRoles.primary).toHsl()
+
+  const remapShapeHex = (rawColor: string): string => {
+    const fill = validHex(rawColor)
+    if (!fill) return rawColor
+    if (colorsEqual(fill, oldRoles.primary)) return tokens.badgeFill
+    if (colorsEqual(fill, oldRoles.accent)) return tokens.secondaryBadgeFill
+    if (oldRoles.surface && colorsEqual(fill, oldRoles.surface)) return tokens.surfaceColor
+    if (colorsEqual(fill, oldRoles.bg)) return tokens.bgHex
+
+    const tc = tinycolor(fill)
+    if (primaryChanged && tc.isValid() && oldPrimaryHsl.s >= 0.15) {
+      const hsl = tc.toHsl()
+      if (hsl.s >= 0.25 && hueDistance(hsl.h, oldPrimaryHsl.h) <= 28) {
+        if (polarityFlipped && nextIsDark && tc.getLuminance() >= 0.45) {
+          return tinycolor.mix(tokens.surfaceColor, tokens.badgeFill, 35).toHexString().toLowerCase()
+        }
+        if (polarityFlipped && !nextIsDark && tc.getLuminance() <= 0.15) {
+          return tinycolor.mix(tokens.surfaceColor, tokens.badgeFill, 25).toHexString().toLowerCase()
+        }
+        const lDelta = hsl.l - oldPrimaryHsl.l
+        if (Math.abs(lDelta) >= 0.06) {
+          const targetHsl = tinycolor(tokens.badgeFill).toHsl()
+          const nextL = Math.max(0.12, Math.min(0.92, targetHsl.l + lDelta))
+          const shifted = tinycolor({ h: targetHsl.h, s: targetHsl.s, l: nextL }).toHexString().toLowerCase()
+          if (!(polarityFlipped && nextIsDark && tinycolor(shifted).getLuminance() >= 0.55)) {
+            return shifted
+          }
+        }
+        return tokens.badgeFill
+      }
+    }
+
+    if (polarityFlipped) {
+      const lum = tc.getLuminance()
+      if (nextIsDark && lum >= 0.65) return tokens.surfaceColor
+      if (!nextIsDark && lum <= 0.12 && rgbChroma(fill) <= 0.35) return tokens.surfaceColor
+    }
+
+    return rawColor
+  }
+
   next.elements = (next.elements || []).map(el => {
     if (el.type === 'shape') {
-      const fill = validHex(el.fill)
-      let nextFill = el.fill
-      if (fill) {
-        if (colorsEqual(fill, oldRoles.primary)) nextFill = tokens.badgeFill
-        else if (colorsEqual(fill, oldRoles.accent)) nextFill = tokens.secondaryBadgeFill
-        else if (oldRoles.surface && colorsEqual(fill, oldRoles.surface)) nextFill = tokens.surfaceColor
-        else if (colorsEqual(fill, oldRoles.bg)) nextFill = tokens.bgHex
+      const nextFill = el.fill ? remapShapeHex(el.fill) : el.fill
+      let nextGradient = el.gradient
+      if (el.gradient?.colors?.length && (bgChanged || primaryChanged || accentChanged)) {
+        nextGradient = {
+          ...el.gradient,
+          colors: el.gradient.colors.map(stop => {
+            let mapped = remapShapeHex(stop.color)
+            if (polarityFlipped && nextIsDark) {
+              const stopHex = validHex(mapped)
+              if (stopHex && tinycolor(stopHex).getLuminance() >= 0.65) {
+                mapped = colorsEqual(stop.color, oldRoles.bg) ? tokens.bgHex : tokens.surfaceColor
+              }
+            }
+            return { ...stop, color: mapped }
+          }),
+        }
       }
-      return { ...el, fill: nextFill }
+      return {
+        ...el,
+        fill: nextFill,
+        ...(nextGradient ? { gradient: nextGradient } : {}),
+      }
     }
     return el
   })
   return next
+}
+
+const elementTextType = (el: PPTElement): TextType | undefined => {
+  if (el.type === 'text') return el.textType
+  if (el.type === 'shape' && el.text) {
+    return el.text.type || (el as PPTShapeElement & { textType?: TextType }).textType
+  }
+  return undefined
+}
+
+const replaceShapeTextContent = (
+  el: PPTShapeElement,
+  nextText: string,
+  opts: { color: string; font: string; bold?: boolean; minPx?: number },
+): PPTShapeElement => {
+  if (!el.text) return el
+  const existingSizes = fontSizesPx(el.text.content || '')
+  const size = Math.max(opts.minPx ?? 14, existingSizes[0] || 18)
+  const lower = (el.text.content || '').toLowerCase()
+  const align = lower.includes('text-align: center')
+    ? 'center'
+    : lower.includes('text-align: right')
+      ? 'right'
+      : 'left'
+  const isBold = opts.bold ?? (lower.includes('<strong') || lower.includes('<b'))
+  const lines = nextText.split('\n').map(l => l.trim()).filter(Boolean)
+  const safeLines = lines.length ? lines : ['']
+  const html = safeLines.map(line => {
+    const escaped = escapeHtml(line)
+    const inner = isBold ? `<strong>${escaped}</strong>` : escaped
+    return `<p style="text-align: ${align};"><span style="font-size: ${size}px; color: ${opts.color}; font-family: ${opts.font};">${inner}</span></p>`
+  }).join('')
+  return {
+    ...el,
+    text: {
+      ...el.text,
+      defaultColor: opts.color,
+      defaultFontName: opts.font,
+      content: html,
+    },
+  }
 }
 
 const replaceTextElementContent = (
@@ -438,24 +569,27 @@ const surfaceBehindText = (
   precedingElements: PPTElement[],
   slideBgHex: string,
 ): string => {
-  if (el.type === 'text' && el.fill) {
-    const ownFill = validHex(el.fill)
-    if (ownFill) return ownFill
-  }
-  if (el.type === 'shape' && el.fill) {
-    const ownFill = validHex(el.fill)
-    if (ownFill) return ownFill
-  }
+  let surface = validHex(slideBgHex) || '#ffffff'
   const height = 'height' in el && typeof el.height === 'number' ? el.height : 40
   const box = { left: el.left, top: el.top, width: el.width, height }
-  for (let i = precedingElements.length - 1; i >= 0; i--) {
+  for (let i = 0; i < precedingElements.length; i++) {
     const candidate = precedingElements[i]
-    if (candidate.type === 'shape' && (!candidate.opacity || candidate.opacity >= 0.85)) {
-      const fill = validHex(candidate.fill)
-      if (fill && centerInside(box, candidate)) return fill
+    if (candidate.type === 'shape' && centerInside(box, candidate)) {
+      const color = candidate.gradient?.colors?.[0]?.color || candidate.fill
+      const opacity = typeof candidate.opacity === 'number' ? candidate.opacity : 1
+      if (color) surface = alphaCompositeHex(color, surface, opacity)
     }
   }
-  return slideBgHex
+  if (el.type === 'text' && el.fill) {
+    const opacity = typeof el.opacity === 'number' ? el.opacity : 1
+    surface = alphaCompositeHex(el.fill, surface, opacity)
+  }
+  else if (el.type === 'shape') {
+    const color = el.gradient?.colors?.[0]?.color || el.fill
+    const opacity = typeof el.opacity === 'number' ? el.opacity : 1
+    if (color) surface = alphaCompositeHex(color, surface, opacity)
+  }
+  return surface
 }
 
 const enforceDeckReadability = (slides: Slide[], theme: SlideTheme, minFontPx = 14): Slide[] => {
@@ -488,7 +622,7 @@ const enforceDeckReadability = (slides: Slide[], theme: SlideTheme, minFontPx = 
         }
       }
       else if (el.type === 'shape' && el.text) {
-        const surface = validHex(el.fill) || bgHex
+        const surface = surfaceBehindText(el, els.slice(0, i), bgHex)
         const currentColor = validHex(cssColorOf(el.text.content || '')) || validHex(el.text.defaultColor) || theme.fontColor
         const safeColor = ensureContrast(currentColor, surface, 4.5)
         el.text.defaultColor = safeColor
@@ -608,11 +742,16 @@ const buildNativeCoverSlide = (
         }
       }
       else if (el.type === 'text' && el.textType === 'title') {
-        nextEls.push(replaceTextElementContent(el, title, { color: tokens.textOnBg, font: headingFont, bold: true, minPx: 28 }))
+        const surface = surfaceBehindText(el, nextEls, tokens.bgHex)
+        const color = ensureContrast(tokens.textOnBg, surface, 4.5)
+        nextEls.push(replaceTextElementContent(el, title, { color, font: headingFont, bold: true, minPx: 28 }))
       }
       else if (el.type === 'text' && (el.textType === 'content' || el.textType === 'subtitle')) {
         if (subtitle.trim()) {
-          nextEls.push(replaceTextElementContent(el, subtitle, { color: tokens.mutedOnBg, font: bodyFont, bold: false, minPx: 16 }))
+          const surface = surfaceBehindText(el, nextEls, tokens.bgHex)
+          const primaryInk = ensureContrast(tokens.textOnBg, surface, 4.5)
+          const color = ensureContrast(tokens.mutedOnBg, surface, 4.5, primaryInk)
+          nextEls.push(replaceTextElementContent(el, subtitle, { color, font: bodyFont, bold: false, minPx: 16 }))
         }
       }
       else {
@@ -664,7 +803,7 @@ const buildNativeContentsSlide = (
   const capped = agendaItems.slice(0, 6)
   if (capped.length < 2) return null
   const matching = templateSlides.find(
-    sl => sl.type === 'contents' && sl.elements.filter(el => el.type === 'text' && el.textType === 'item').length === capped.length,
+    sl => sl.type === 'contents' && sl.elements.filter(el => elementTextType(el) === 'item').length === capped.length,
   ) || templateSlides.find(sl => sl.type === 'contents')
 
   let cloned: Slide
@@ -695,10 +834,10 @@ const buildNativeContentsSlide = (
   }
 
   const itemEls = cloned.elements
-    .filter((el): el is PPTTextElement => el.type === 'text' && el.textType === 'item')
+    .filter((el): el is PPTTextElement | PPTShapeElement => elementTextType(el) === 'item')
     .sort((a, b) => a.top - b.top || a.left - b.left)
   const numEls = cloned.elements
-    .filter((el): el is PPTTextElement => el.type === 'text' && el.textType === 'itemNumber')
+    .filter((el): el is PPTTextElement | PPTShapeElement => elementTextType(el) === 'itemNumber')
     .sort((a, b) => a.top - b.top || a.left - b.left)
 
   const itemOrder = new Map(itemEls.map((el, idx) => [el.id, idx]))
@@ -710,24 +849,48 @@ const buildNativeContentsSlide = (
 
   const keptElements: PPTElement[] = []
   for (const el of cloned.elements) {
-    if (el.type === 'text' && itemOrder.has(el.id)) {
+    if (itemOrder.has(el.id)) {
       const idx = itemOrder.get(el.id)!
       if (idx >= capped.length) continue
       const label = capped[idx] || ''
-      const surface = surfaceBehindText(el, keptElements, tokens.bgHex)
-      const textColor = ensureContrast(tokens.textOnBg, surface, 4.5)
-      keptElements.push(replaceTextElementContent(el, label, { color: textColor, font: bodyFont, bold: false, minPx: 16 }))
+      if (el.type === 'text') {
+        const surface = surfaceBehindText(el, keptElements, tokens.bgHex)
+        const textColor = ensureContrast(tokens.textOnBg, surface, 4.5)
+        keptElements.push(replaceTextElementContent(el, label, { color: textColor, font: bodyFont, bold: false, minPx: 16 }))
+      }
+      else if (el.type === 'shape') {
+        const surface = surfaceBehindText(el, keptElements, tokens.bgHex)
+        const textColor = ensureContrast(el.text?.defaultColor || tokens.textOnBg, surface, 4.5)
+        keptElements.push(replaceShapeTextContent(el, label, { color: textColor, font: bodyFont, bold: false, minPx: 16 }))
+      }
       continue
     }
-    if (el.type === 'text' && numOrder.has(el.id)) {
+    if (numOrder.has(el.id)) {
       const idx = numOrder.get(el.id)!
       if (idx >= capped.length) continue
-      keptElements.push(replaceTextElementContent(el, String(idx + 1).padStart(2, '0'), {
-        color: badgeText,
-        font: headingFont,
-        bold: true,
-        minPx: 15,
-      }))
+      const numLabel = String(idx + 1).padStart(2, '0')
+      if (el.type === 'text') {
+        const surface = surfaceBehindText(el, keptElements, tokens.bgHex)
+        const numColor = colorsEqual(surface, tokens.badgeFill)
+          ? tokens.badgeText
+          : ensureContrast(tokens.accentOnBg, surface, 4.5, tokens.textOnBg)
+        keptElements.push(replaceTextElementContent(el, numLabel, {
+          color: numColor,
+          font: headingFont,
+          bold: true,
+          minPx: 15,
+        }))
+      }
+      else if (el.type === 'shape') {
+        const surface = surfaceBehindText(el, keptElements, tokens.bgHex)
+        const numColor = ensureContrast(el.text?.defaultColor || badgeText, surface, 4.5)
+        keptElements.push(replaceShapeTextContent(el, numLabel, {
+          color: numColor,
+          font: headingFont,
+          bold: true,
+          minPx: 15,
+        }))
+      }
       continue
     }
     if (el.type === 'shape' && droppedCenterYs.length && !el.lock) {
@@ -757,7 +920,14 @@ const buildNativeTransitionSlide = (
   fromW: number,
   fromH: number,
 ): Slide => {
-  const tplTrans = templateSlides.find(sl => sl.type === 'transition')
+  const hasSubtitle = Boolean(subtitle.trim())
+  const tplTrans = (hasSubtitle
+    ? templateSlides.find(
+        sl => sl.type === 'transition'
+          && sl.elements.some(el => elementTextType(el) === 'content' || elementTextType(el) === 'subtitle'),
+      )
+    : undefined)
+    || templateSlides.find(sl => sl.type === 'transition')
   if (tplTrans) {
     const cloned = scaleSlideGeometry(
       remapTemplateSlideColors(cloneWithFreshIds(tplTrans), oldRoles, tokens),
@@ -768,26 +938,57 @@ const buildNativeTransitionSlide = (
     )
     const nextEls: PPTElement[] = []
     for (const el of cloned.elements) {
-      if (el.type === 'text' && el.textType === 'partNumber') {
-        nextEls.push(replaceTextElementContent(el, String(partNum).padStart(2, '0'), {
-          color: tokens.accentOnBg,
-          font: headingFont,
-          bold: true,
-          minPx: 40,
-        }))
+      const role = elementTextType(el)
+      if (role === 'partNumber') {
+        const partLabel = String(partNum).padStart(2, '0')
+        const surface = surfaceBehindText(el, nextEls, tokens.bgHex)
+        if (el.type === 'text') {
+          const numColor = ensureContrast(tokens.accentOnBg, surface, 4.5, ensureContrast(tokens.textOnBg, surface, 4.5))
+          nextEls.push(replaceTextElementContent(el, partLabel, {
+            color: numColor,
+            font: headingFont,
+            bold: true,
+            minPx: 40,
+          }))
+        }
+        else if (el.type === 'shape') {
+          const numColor = ensureContrast(el.text?.defaultColor || tokens.badgeText, surface, 4.5)
+          nextEls.push(replaceShapeTextContent(el, partLabel, {
+            color: numColor,
+            font: headingFont,
+            bold: true,
+            minPx: 28,
+          }))
+        }
       }
-      else if (el.type === 'text' && el.textType === 'title') {
-        nextEls.push(replaceTextElementContent(el, title, {
-          color: tokens.textOnBg,
-          font: headingFont,
-          bold: true,
-          minPx: 28,
-        }))
+      else if (role === 'title') {
+        const surface = surfaceBehindText(el, nextEls, tokens.bgHex)
+        if (el.type === 'text') {
+          const titleColor = ensureContrast(tokens.textOnBg, surface, 4.5)
+          nextEls.push(replaceTextElementContent(el, title, {
+            color: titleColor,
+            font: headingFont,
+            bold: true,
+            minPx: 28,
+          }))
+        }
+        else if (el.type === 'shape') {
+          const titleColor = ensureContrast(el.text?.defaultColor || tokens.textOnBg, surface, 4.5)
+          nextEls.push(replaceShapeTextContent(el, title, {
+            color: titleColor,
+            font: headingFont,
+            bold: true,
+            minPx: 24,
+          }))
+        }
       }
-      else if (el.type === 'text' && (el.textType === 'content' || el.textType === 'subtitle')) {
+      else if (el.type === 'text' && (role === 'content' || role === 'subtitle')) {
         if (subtitle.trim()) {
+          const surface = surfaceBehindText(el, nextEls, tokens.bgHex)
+          const primaryInk = ensureContrast(tokens.textOnBg, surface, 4.5)
+          const subColor = ensureContrast(tokens.mutedOnBg, surface, 4.5, primaryInk)
           nextEls.push(replaceTextElementContent(el, subtitle, {
-            color: tokens.mutedOnBg,
+            color: subColor,
             font: bodyFont,
             bold: false,
             minPx: 16,
@@ -844,7 +1045,14 @@ const buildNativeEndSlide = (
   fromW: number,
   fromH: number,
 ): Slide => {
-  const tplEnd = templateSlides.find(sl => sl.type === 'end')
+  const hasSubtitle = Boolean(subtitle.trim())
+  const tplEnd = (hasSubtitle
+    ? templateSlides.find(
+        sl => sl.type === 'end'
+          && sl.elements.some(el => elementTextType(el) === 'content' || elementTextType(el) === 'subtitle'),
+      )
+    : undefined)
+    || templateSlides.find(sl => sl.type === 'end')
   if (tplEnd) {
     const cloned = scaleSlideGeometry(
       remapTemplateSlideColors(cloneWithFreshIds(tplEnd), oldRoles, tokens),
@@ -853,19 +1061,32 @@ const buildNativeEndSlide = (
       W,
       H,
     )
+    const isDecorativeEndEyebrow = (el: PPTTextElement): boolean => {
+      const plain = stripHtmlTags(el.content || '').trim().toUpperCase()
+      return plain === 'THANKS' || plain === '-THANKS-'
+    }
     const texts = cloned.elements
       .filter((el): el is PPTTextElement => el.type === 'text')
       .sort((a, b) => a.top - b.top)
-    const primaryTextId = texts[0]?.id
-    const secondaryTextId = texts[1]?.id
+    const explicitTitle = texts.find(el => el.textType === 'title')
+    const explicitSubtitle = texts.find(el => el.textType === 'content' || el.textType === 'subtitle')
+    const nonEyebrowTexts = texts.filter(el => !isDecorativeEndEyebrow(el))
+    const primaryTextId = explicitTitle?.id || nonEyebrowTexts[0]?.id || texts[0]?.id
+    const secondaryTextId = explicitSubtitle?.id
+      || nonEyebrowTexts.find(el => el.id !== primaryTextId)?.id
     const nextEls: PPTElement[] = []
     for (const el of cloned.elements) {
       if (el.type === 'text' && el.id === primaryTextId) {
-        nextEls.push(replaceTextElementContent(el, title, { color: tokens.textOnBg, font: headingFont, bold: true, minPx: 32 }))
+        const surface = surfaceBehindText(el, nextEls, tokens.bgHex)
+        const color = ensureContrast(tokens.textOnBg, surface, 4.5)
+        nextEls.push(replaceTextElementContent(el, title, { color, font: headingFont, bold: true, minPx: 32 }))
       }
       else if (el.type === 'text' && el.id === secondaryTextId) {
         if (subtitle.trim()) {
-          nextEls.push(replaceTextElementContent(el, subtitle, { color: tokens.mutedOnBg, font: bodyFont, bold: false, minPx: 18 }))
+          const surface = surfaceBehindText(el, nextEls, tokens.bgHex)
+          const primaryInk = ensureContrast(tokens.textOnBg, surface, 4.5)
+          const color = ensureContrast(tokens.mutedOnBg, surface, 4.5, primaryInk)
+          nextEls.push(replaceTextElementContent(el, subtitle, { color, font: bodyFont, bold: false, minPx: 18 }))
         }
       }
       else {
@@ -913,19 +1134,22 @@ const buildNativeMotifContentSlide = (
   H: number,
   fromW: number,
   fromH: number,
+  contentIdx = 0,
 ): Slide | null => {
-  const count = Math.min(4, Math.max(1, items.length))
-  const tplContent = count === 1
-    ? templateSlides.find(
+  if (items.length > 4) return null
+  const count = Math.max(1, items.length)
+  const matches = count === 1
+    ? templateSlides.filter(
         sl => sl.type === 'content'
-          && sl.elements.some(el => el.type === 'text' && el.textType === 'content')
-          && !sl.elements.some(el => el.type === 'text' && el.textType === 'item'),
+          && sl.elements.some(el => elementTextType(el) === 'content')
+          && !sl.elements.some(el => elementTextType(el) === 'item'),
       )
-    : templateSlides.find(
+    : templateSlides.filter(
         sl => sl.type === 'content'
-          && sl.elements.filter(el => el.type === 'text' && el.textType === 'item').length === count,
+          && sl.elements.filter(el => elementTextType(el) === 'item').length === count,
       )
-  if (!tplContent) return null
+  if (!matches.length) return null
+  const tplContent = matches[contentIdx % matches.length]
 
   const cloned = scaleSlideGeometry(
     remapTemplateSlideColors(cloneWithFreshIds(tplContent), oldRoles, tokens),
@@ -935,38 +1159,51 @@ const buildNativeMotifContentSlide = (
     H,
   )
 
+  const compareItemPos = (a: { left: number; top: number }, b: { left: number; top: number }) =>
+    (Math.abs(a.left - b.left) < 30 ? a.top - b.top : a.left - b.left)
+
   const itemTitles = cloned.elements
-    .filter((el): el is PPTTextElement => el.type === 'text' && el.textType === 'itemTitle')
-    .sort((a, b) => a.left - b.left || a.top - b.top)
+    .filter((el): el is PPTTextElement | PPTShapeElement => elementTextType(el) === 'itemTitle')
+    .sort(compareItemPos)
   const itemBodies = cloned.elements
     .filter((el): el is PPTTextElement => el.type === 'text' && el.textType === 'item')
-    .sort((a, b) => a.left - b.left || a.top - b.top)
+    .sort(compareItemPos)
 
   const titleIdxMap = new Map(itemTitles.map((el, idx) => [el.id, idx]))
   const bodyIdxMap = new Map(itemBodies.map((el, idx) => [el.id, idx]))
 
-  cloned.elements = cloned.elements.map(el => {
+  cloned.elements = cloned.elements.map((el, idx) => {
+    const preceding = cloned.elements.slice(0, idx)
+    if (el.type === 'shape' && titleIdxMap.has(el.id)) {
+      const item = items[titleIdxMap.get(el.id)!]
+      const surface = surfaceBehindText(el, preceding, tokens.bgHex)
+      const fg = ensureContrast(el.text?.defaultColor || tokens.textOnCard, surface, 4.5)
+      return replaceShapeTextContent(el, item?.heading || '', { color: fg, font: headingFont, bold: true, minPx: 16 })
+    }
     if (el.type !== 'text') return el
+    const surface = surfaceBehindText(el, preceding, tokens.bgHex)
+    const primaryInk = ensureContrast(tokens.textOnBg, surface, 4.5)
+    const bodyInk = ensureContrast(tokens.mutedOnBg, surface, 4.5, primaryInk)
     if (el.textType === 'title') {
-      return replaceTextElementContent(el, title, { color: tokens.textOnBg, font: headingFont, bold: true, minPx: 24 })
+      return replaceTextElementContent(el, title, { color: primaryInk, font: headingFont, bold: true, minPx: 24 })
     }
     if (el.textType === 'content' && count === 1) {
       const first = items[0]
       const text = first
         ? (first.body ? `${first.heading}\n${first.body}` : first.heading)
         : ''
-      return replaceTextElementContent(el, text, { color: tokens.textOnBg, font: bodyFont, bold: false, minPx: 16 })
+      return replaceTextElementContent(el, text, { color: primaryInk, font: bodyFont, bold: false, minPx: 16 })
     }
     if (titleIdxMap.has(el.id)) {
       const item = items[titleIdxMap.get(el.id)!]
-      return replaceTextElementContent(el, item?.heading || '', { color: tokens.textOnCard, font: headingFont, bold: true, minPx: 16 })
+      return replaceTextElementContent(el, item?.heading || '', { color: primaryInk, font: headingFont, bold: true, minPx: 16 })
     }
     if (bodyIdxMap.has(el.id)) {
       const item = items[bodyIdxMap.get(el.id)!]
       const bodyText = item?.bullets?.length
         ? item.bullets.map(b => `• ${b}`).join('\n')
         : (item?.body || (itemTitles.length ? '' : (item?.heading || '')))
-      return replaceTextElementContent(el, bodyText, { color: tokens.mutedOnCard, font: bodyFont, bold: false, minPx: 14 })
+      return replaceTextElementContent(el, bodyText, { color: bodyInk, font: bodyFont, bold: false, minPx: 14 })
     }
     return el
   })
@@ -1309,13 +1546,20 @@ const buildExplicitKpiSlide = (
   }
 }
 
-const pickContentArchetype = (spec: VectorOutlineSlide, items: SlideOutlineItem[], contentIndex: number, safeImageSrc?: string): string => {
+const pickContentArchetype = (
+  spec: VectorOutlineSlide,
+  items: SlideOutlineItem[],
+  contentIndex: number,
+  safeImageSrc?: string,
+  preferNative = false,
+): string => {
   if (spec.layout) {
     if (spec.layout === 'native') return 'native'
     if (isSwitchableLayout(spec.layout)) return spec.layout
   }
   if (spec.references?.length) return 'academic-references'
   if (safeImageSrc) return contentIndex % 2 === 0 ? 'visual-left' : 'visual-right'
+  if (preferNative && items.length >= 1 && items.length <= 4 && contentIndex % 3 !== 2) return 'native'
   if (items.length >= 4) {
     const cycle = ['bento-grid', 'two-columns', 'process-steps', 'comparison-matrix']
     return cycle[contentIndex % cycle.length]
@@ -1588,6 +1832,7 @@ export async function buildNativeVectorDeck(
     if (contentsSlide) builtSlides.push(contentsSlide)
   }
 
+  const preferNative = normalizedId.startsWith('tpl_')
   let contentIdx = 0
   let transitionNum = 0
 
@@ -1609,7 +1854,7 @@ export async function buildNativeVectorDeck(
       }
     }
     else {
-      const archetype = pickContentArchetype(spec, items, contentIdx, imageSrc)
+      const archetype = pickContentArchetype(spec, items, contentIdx, imageSrc, preferNative)
       if (archetype === 'native') {
         const nativeSlide = buildNativeMotifContentSlide(
           templateSlides,
@@ -1623,6 +1868,7 @@ export async function buildNativeVectorDeck(
           H,
           fromW,
           fromH,
+          contentIdx,
         )
         if (nativeSlide) {
           slide = nativeSlide
@@ -1641,7 +1887,11 @@ export async function buildNativeVectorDeck(
             ...(imageSrc ? { imageSrc } : {}),
             ...(spec.references?.length ? { references: spec.references } : {}),
           }
-          slide = reflowSlideToLayout(baseSlide, 'two-columns', theme, W, viewportRatio, { outline: slideOutline })
+          const fallbackArchetype = items.length <= 1 ? 'assertion-evidence' : 'two-columns'
+          slide = reflowSlideToLayout(baseSlide, fallbackArchetype, theme, W, viewportRatio, { outline: slideOutline })
+          if (subtleAccent.length) {
+            slide.elements = [...subtleAccent.map(s => ({ ...s, id: `nvm-${nanoid(6)}` })), ...slide.elements]
+          }
         }
       }
       else {

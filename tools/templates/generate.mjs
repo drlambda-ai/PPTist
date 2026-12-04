@@ -7,6 +7,8 @@
 //   node tools/templates/generate.mjs --check    -> validate only
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { buildFeaturedTemplates } from './build_featured.mjs'
 
 const W = 1000, H = 562.5
 const OUT = path.join(path.dirname(new URL(import.meta.url).pathname), '../../public/mocks/gen')
@@ -511,8 +513,9 @@ export const validate = (st, tpl) => {
 }
 
 // ---- main ---------------------------------------------------------------------------------------------------------
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const check = process.argv.includes('--check')
+  const featured = buildFeaturedTemplates({ write: !check, outDir: OUT })
   const ok = [], bad = []
   for (const st of styles()) {
     seq = 0
@@ -523,7 +526,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (!check) {
     fs.mkdirSync(OUT, { recursive: true })
     for (const { st, tpl } of ok) fs.writeFileSync(path.join(OUT, `${st.id}.json`), JSON.stringify(tpl))
-    fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify(ok.map(({ st }) => ({
+    const generatedMeta = ok.map(({ st }) => ({
       id: st.id,
       name: st.name,
       motif: st.motif,
@@ -539,9 +542,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         accent: st.palette.accent,
         text: st.palette.text,
       },
-    }))))
+    }))
+    fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify([...featured, ...generatedMeta]))
   }
-  console.log(`${ok.length} templates pass, ${bad.length} fail`)
+  console.log(`${featured.length} featured + ${ok.length} generated = ${featured.length + ok.length} templates pass, ${bad.length} fail`)
   for (const b of bad) console.log(`- ${b.id} ${b.name}: ${b.errs.slice(0, 4).join('; ')}${b.errs.length > 4 ? ` (+${b.errs.length - 4})` : ''}`)
   process.exit(bad.length ? 1 : 0)
 }
