@@ -1,5 +1,6 @@
 // Text and slide-HTML helpers written with string methods. Product code uses no regular expressions (standing rule);
 // each helper gives the same result as the pattern it replaced, checked on the text boxes of 300 real saved decks.
+import tinycolor from 'tinycolor2'
 
 const isWordChar = (ch: string) => !!ch && ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch === '_')
 const isDigit = (ch: string) => !!ch && ch >= '0' && ch <= '9'
@@ -223,4 +224,258 @@ export const escapeFenceTags = (t: string) => {
     k = name + hit.length
   }
   return out + t.slice(k)
+}
+/** every <...> tag replaced by `by`; an unclosed "<" stays text */
+export const stripHtmlTags = (html: string, by = ' '): string => {
+  if (!html) return ''
+  let out = ''
+  for (let k = 0; k < html.length; k++) {
+    const close = html[k] === '<' ? html.indexOf('>', k + 1) : -1
+    if (close > k + 1) {
+      out += by
+      k = close
+    }
+    else out += html[k]
+  }
+  return out
+}
+const htmlEntityEnd = (s: string, at: number): number => {
+  if (s[at] !== '&') return -1
+  let k = at + 1
+  if (s[k] === '#') k++
+  const start = k
+  while (k < s.length && k - start < 10 && isWordChar(s[k])) k++
+  return k > start && s[k] === ';' ? k + 1 : -1
+}
+interface CssDecl {
+  raw: string
+  name: string
+  nameLower: string
+  value: string
+  hasSemicolon: boolean
+}
+const splitCssDecls = (style: string): CssDecl[] => {
+  const decls: CssDecl[] = []
+  let start = 0
+  let parenDepth = 0
+  let quote = ''
+  const pushSlice = (end: number, hasSemicolon: boolean) => {
+    const raw = style.slice(start, end)
+    if (!raw.trim()) return
+    const colon = raw.indexOf(':')
+    if (colon < 0) {
+      decls.push({ raw, name: '', nameLower: '', value: '', hasSemicolon })
+      return
+    }
+    const name = raw.slice(0, colon).trim()
+    const value = raw.slice(colon + 1).trim()
+    decls.push({ raw, name, nameLower: name.toLowerCase(), value, hasSemicolon })
+  }
+  for (let k = 0; k < style.length; k++) {
+    const ch = style[k]
+    if (ch === '&') {
+      const entityEnd = htmlEntityEnd(style, k)
+      if (entityEnd > 0) {
+        k = entityEnd - 1
+        continue
+      }
+    }
+    if (quote) {
+      if (ch === quote) quote = ''
+      continue
+    }
+    if (ch === '"' || ch === '\'') {
+      quote = ch
+      continue
+    }
+    if (ch === '(') { parenDepth++; continue }
+    if (ch === ')' && parenDepth > 0) { parenDepth--; continue }
+    if (ch === ';' && parenDepth === 0) {
+      pushSlice(k, true)
+      start = k + 1
+    }
+  }
+  if (start < style.length) pushSlice(style.length, false)
+  return decls
+}
+const joinCssDecls = (decls: CssDecl[]): string =>
+  decls
+    .map(d => (d.name ? `${d.name}: ${d.value}${d.hasSemicolon ? ';' : ''}` : `${d.raw.trim()}${d.hasSemicolon ? ';' : ''}`))
+    .join(' ')
+const stripImportant = (raw: string): { value: string; important: boolean } => {
+  const trimmed = raw.trim()
+  const lower = trimmed.toLowerCase()
+  const bang = lower.lastIndexOf('!')
+  if (bang >= 0 && lower.slice(bang + 1).trim() === 'important') {
+    return { value: trimmed.slice(0, bang).trim(), important: true }
+  }
+  return { value: trimmed, important: false }
+}
+const transformTagStyleAttr = (tag: string, transform: (style: string) => string): string => {
+  let k = 1
+  while (k < tag.length && !isSpace(tag[k]) && tag[k] !== '>' && tag[k] !== '/') k++
+  let out = ''
+  let last = 0
+  while (k < tag.length && tag[k] !== '>') {
+    while (k < tag.length && (isSpace(tag[k]) || tag[k] === '/')) k++
+    if (k >= tag.length || tag[k] === '>') break
+    const nameStart = k
+    while (k < tag.length && !isSpace(tag[k]) && tag[k] !== '=' && tag[k] !== '>' && tag[k] !== '/') k++
+    const attrName = tag.slice(nameStart, k).toLowerCase()
+    while (k < tag.length && isSpace(tag[k])) k++
+    if (tag[k] !== '=') continue
+    k++
+    while (k < tag.length && isSpace(tag[k])) k++
+    const q = tag[k]
+    if (q !== '"' && q !== '\'') {
+      while (k < tag.length && !isSpace(tag[k]) && tag[k] !== '>') k++
+      continue
+    }
+    const valStart = k + 1
+    const valEnd = tag.indexOf(q, valStart)
+    if (valEnd < 0) break
+    if (attrName === 'style') {
+      const prevStyle = tag.slice(valStart, valEnd)
+      const nextStyle = transform(prevStyle)
+      if (nextStyle !== prevStyle) {
+        out += tag.slice(last, valStart) + nextStyle
+        last = valEnd
+      }
+    }
+    k = valEnd + 1
+  }
+  return out ? out + tag.slice(last) : tag
+}
+const transformStyleAttributes = (html: string, transform: (style: string) => string): string => {
+  if (!html) return html
+  let out = ''
+  let last = 0
+  for (let k = 0; k < html.length; k++) {
+    if (html[k] !== '<') continue
+    if (html.startsWith('<!--', k)) {
+      const endComment = html.indexOf('-->', k + 4)
+      if (endComment < 0) break
+      k = endComment + 2
+      continue
+    }
+    if (html[k + 1] === '/' || html[k + 1] === '!') continue
+    let j = k + 1
+    let quote = ''
+    while (j < html.length) {
+      const ch = html[j]
+      if (quote) {
+        if (ch === quote) quote = ''
+      }
+      else if (ch === '"' || ch === '\'') {
+        quote = ch
+      }
+      else if (ch === '>') {
+        break
+      }
+      j++
+    }
+    if (j >= html.length || html[j] !== '>') break
+    const tag = html.slice(k, j + 1)
+    const nextTag = transformTagStyleAttr(tag, transform)
+    if (nextTag !== tag) {
+      out += html.slice(last, k) + nextTag
+      last = j + 1
+    }
+    k = j
+  }
+  return out ? out + html.slice(last) : html
+}
+const parseCssFontSizePx = (rawValue: string): { px: number; important: boolean } | null => {
+  const { value, important } = stripImportant(rawValue)
+  let k = 0
+  while (k < value.length && (isDigit(value[k]) || value[k] === '.')) k++
+  if (k === 0) return null
+  const num = Number(value.slice(0, k))
+  if (!Number.isFinite(num) || num <= 0) return null
+  const unit = value.slice(k).trim().toLowerCase()
+  if (unit === 'px') return { px: num, important }
+  if (unit === 'pt') return { px: num * (4 / 3), important }
+  return null
+}
+/** every inline `font-family` declaration inside style attributes removed so element-level defaultFontName takes over */
+export const removeInlineFontFamily = (html: string): string => {
+  if (!html) return html
+  return transformStyleAttributes(html, style => {
+    const decls = splitCssDecls(style)
+    const filtered = decls.filter(d => d.nameLower !== 'font-family')
+    return filtered.length === decls.length ? style : joinCssDecls(filtered)
+  })
+}
+/** all primary inline `font-family` names declared inside style attributes */
+export const fontFamiliesIn = (html: string): string[] => {
+  const fonts: string[] = []
+  if (!html) return fonts
+  transformStyleAttributes(html, style => {
+    for (const d of splitCssDecls(style)) {
+      if (d.nameLower !== 'font-family') continue
+      const { value } = stripImportant(d.value)
+      const primary = value.split(',')[0]?.split('&quot;').join('').split('&#39;').join('').split('\'').join('').split('"').join('').trim()
+      if (primary) fonts.push(primary)
+    }
+    return style
+  })
+  return fonts
+}
+/** every inline font-size inside style attributes in pixels (converting pt to px) */
+export const fontSizesPx = (html: string): number[] => {
+  const found: number[] = []
+  if (!html) return found
+  transformStyleAttributes(html, style => {
+    for (const d of splitCssDecls(style)) {
+      if (d.nameLower !== 'font-size') continue
+      const parsed = parseCssFontSizePx(d.value)
+      if (parsed) found.push(parsed.px)
+    }
+    return style
+  })
+  return found
+}
+/** raise any inline font-size inside style attributes smaller than `minPx` up to `${minPx}px` without shrinking larger text */
+export const enforceMinFontSizePx = (html: string, minPx = 14): string => {
+  if (!html) return html
+  return transformStyleAttributes(html, style => {
+    const decls = splitCssDecls(style)
+    let changed = false
+    const updated = decls.map(d => {
+      if (d.nameLower !== 'font-size') return d
+      const parsed = parseCssFontSizePx(d.value)
+      if (!parsed || parsed.px >= minPx) return d
+      changed = true
+      return { ...d, value: `${minPx}px${parsed.important ? ' !important' : ''}` }
+    })
+    return changed ? joinCssDecls(updated) : style
+  })
+}
+/**
+ * Map every inline `color:` value inside style attributes through `mapColor`.
+ * Preserves `!important`, never touches custom properties like `--color:`, and skips
+ * any style attribute that declares its own opaque `background-color:`.
+ */
+export const replaceInlineColors = (html: string, mapColor: (color: string) => string): string => {
+  if (!html) return html
+  return transformStyleAttributes(html, style => {
+    const decls = splitCssDecls(style)
+    const hasOwnOpaqueBg = decls.some(d => {
+      if (d.nameLower !== 'background-color') return false
+      const { value } = stripImportant(d.value)
+      const tc = tinycolor(value)
+      return tc.isValid() && tc.getAlpha() >= 0.6
+    })
+    if (hasOwnOpaqueBg) return style
+    let changed = false
+    const updated = decls.map(d => {
+      if (d.nameLower !== 'color') return d
+      const { value, important } = stripImportant(d.value)
+      const next = mapColor(value)
+      if (!next || next === value) return d
+      changed = true
+      return { ...d, value: `${next}${important ? ' !important' : ''}` }
+    })
+    return changed ? joinCssDecls(updated) : style
+  })
 }

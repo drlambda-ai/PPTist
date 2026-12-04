@@ -15,6 +15,8 @@ import { useScreenStore, useMainStore, useSnapshotStore, useSlidesStore } from '
 import { LOCALSTORAGE_KEY_DISCARDED_DB } from '@/configs/storage'
 import { deleteDiscardedDB } from '@/utils/database'
 import { isPC } from '@/utils/common'
+import { loadGoogleFonts } from '@/utils/font'
+import { collectDeckFonts } from '@/utils/deckStyleHelpers'
 import api from '@/services'
 import { host } from '@/embed'
 
@@ -64,6 +66,7 @@ onMounted(async () => {
     const saved = await (await fetch(url)).json()
     if (saved.theme) slidesStore.setTheme(saved.theme)
     slidesStore.setSlides(saved.slides || [])
+    loadGoogleFonts(collectDeckFonts(saved.slides || [], saved.theme?.fontName))
     screenStore.setScreening(true)
   }
   else {

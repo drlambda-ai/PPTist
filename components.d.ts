@@ -48,6 +48,7 @@ declare module 'vue' {
     'IIconParkOutline:chartScatter': typeof import('~icons/icon-park-outline/chart-scatter')['default']
     'IIconParkOutline:check': typeof import('~icons/icon-park-outline/check')['default']
     'IIconParkOutline:clear': typeof import('~icons/icon-park-outline/clear')['default']
+    'IIconParkOutline:clearFormat': typeof import('~icons/icon-park-outline/clear-format')['default']
     'IIconParkOutline:click': typeof import('~icons/icon-park-outline/click')['default']
     'IIconParkOutline:close': typeof import('~icons/icon-park-outline/close')['default']
     'IIconParkOutline:closeSmall': typeof import('~icons/icon-park-outline/close-small')['default']

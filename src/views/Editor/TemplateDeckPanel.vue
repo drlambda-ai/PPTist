@@ -174,7 +174,8 @@ import useSlideTheme from '@/hooks/useSlideTheme'
 import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
 import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
-import { applyCopiedPageStyle, canResolveOwnImages, fixSlideThemeContrast, matchesTextScope, pickDominantFont, resolveUnkeptContentImage, shouldKeepImage } from '@/utils/deckStyleHelpers'
+import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, fixSlideThemeContrast, matchesTextScope, pickDominantFont, resolveUnkeptContentImage, shouldKeepImage } from '@/utils/deckStyleHelpers'
+import { loadGoogleFonts } from '@/utils/font'
 import { fileLook } from '@/utils/fileLook'
 import api from '@/services'
 import type { Slide, PPTImageElement, PPTElement } from '@/types/slides'
@@ -803,8 +804,9 @@ const logoSpots = () => { // an image at the same spot on most pages is a logo, 
 // A picture covering (nearly) the whole slide is its backdrop (ChatSlide templates draw backgrounds as pictures).
 // "The picture" means the content pictures; the backdrop only when it is the only picture on the page.
 const isBackdrop = (e: any) => {
+  if (e?.isBackground === true) return true
   const { width: W, height: H } = slideSize()
-  return e.width * e.height >= 0.8 * W * H
+  return W > 0 && H > 0 && Number(e?.width || 0) * Number(e?.height || 0) >= 0.75 * W * H
 }
 const firstBackdrop = (sl: Slide) => sl.elements.find((e: any) => e.type === 'image' && isBackdrop(e)) as PPTImageElement | undefined
 // No content pictures: the page's picture is the lowest full-slide one. A full-slide picture above it can only be a
@@ -926,6 +928,8 @@ const roomMadeThisTurn = new Set<string>() // pages whose text was moved aside f
 let sitePaywalledPage = '' // the page a free user was just told the brand's own pictures are a paid feature for
 const picKey = (page: string, query: unknown) => `${page}|${String(query || '').trim().toLowerCase()}`
 const replacedThisTurn = new Set<string>() // "<page id>:<picture number>" replaced in the current message
+const backgroundChangedThisTurn = new Set<string>() // slide ids whose background changed in the current message
+let lastBackgroundSlides = new Set<string>() // slide ids whose background changed in the previous message
 // The words the router quoted as the user asking for the background, kept only when the user wrote them in THIS
 // message, or in the previous one when that message changed the background ("again"). The router answered "the
 // background: yes" for "replace these photos" and swapped the background (2026-11-10, again in the 2026-11-13 replay);
@@ -938,7 +942,7 @@ const saidBackground = (text: string, words: unknown) => {
   const prev = users[users.length - 1] === text ? users[users.length - 2] : users[users.length - 1]
   return [text, ...(lastChangedBackground() && prev ? [prev] : [])].some(x => norm(x).includes(w))
 }
-const lastChangedBackground = () => lastTurnCalls.some(k => k.startsWith('set_background ') || (k.startsWith('change_image ') && (k.includes('"image":0,') || k.includes('"image":0}'))))
+const lastChangedBackground = () => lastBackgroundSlides.size > 0
 const historyChangedBackground = async () => {
   if (lastChangedBackground()) return true
   if (lastTurnCalls.length) return false
@@ -3887,8 +3891,13 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     // numbered as the image is (pictureNo): on a page with only a background picture, its 0 and 1 are the same picture
     const kept = new Set<number>((Array.isArray(args.keep_pictures) ? args.keep_pictures : []).map((n: unknown) => pictureNo(sl, Number(n))))
     const free = (k: number) => !kept.has(k) && !replacedThisTurn.has(`${id}:${k}`)
-    // "all the pictures" never reaches the background picture
-    const other = () => content.findIndex((_, k) => free(k + 1)) + 1 || (firstBackdrop(sl) && content.length && free(0) && !args.all_pictures ? 0 : -1)
+    const allContentKept = content.length > 0 && content.every((_, k) => kept.has(k + 1))
+    const allowFollowupBg = !args.all_pictures && (lastTurnCalls.length
+      ? (lastBackgroundSlides.size > 0 && (!args.page_named || lastBackgroundSlides.has(id)))
+      : (!args.page_named && await historyChangedBackground()))
+    const explicitBackground = said || (args.earlier > 0) || allowFollowupBg
+    // "all the pictures" never reaches the background picture; only pick image 0 when background was asked or all content pictures were kept
+    const other = () => content.findIndex((_, k) => free(k + 1)) + 1 || (firstBackdrop(sl) && content.length && free(0) && !args.all_pictures && (said || allContentKept) ? 0 : -1)
     const askWhich = (background: boolean) => {
       const { width: W, height: H } = slideSize()
       const where = (e: any) => [e.top + e.height / 2 < H / 3 ? t('top') : e.top + e.height / 2 > (2 * H) / 3 ? t('bottom') : t('middle'),
@@ -3899,20 +3908,18 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
         options: [...(background ? [t('The background picture')] : []), ...choices.map(({ e, n }) => `${t('Picture {p0}', { p0: n })} (${where(e)})`), ...(background ? [] : [t('All of them')])],
       }, ids)
     }
-    // the router named the background picture (image 0) but the user's words do not say background. It stands when the
-    // words pick it (picture_named) or the previous message changed the background ("another one, like a city slum");
-    // otherwise the one content picture not kept is meant ("change the picture"; slide 5's pictures got its background
-    // replaced, 2026-11-10), the background when that one is kept ("keep the nurse, change the other image" replaced the
-    // nurse, 2026-11-16), and with several content pictures and nothing saying which, the user is asked
+    // When a slide has both a full-bleed background/backdrop image AND foreground content images, never replace the
+    // background image unless the user explicitly asked for the background (or kept every foreground picture by elimination)
     if (image === 0 && !said && content.length && kept.size > 0 && !(args.earlier > 0)) {
       const nextContent = resolveUnkeptContentImage(content.length, kept, free)
       if (nextContent < 0) return t('You asked to keep every picture on page {p0}, so none was replaced.', { p0: pos(id) + 1 })
       image = nextContent
     }
-    if (image === 0 && !said && content.length && !args.picture_named && !(args.earlier > 0) && !(await historyChangedBackground())) {
+    if (image === 0 && !explicitBackground && content.length && !allContentKept) {
       const left = content.map((_, k) => k + 1).filter(free)
-      if (left.length > 1 && !args.all_pictures) return askedThisTurn ? '' : askWhich(true)
-      image = left[0] ?? (content.every((_, k) => kept.has(k + 1)) ? 0 : 1)
+      if (left.length > 1 && !args.all_pictures) return askedThisTurn ? '' : askWhich(!!firstBackdrop(sl))
+      if (!left.length) return kept.size ? t('You asked to keep every picture on page {p0}, so none was replaced.', { p0: pos(id) + 1 }) : ''
+      image = left[0]
     }
     if (kept.has(image)) {
       image = other()
@@ -3946,7 +3953,10 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
           slidesStore.updateElement({ id: e.id, props: { ...was.others![e.id] } as any, slideId: id })
         }
         if (bgBack) slidesStore.updateSlide({ background: was.background }, id)
-        if (isBackdrop(el)) showBackdrop(id, el.id)
+        if (isBackdrop(el)) {
+          showBackdrop(id, el.id)
+          backgroundChangedThisTurn.add(id)
+        }
         touched([id])
         replacedThisTurn.add(`${id}:${image}`)
         slidesStore.updateSlideIndex(pos(id))
@@ -3983,13 +3993,24 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       const how = pictureSource === 'attached' ? (t('your attached')) : pictureSource === 'ai' ? (t('AI-generated')) : pictureSource === 'wikimedia' ? (t('Wikimedia')) : (t('stock photo'))
       return (t('Replaced {p0} pictures on page {p1} with {p2} pictures for "{p3}"; the background was not touched. Check they are what you meant.', { p0: left.length, p1: pos(id) + 1, p2: how, p3: String(args.query || '').slice(0, 60) })) + (note ? ` ${note}` : '')
     }
+    if (args.all_pictures && photos.length === 1) {
+      if (!free(photos[0].k)) return ''
+      image = photos[0].k
+    }
     // several pictures and nothing in the message picks one: ask (Quanlai: "if there are multiple choices you should at least ask")
     if (askedThisTurn) return '' // already asking which picture this message
+    if (image === 0 && content.length && !explicitBackground && !allContentKept) {
+      const left = content.map((_, k) => k + 1).filter(free)
+      if (!left.length) return kept.size ? t('You asked to keep every picture on page {p0}, so none was replaced.', { p0: pos(id) + 1 }) : ''
+      if (left.length > 1) return askWhich(!!firstBackdrop(sl))
+      image = left[0]
+    }
     const resolvedByReply = !!s.pending?.question && !s.pending?.offer && image >= 1 && image <= content.length && free(image)
     if (image !== 0 && content.filter((_, k) => !kept.has(k + 1)).length > 1 && !args.picture_named && !resolvedByReply) return askWhich(false)
     busy.value = args.source === 'ai' ? t('Drawing the picture…') : t('Finding a picture…')
     slidesStore.updateSlideIndex(pos(id))
     const { note, backdrop } = await changeImage(text, id, image, args.query, args.source)
+    if (backdrop) backgroundChangedThisTurn.add(id)
     replacedThisTurn.add(`${id}:${image ?? 1}`)
     const how = pictureSource === 'attached' ? (t('your attached')) : pictureSource === 'ai' ? (t('AI-generated')) : pictureSource === 'wikimedia' ? (t('Wikimedia')) : (t('stock photo'))
     // says WHICH picture changed, so a later reply about this step is grounded in what happened
@@ -4052,6 +4073,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
         showBackdrop(sl.id, e.id)
       }
       replacedThisTurn.add(`${sl.id}:${pictureNo(slides.value[pos(sl.id)], 0)}`)
+      backgroundChangedThisTurn.add(sl.id)
       const banded = bandText(sl.id)
       touched([sl.id])
       slidesStore.updateSlideIndex(pos(sl.id))
@@ -4068,7 +4090,10 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     else if (!isHex6(args.color)) askBack(t('Which background colour?'))
     // each full-slide picture keeps what it and the rest of the page held, before any of it changes
     if (args.photo_query) for (const id of targets) for (const e of slides.value[pos(id)].elements.filter((x: any) => x.type === 'image' && isBackdrop(x))) keepPic(e, slides.value[pos(id)])
-    for (const id of targets) slidesStore.updateSlide({ background: JSON.parse(JSON.stringify(background)) }, id)
+    for (const id of targets) {
+      slidesStore.updateSlide({ background: JSON.parse(JSON.stringify(background)) }, id)
+      backgroundChangedThisTurn.add(id)
+    }
     if (!args.photo_query && targets.length === slides.value.length && args.color) {
       slidesStore.setTheme({
         backgroundColor: args.color,
@@ -4172,7 +4197,14 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
         : (t('Downloading {p0} images (zip).', { p0: n }))
     }
     busy.value = t('Exporting the .pptx…')
-    exportPPTX(slides.value, true, false) // the browser saves the file; no dialog
+    let exported = false
+    try {
+      exported = exportPPTX(slides.value, true, false) !== false // the browser saves the file; no dialog
+    }
+    catch {
+      exported = false
+    }
+    if (!exported) fail(t('导出失败'))
     const asked = String(args.asked || '').trim()
     // the router says whether the file stands in for another format: a pattern for "PowerPoint" told a user who asked
     // for «повер поінт» that there is no direct export to it (prod 2026-11-27)
@@ -4209,7 +4241,8 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     // "only the first page, the rest as it was": the theme went on the whole deck twice, then a paywalled redesign (2026-11-14)
     const only = args.pages?.length ? nums(args.pages) : []
     const ids = only.length && only.length < slides.value.length ? only : slides.value.map(x => x.id)
-    for (const id of ids) fadeBackdrop(id) // a full-slide picture would hide it
+    const prevSlides = JSON.parse(JSON.stringify(slides.value))
+    const prevTheme = JSON.parse(JSON.stringify(theme.value))
     // "a different theme on every slide", in one step: one call per page stopped at the 16-step limit on a 24-page deck
     // (Codex run, 2026-11-28). Each page gets the given look turned round the colour wheel by its share of a turn,
     // light or dark as given, its text colour kept readable on it
@@ -4220,21 +4253,29 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
         slidesStore.updateElement({ id: patch.id, props: patch.props as any, slideId })
       }
     }
-    if (args.each_page_different === true && ids.length > 1) {
-      ids.forEach((id, k) => {
-        const turn = (c: string) => tinycolor(c).spin((360 * k) / ids.length).toHexString()
-        const bg = turn(args.background)
-        const font = tinycolor.mostReadable(bg, [args.font_color, '#ffffff', '#1f2933']).toHexString()
-        applyPresetTheme({ background: bg, fontColor: font, fontname: args.font || '', colors: args.colors.map(turn) }, true, [id])
-        fixContrast(id, font)
-      })
+    try {
+      for (const id of ids) fadeBackdrop(id) // a full-slide picture would hide it
+      if (args.each_page_different === true && ids.length > 1) {
+        ids.forEach((id, k) => {
+          const turn = (c: string) => tinycolor(c).spin((360 * k) / ids.length).toHexString()
+          const bg = turn(args.background)
+          const font = tinycolor.mostReadable(bg, [args.font_color, '#ffffff', '#1f2933']).toHexString()
+          applyPresetTheme({ background: bg, fontColor: font, fontname: args.font || '', colors: args.colors.map(turn) }, true, [id])
+          fixContrast(id, font)
+        })
+        touched(ids)
+        return t('Applied a new theme to {p0} page(s).', { p0: ids.length }, ids.length)
+      }
+      applyPresetTheme({ background: args.background, fontColor: args.font_color, fontname: args.font || '', colors: args.colors }, true, ids.length < slides.value.length ? ids : undefined)
+      for (const id of ids) fixContrast(id, args.font_color)
       touched(ids)
-      return t('Applied a new theme to {p0} page(s).', { p0: ids.length }, ids.length)
+      return ids.length < slides.value.length ? (ids.length === 1 ? t('Applied a new theme to page {p0}.', { p0: pos(ids[0]) + 1 }) : t('Applied a new theme to {p0} page(s).', { p0: ids.length }, ids.length)) : t('Applied a new theme to the whole deck.')
     }
-    applyPresetTheme({ background: args.background, fontColor: args.font_color, fontname: args.font || '', colors: args.colors }, true, ids.length < slides.value.length ? ids : undefined)
-    for (const id of ids) fixContrast(id, args.font_color)
-    touched(ids)
-    return ids.length < slides.value.length ? (ids.length === 1 ? t('Applied a new theme to page {p0}.', { p0: pos(ids[0]) + 1 }) : t('Applied a new theme to {p0} page(s).', { p0: ids.length }, ids.length)) : t('Applied a new theme to the whole deck.')
+    catch {
+      slidesStore.setTheme(prevTheme)
+      slidesStore.setSlides(prevSlides)
+      fail(t('That step failed on our side and was not done. Please ask for it again.'))
+    }
   }
   if (action === 'say_unable') {
     // only says "recorded" when it was: outside ChatSlide nothing records it
@@ -4520,6 +4561,7 @@ const deckTurn = async (text: string): Promise<void> => {
   roomMadeThisTurn.clear()
   sitePaywalledPage = ''
   replacedThisTurn.clear()
+  backgroundChangedThisTurn.clear()
   const pagesAtStart = slides.value.length
   takeSpend()
   // an offer counts only when this message is its button; otherwise it is dropped (a question holds for any reply)
@@ -5048,6 +5090,7 @@ const deckTurn = async (text: string): Promise<void> => {
     save()
   }
   lastTurnCalls = turnCalls
+  lastBackgroundSlides = new Set(backgroundChangedThisTurn)
   // Only this page changed and the message named no page: done here, the rest offered as one tap (Quanlai, 2026-11-11:
   // "we can change and ask a follow-up question"). "Add historical images" / "too much text" changed one page silently.
   // edit_page has its own offer (whole_deck_option, set by the router when the request could mean the deck): adding facts
@@ -5567,6 +5610,7 @@ onMounted(() => {
         healThemeFromSlides(saved.slides, saved.theme)
         if (saved.viewportRatio) slidesStore.setViewportRatio(saved.viewportRatio)
         slidesStore.setSlides(saved.slides)
+        loadGoogleFonts(collectDeckFonts(saved.slides, saved.theme?.fontName || theme.value.fontName))
         slidesStore.updateSlideIndex(0)
       }
       else {
@@ -5654,6 +5698,7 @@ onMounted(() => {
     }
     catch { /* no saved theme */ }
     healThemeFromSlides(saved, savedTheme)
+    loadGoogleFonts(collectDeckFonts(saved, savedTheme?.fontName || theme.value.fontName))
   }
   else if (s.mode === 'template' && s.versions.length) {
     s.edited = false // the editor copy was lost; the last built version is what is shown

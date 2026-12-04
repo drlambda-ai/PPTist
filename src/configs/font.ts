@@ -23,3 +23,70 @@ export const FONTS = [
   { label: 'Merriweather', value: 'Merriweather' },
   { label: 'Lato', value: 'Lato' },
 ]
+
+export interface FontPairing {
+  id: string
+  labelKey: string
+  headingFont: string
+  bodyFont: string
+  headingLabel: string
+  bodyLabel: string
+  sample: string
+}
+
+export const FONT_PAIRINGS: FontPairing[] = [
+  {
+    id: 'modern-sans',
+    labelKey: 'Modern Sans',
+    headingFont: 'Inter',
+    bodyFont: 'Inter',
+    headingLabel: 'Inter',
+    bodyLabel: 'Inter',
+    sample: 'Aa',
+  },
+  {
+    id: 'editorial-serif',
+    labelKey: 'Editorial Serif',
+    headingFont: 'Playfair Display',
+    bodyFont: 'Inter',
+    headingLabel: 'Playfair Display',
+    bodyLabel: 'Inter',
+    sample: 'Aa',
+  },
+  {
+    id: 'executive-clean',
+    labelKey: 'Executive Clean',
+    headingFont: 'Plus Jakarta Sans',
+    bodyFont: 'Inter',
+    headingLabel: 'Plus Jakarta Sans',
+    bodyLabel: 'Inter',
+    sample: 'Aa',
+  },
+  {
+    id: 'academic-classic',
+    labelKey: 'Academic Classic',
+    headingFont: 'Merriweather',
+    bodyFont: 'SourceSansPro',
+    headingLabel: 'Merriweather',
+    bodyLabel: 'Source Sans',
+    sample: 'Aa',
+  },
+  {
+    id: 'technical-swiss',
+    labelKey: 'Technical Swiss',
+    headingFont: 'Space Grotesk',
+    bodyFont: 'IBM Plex Sans',
+    headingLabel: 'Space Grotesk',
+    bodyLabel: 'IBM Plex Sans',
+    sample: 'Aa',
+  },
+  {
+    id: 'unified-cjk',
+    labelKey: 'Unified CJK',
+    headingFont: 'SourceHanSans',
+    bodyFont: 'Noto Sans SC',
+    headingLabel: 'Source Han Sans',
+    bodyLabel: 'Noto Sans SC',
+    sample: '永Aa',
+  },
+]

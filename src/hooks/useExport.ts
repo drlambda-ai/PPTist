@@ -492,7 +492,8 @@ export default () => {
   const exportPPTX = (_slides: Slide[], masterOverwrite: boolean, ignoreMedia: boolean) => {
     exporting.value = true
     const pptx = new pptxgen()
-    setPPTXLayout(pptx)
+    try {
+      setPPTXLayout(pptx)
 
     if (masterOverwrite) {
       const { color: bgColor, alpha: bgAlpha } = formatColor(theme.value.backgroundColor)
@@ -668,7 +669,9 @@ export default () => {
               x: el.width / vw,
               y: el.height / vh,
             }
-            const points = formatPoints(toPoints(typeof el.path === 'string' && el.path.trim() ? el.path : `M 0 0 L ${vw} 0 L ${vw} ${vh} L 0 ${vh} Z`), scale)
+            const fallbackRectPath = `M 0 0 L ${vw} 0 L ${vw} ${vh} L 0 ${vh} Z`
+            const parsedPoints = typeof el.path === 'string' && el.path.trim() ? toPoints(el.path) : []
+            const points = formatPoints(parsedPoints.length ? parsedPoints : toPoints(fallbackRectPath), scale)
   
             let fillColor = formatColor(el.fill)
             if (el.gradient) {
@@ -747,7 +750,9 @@ export default () => {
 
         else if (el.type === 'line') {
           const path = getLineElementPath(el)
-          const points = formatPoints(toPoints(path))
+          const parsedPoints = toPoints(path)
+          if (!parsedPoints.length) continue
+          const points = formatPoints(parsedPoints)
           const { minX, maxX, minY, maxY } = getElementRange(el)
           const c = formatColor(el.color)
 
@@ -1008,6 +1013,12 @@ export default () => {
           }
         }
       }
+      }
+    }
+    catch {
+      exporting.value = false
+      message.error(t('导出失败'))
+      return false
     }
 
     setTimeout(() => {
@@ -1019,6 +1030,7 @@ export default () => {
         message.error(t('导出失败'))
       })
     }, 200)
+    return true
   }
 
   return {

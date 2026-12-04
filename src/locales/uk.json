@@ -1347,5 +1347,13 @@
   "Step Title": "Назва кроку",
   "Short description": "Короткий опис",
   "Thank You": "Дякуємо за увагу",
-  "Questions or contact details": "Запитання або контактні дані"
+  "Questions or contact details": "Запитання або контактні дані",
+  "Clean white canvas": "Чистий білий фон",
+  "Font Pairings": "Шрифтові пари",
+  "Modern Sans": "Сучасний гротеск",
+  "Editorial Serif": "Журнальна антиква",
+  "Executive Clean": "Діловий мінімалізм",
+  "Academic Classic": "Академічна класика",
+  "Technical Swiss": "Технічний швейцарський",
+  "Unified CJK": "Єдиний CJK"
 }

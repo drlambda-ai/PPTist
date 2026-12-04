@@ -1,6 +1,17 @@
 import tinycolor from 'tinycolor2'
 import type { Slide } from '../types/slides'
-import { cssColorOf, fontFamilyOf, setCssColor, setFontFamily } from './plainText'
+import {
+  cssColorOf,
+  enforceMinFontSizePx,
+  fontFamiliesIn,
+  fontFamilyOf,
+  fontSizesPx,
+  removeInlineFontFamily,
+  replaceInlineColors,
+  setCssColor,
+  setFontFamily,
+  stripHtmlTags,
+} from './plainText'
 
 export interface StyleHelperDeps {
   width: number
@@ -71,7 +82,8 @@ export const surfaceBehindElement = (
   bgColor: string,
   isBand: (x: any) => boolean,
 ): string => {
-  if (isVisibleColor(el?.fill, 0.7) && !el?.gradient && !el?.pattern && !isBand(el)) {
+  if (el?.gradient || el?.pattern) return ''
+  if (isVisibleColor(el?.fill, 0.7) && !isBand(el)) {
     return String(el.fill)
   }
   const idx = elements.indexOf(el)
@@ -361,4 +373,234 @@ export const resolveUnkeptContentImage = (
     if (!kept.has(idx) && isFree(idx)) return idx
   }
   return contentCount > 0 && Array.from({ length: contentCount }, (_, k) => k + 1).every(idx => kept.has(idx)) ? 0 : -1
+}
+
+const elementPlainText = (el: any): string =>
+  stripHtmlTags(String(el?.type === 'text' ? el?.content ?? '' : el?.text?.content ?? '')).trim()
+
+const ensureReadableOnSurface = (color: string, surface: string, preferred: string, minRatio = 3): string => {
+  if (!color || !tinycolor(color).isValid()) return color
+  if (!surface || !isVisibleColor(surface, 0.6)) return color
+  if (tinycolor.readability(color, surface) >= minRatio) return color
+  if (tinycolor.readability(preferred, surface) >= minRatio) return preferred
+  return tinycolor.mostReadable(surface, [preferred, '#333333', '#1F2937', '#FFFFFF', '#000000'], { includeFallbackColors: true }).toHexString()
+}
+
+const parseCssPx = (raw: string | undefined): number => {
+  if (!raw || typeof raw !== 'string') return 0
+  const trimmed = raw.trim().toLowerCase()
+  if (trimmed.endsWith('px')) return Number(trimmed.slice(0, -2)) || 0
+  if (trimmed.endsWith('pt')) return (Number(trimmed.slice(0, -2)) || 0) * (4 / 3)
+  return Number(trimmed) || 0
+}
+
+/**
+ * Set every slide to a clean solid #ffffff background, strip purely decorative full-bleed
+ * background images and empty background-only shapes, and restore readable text contrast.
+ */
+export const cleanSlidesToWhiteCanvas = (
+  slides: Slide[],
+  canvasWidth: number,
+  canvasHeight: number,
+): Slide[] => {
+  const nextSlides: Slide[] = JSON.parse(JSON.stringify(slides))
+  const canvasArea = Math.max(1, canvasWidth * canvasHeight)
+  const isDecorativeBgShape = (el: any) =>
+    el.type === 'shape'
+    && !elementPlainText(el)
+    && Number(el.width || 0) * Number(el.height || 0) >= 0.7 * canvasArea
+  const isFullBleedBgImage = (el: any) =>
+    el.type === 'image'
+    && (el.isBackground === true || Number(el.width || 0) * Number(el.height || 0) >= 0.8 * canvasArea)
+
+  for (const slide of nextSlides) {
+    const els = (slide.elements || []) as any[]
+    const isImportedFlat = slide.background?.type === 'image'
+      && !!slide.background.image?.imported
+      && !els.some((e: any) => e.type !== 'shape' || !!elementPlainText(e))
+    if (isImportedFlat) continue
+
+    slide.background = {
+      type: 'solid',
+      color: '#ffffff',
+    }
+
+    const hasForegroundContent = els.some(el => !isFullBleedBgImage(el) && !isDecorativeBgShape(el))
+
+    let atBottomStack = true
+    const keptElements: any[] = []
+    for (const el of els) {
+      if (isDecorativeBgShape(el)) {
+        continue
+      }
+      if (isFullBleedBgImage(el)) {
+        if (hasForegroundContent && (el.isBackground === true || atBottomStack)) {
+          continue
+        }
+      }
+      atBottomStack = false
+      keptElements.push(el)
+    }
+
+    for (let i = 0; i < keptElements.length; i++) {
+      const el = keptElements[i]
+      if (el.type === 'text' || (el.type === 'shape' && el.text)) {
+        const surface = surfaceBehindElement(el, keptElements.slice(0, i + 1), '#ffffff', () => false)
+        if (!surface || !isVisibleColor(surface, 0.6)) continue
+        if (el.type === 'text') {
+          const currentDefault = el.defaultColor || '#333333'
+          const fixedDefault = ensureReadableOnSurface(currentDefault, surface, '#333333')
+          if (el.defaultColor || fixedDefault !== '#333333' || surface === '#ffffff') {
+            el.defaultColor = fixedDefault
+          }
+          if (el.content) {
+            el.content = replaceInlineColors(el.content, c => ensureReadableOnSurface(c, surface, '#333333'))
+          }
+        }
+        else if (el.text) {
+          const currentDefault = el.text.defaultColor || '#333333'
+          const fixedDefault = ensureReadableOnSurface(currentDefault, surface, '#333333')
+          if (el.text.defaultColor || fixedDefault !== '#333333' || surface === '#ffffff') {
+            el.text.defaultColor = fixedDefault
+          }
+          if (el.text.content) {
+            el.text.content = replaceInlineColors(el.text.content, c => ensureReadableOnSurface(c, surface, '#333333'))
+          }
+        }
+      }
+      else if (el.type === 'table' && Array.isArray(el.data)) {
+        const rowCount = el.data.length
+        for (let r = 0; r < rowCount; r++) {
+          const row = el.data[r]
+          const colCount = row.length
+          for (let c = 0; c < colCount; c++) {
+            const cell = row[c]
+            if (!cell.style?.color) continue
+            const isThemedBand = !!el.theme && isVisibleColor(el.theme.color, 0.6) && (
+              (el.theme.rowHeader && r === 0)
+              || (el.theme.rowFooter && r === rowCount - 1)
+              || (el.theme.colHeader && c === 0)
+              || (el.theme.colFooter && c === colCount - 1)
+            )
+            const cellSurface = isVisibleColor(cell.style.backcolor, 0.6)
+              ? cell.style.backcolor
+              : isThemedBand
+                ? el.theme.color
+                : '#ffffff'
+            cell.style.color = ensureReadableOnSurface(cell.style.color, cellSurface, '#333333')
+          }
+        }
+      }
+      else if (el.type === 'chart' && el.textColor) {
+        const chartSurface = isVisibleColor(el.fill, 0.6) ? el.fill : '#ffffff'
+        el.textColor = ensureReadableOnSurface(el.textColor, chartSurface, '#333333')
+      }
+      else if (el.type === 'latex' && el.color) {
+        el.color = ensureReadableOnSurface(el.color, '#ffffff', '#333333')
+      }
+    }
+
+    slide.elements = keptElements
+  }
+
+  return nextSlides
+}
+
+/**
+ * Apply a heading/body font pairing across all slides and enforce a minimum readable body font size floor.
+ */
+export const applyFontPairingToSlides = (
+  slides: Slide[],
+  headingFont: string,
+  bodyFont: string,
+  minBodyPx = 14,
+): Slide[] => {
+  const nextSlides: Slide[] = JSON.parse(JSON.stringify(slides))
+
+  for (const slide of nextSlides) {
+    const els = (slide.elements || []) as any[]
+    const textEls = els.filter(el => (el.type === 'text' || (el.type === 'shape' && el.text)) && elementPlainText(el))
+    const hasExplicitTitle = textEls.some(el => el.textType === 'title' || el.text?.type === 'title')
+    const topMostText = textEls.length
+      ? textEls.slice().sort((a, b) => (Number(a.top || 0) - Number(b.top || 0)) || (Number(a.left || 0) - Number(b.left || 0)))[0]
+      : null
+
+    const isHeadingElement = (el: any, html: string): boolean => {
+      if (el.textType === 'title' || el.text?.type === 'title') return true
+      if (!hasExplicitTitle && el === topMostText) return true
+      const sizes = fontSizesPx(html)
+      if (sizes.length && Math.max(...sizes) >= 22) return true
+      const lowerHtml = html.toLowerCase()
+      return lowerHtml.includes('<h1') || lowerHtml.includes('<h2')
+    }
+
+    for (const el of els) {
+      if (el.type === 'text') {
+        const html = String(el.content || '')
+        const heading = isHeadingElement(el, html)
+        const targetFont = heading ? headingFont : bodyFont
+        el.defaultFontName = targetFont
+        if (html) {
+          el.content = enforceMinFontSizePx(removeInlineFontFamily(html), minBodyPx)
+        }
+      }
+      else if (el.type === 'shape' && el.text) {
+        const html = String(el.text.content || '')
+        const heading = isHeadingElement(el, html)
+        const targetFont = heading ? headingFont : bodyFont
+        el.text.defaultFontName = targetFont
+        if (html) {
+          el.text.content = enforceMinFontSizePx(removeInlineFontFamily(html), minBodyPx)
+        }
+      }
+      else if (el.type === 'table' && Array.isArray(el.data)) {
+        for (const row of el.data) {
+          for (const cell of row) {
+            if (!cell.style) cell.style = {}
+            cell.style.fontname = bodyFont
+            if (cell.style.fontsize) {
+              const px = parseCssPx(cell.style.fontsize)
+              if (px > 0 && px < minBodyPx) {
+                cell.style.fontsize = `${minBodyPx}px`
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return nextSlides
+}
+
+/** Collect all font families referenced by a deck's theme and slide elements for Google Font hydration on load. */
+export const collectDeckFonts = (slides: Slide[], themeFontName?: string): string[] => {
+  const fonts = new Set<string>()
+  const add = (font?: string) => {
+    const cleaned = String(font || '').trim()
+    if (cleaned) fonts.add(cleaned)
+  }
+  add(themeFontName)
+  for (const slide of slides || []) {
+    for (const el of (slide.elements || []) as any[]) {
+      if (el.type === 'text') {
+        add(el.defaultFontName)
+        if (el.content) {
+          for (const f of fontFamiliesIn(el.content)) add(f)
+        }
+      }
+      else if (el.type === 'shape' && el.text) {
+        add(el.text.defaultFontName)
+        if (el.text.content) {
+          for (const f of fontFamiliesIn(el.text.content)) add(f)
+        }
+      }
+      else if (el.type === 'table' && Array.isArray(el.data)) {
+        for (const row of el.data) {
+          for (const cell of row) add(cell.style?.fontname)
+        }
+      }
+    }
+  }
+  return Array.from(fonts)
 }

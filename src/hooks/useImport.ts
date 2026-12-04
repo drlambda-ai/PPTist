@@ -17,6 +17,7 @@ import message from '@/utils/message'
 import { cleanHtml } from '@/utils/sanitizeSlides'
 import { getSvgPathRange, toPoints } from '@/utils/svgPathParser'
 import { loadGoogleFonts } from '@/utils/font'
+import { collectDeckFonts } from '@/utils/deckStyleHelpers'
 import type {
   Slide,
   TableCellStyle,
@@ -454,6 +455,7 @@ export default () => {
           addHistorySnapshot()
         }
         else addSlidesFromData(slides)
+        loadGoogleFonts(collectDeckFonts(slides, theme?.fontName))
       }
       catch {
         message.error(t('无法正确读取 / 解析该文件'))
@@ -487,6 +489,7 @@ export default () => {
           addHistorySnapshot()
         }
         else addSlidesFromData(slides)
+        loadGoogleFonts(collectDeckFonts(slides, theme?.fontName))
       }
       catch {
         message.error(t('无法正确读取 / 解析该文件'))

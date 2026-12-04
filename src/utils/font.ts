@@ -33,6 +33,7 @@ export const isSystemFont = (font: string) => {
 const requestedCustomFonts = new Set<string>()
 
 export const loadGoogleFonts = (usedFonts: string[]) => {
+  if (typeof document === 'undefined' || !usedFonts.length) return
   const GOOGLE_FONTS_API = 'https://fonts.googleapis.com/css2'
   const fontWeightMap: Record<string, number> = {
     thin: 100,
@@ -66,7 +67,7 @@ export const loadGoogleFonts = (usedFonts: string[]) => {
     requestedCustomFonts.add(fontKey)
 
     try {
-      const getFontFaceBlocks = async (family: string, weight?: number, italic = false) => {
+      const getFontFaceBlocks = async (family: string, weight?: number | string, italic = false) => {
         const fontFamily = encodeURIComponent(family).replace(/%20/g, '+')
         let fontStyle = ''
         if (italic && weight) fontStyle = `:ital,wght@1,${weight}`
@@ -105,7 +106,8 @@ export const loadGoogleFonts = (usedFonts: string[]) => {
         return loaded
       }
 
-      let loaded = await loadFontFaceBlocks(await getFontFaceBlocks(fontName))
+      let loaded = await loadFontFaceBlocks(await getFontFaceBlocks(fontName, '400;500;600;700'))
+      if (!loaded) loaded = await loadFontFaceBlocks(await getFontFaceBlocks(fontName))
       if (loaded) return
 
       const fontNameParts = fontName.split(/\s+/)

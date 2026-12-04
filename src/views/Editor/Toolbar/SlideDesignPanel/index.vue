@@ -96,6 +96,10 @@
       <Button style="flex: 1;" @click="applyBackgroundAllSlide()"><i-icon-park-outline:check /> {{ t('应用背景到全部') }}</Button>
     </div>
 
+    <div class="row">
+      <Button style="flex: 1;" @click="cleanWhiteCanvas()"><i-icon-park-outline:clear-format /> {{ t('Clean white canvas') }}</Button>
+    </div>
+
     <Divider />
 
     <div class="row">
@@ -168,6 +172,23 @@
     <div class="row">
       <div style="width: 40%;">{{ t('主题色：') }}</div>
       <ColorListButton style="width: 60%;" :colors="theme.themeColors" @click="themeColorsSettingVisible = true" />
+    </div>
+
+    <div class="sub-title">{{ t('Font Pairings') }}</div>
+    <div class="font-pairing-list">
+      <div
+        class="font-pairing-item"
+        :class="{ active: activeFontPairingId === item.id }"
+        v-for="item in FONT_PAIRINGS"
+        :key="item.id"
+        @click="applyFontPairing(item)"
+      >
+        <div class="pairing-top">
+          <span class="pairing-sample" :style="{ fontFamily: item.headingFont }">{{ item.sample }}</span>
+          <span class="pairing-name">{{ t(item.labelKey) }}</span>
+        </div>
+        <div class="pairing-fonts" :style="{ fontFamily: item.bodyFont }">{{ item.headingLabel }} · {{ item.bodyLabel }}</div>
+      </div>
     </div>
     
     <template v-if="moreThemeConfigsVisible">
@@ -256,7 +277,7 @@
     </div>
 
     <div class="row">
-      <Button style="flex: 1;" @click="applyFontToAllSlides(theme.fontName)"><i-icon-park-outline:check /> {{ t('全局统一字体') }}</Button>
+      <Button style="flex: 1;" @click="handleApplyFontToAllSlides(theme.fontName)"><i-icon-park-outline:check /> {{ t('全局统一字体') }}</Button>
     </div>
 
     <div class="row">
@@ -302,8 +323,8 @@
           </div>
 
           <div class="btns">
-            <Button type="primary" size="small" @click="applyPresetTheme(item)">{{ t('设置') }}</Button>
-            <Button type="primary" size="small" style="margin-top: 3px;" @click="applyPresetTheme(item, true)">{{ t('设置并应用') }}</Button>
+            <Button type="primary" size="small" @click="handleApplyPresetTheme(item)">{{ t('设置') }}</Button>
+            <Button type="primary" size="small" style="margin-top: 3px;" @click="handleApplyPresetTheme(item, true)">{{ t('设置并应用') }}</Button>
           </div>
         </div>
       </div>
@@ -350,12 +371,14 @@ import type {
   SlideBackgroundImageSize,
   LineStyleType,
 } from '@/types/slides'
-import { PRESET_THEMES } from '@/configs/theme'
-import { FONTS } from '@/configs/font'
+import { PRESET_THEMES, type PresetTheme } from '@/configs/theme'
+import { FONTS, FONT_PAIRINGS, type FontPairing } from '@/configs/font'
 import useHistorySnapshot from '@/hooks/useHistorySnapshot'
 import useSlideTheme from '@/hooks/useSlideTheme'
 import { getImageDataURL } from '@/utils/image'
 import { toFixed } from '@/utils/common'
+import { loadGoogleFonts } from '@/utils/font'
+import { applyFontPairingToSlides, cleanSlidesToWhiteCanvas } from '@/utils/deckStyleHelpers'
 
 import ThemeStylesExtract from './ThemeStylesExtract.vue'
 import ThemeColorsSetting from './ThemeColorsSetting.vue'
@@ -385,6 +408,7 @@ const customViewportSizeVisible = ref(false)
 const currentGradientIndex = ref(0)
 const lineStyleOptions = ref<LineStyleType[]>(['solid', 'dashed', 'dotted'])
 const themeFilter = ref<'all' | 'light' | 'dark'>('all')
+const activeFontPairingId = ref('')
 
 const filteredPresetThemes = computed(() => {
   if (themeFilter.value === 'all') return PRESET_THEMES
@@ -413,6 +437,12 @@ const {
 
 watch(slideIndex, () => {
   currentGradientIndex.value = 0
+})
+
+watch(() => theme.value.fontName, fontName => {
+  if (!activeFontPairingId.value) return
+  const active = FONT_PAIRINGS.find(item => item.id === activeFontPairingId.value)
+  if (!active || active.bodyFont !== fontName) activeFontPairingId.value = ''
 })
 
 // 设置背景模式：纯色、图片、渐变色
@@ -509,8 +539,42 @@ const applyBackgroundAllSlide = () => {
   addHistorySnapshot()
 }
 
+// 一键纯净白底（移除装饰性全屏背景图/空背景图形，并修正浅色文字对比度）
+const cleanWhiteCanvas = () => {
+  const canvasWidth = viewportSize.value
+  const canvasHeight = viewportSize.value * viewportRatio.value
+  const newSlides = cleanSlidesToWhiteCanvas(slides.value, canvasWidth, canvasHeight)
+  slidesStore.setTheme({
+    backgroundColor: '#ffffff',
+    fontColor: '#333333',
+  })
+  slidesStore.setSlides(newSlides)
+  addHistorySnapshot()
+}
+
+// 应用推荐字体组合并保障正文不小于 14px
+const applyFontPairing = (pairing: FontPairing) => {
+  activeFontPairingId.value = pairing.id
+  loadGoogleFonts([pairing.headingFont, pairing.bodyFont])
+  const newSlides = applyFontPairingToSlides(slides.value, pairing.headingFont, pairing.bodyFont, 14)
+  slidesStore.setTheme({ fontName: pairing.bodyFont })
+  slidesStore.setSlides(newSlides)
+  addHistorySnapshot()
+}
+
+const handleApplyPresetTheme = (preset: PresetTheme, resetSlides = false) => {
+  activeFontPairingId.value = ''
+  applyPresetTheme(preset, resetSlides)
+}
+
+const handleApplyFontToAllSlides = (fontName: string) => {
+  activeFontPairingId.value = ''
+  applyFontToAllSlides(fontName)
+}
+
 // 设置主题
 const updateTheme = (themeProps: Partial<SlideTheme>) => {
+  if ('fontName' in themeProps) activeFontPairingId.value = ''
   slidesStore.setTheme(themeProps)
 }
 
@@ -548,6 +612,68 @@ const updateViewportRatio = (value: string | number) => {
       font-size: 12px;
       margin-right: 3px;
     }
+  }
+}
+.sub-title {
+  font-size: 12px;
+  color: #666;
+  margin-bottom: 6px;
+}
+.font-pairing-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.font-pairing-item {
+  padding: 6px 8px;
+  border: 1px solid $borderColor;
+  border-radius: $borderRadius;
+  background-color: #fff;
+  cursor: pointer;
+  transition: all $transitionDelay;
+  min-width: 0;
+
+  &:hover {
+    border-color: $themeColor;
+    background-color: rgba($color: $themeColor, $alpha: .03);
+  }
+
+  &.active {
+    border-color: $themeColor;
+    background-color: rgba($color: $themeColor, $alpha: .06);
+  }
+
+  .pairing-top {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .pairing-sample {
+    font-size: 14px;
+    font-weight: 700;
+    color: $textColor;
+    flex-shrink: 0;
+  }
+
+  .pairing-name {
+    font-size: 11px;
+    font-weight: 600;
+    color: $textColor;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pairing-fonts {
+    font-size: 10px;
+    color: #888;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 .theme-filter {
