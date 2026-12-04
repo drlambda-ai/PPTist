@@ -581,6 +581,7 @@ const buildNativeCoverSlide = (
   H: number,
   fromW: number,
   fromH: number,
+  kickerText = '',
 ): Slide => {
   const tplCover = templateSlides.find(sl => sl.type === 'cover')
   if (tplCover) {
@@ -591,9 +592,22 @@ const buildNativeCoverSlide = (
       W,
       H,
     )
+    const kicker = kickerText.trim()
+    const useKicker = kicker.length > 0 && kicker.length <= 16
     const nextEls: PPTElement[] = []
     for (const el of cloned.elements) {
-      if (el.type === 'text' && el.textType === 'title') {
+      if (el.name === 'cover-eyebrow-bg' || el.name === 'cover-eyebrow-text') {
+        if (!useKicker) continue
+        if (el.type === 'text') {
+          const pillFill = tokens.secondaryBadgeFill || tokens.badgeFill
+          const fg = ensureContrast(el.defaultColor || '#ffffff', pillFill, 4.5)
+          nextEls.push(replaceTextElementContent(el, kicker.toUpperCase(), { color: fg, font: headingFont, bold: true, minPx: 11 }))
+        }
+        else {
+          nextEls.push(el)
+        }
+      }
+      else if (el.type === 'text' && el.textType === 'title') {
         nextEls.push(replaceTextElementContent(el, title, { color: tokens.textOnBg, font: headingFont, bold: true, minPx: 28 }))
       }
       else if (el.type === 'text' && (el.textType === 'content' || el.textType === 'subtitle')) {
@@ -1535,6 +1549,7 @@ export async function buildNativeVectorDeck(
   const hasExplicitEnd = explicitSlides.some(sl => sl.type === 'end')
 
   // 1. Cover slide (native vector motif) — always emitted before Agenda
+  const coverKicker = String(brandKit?.name || '').trim()
   builtSlides.push(
     buildNativeCoverSlide(
       templateSlides,
@@ -1548,6 +1563,7 @@ export async function buildNativeVectorDeck(
       H,
       fromW,
       fromH,
+      coverKicker,
     ),
   )
 

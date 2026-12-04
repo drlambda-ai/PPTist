@@ -48,18 +48,286 @@ const id = () => `g${(seq++).toString(36).padStart(6, '0')}`
 const RECT = 'M 0 0 L 200 0 L 200 200 L 0 200 Z'
 const CIRCLE = 'M 100 0 A 50 50 0 1 1 100 200 A 50 50 0 1 1 100 0 Z'
 const TRI = 'M 0 200 L 200 0 L 200 200 Z'
-const shape = (left, top, width, height, fill, pathD = RECT, opacity) =>
-  ({ type: 'shape', id: id(), left, top, width, height, viewBox: [200, 200], path: pathD, fill, fixedRatio: false, rotate: 0, lock: true, ...(opacity ? { opacity } : {}) })
+const roundedPath = (w, h, r) => {
+  const rad = Math.min(r, w / 2, h / 2)
+  return `M ${rad} 0 L ${w - rad} 0 Q ${w} 0 ${w} ${rad} L ${w} ${h - rad} Q ${w} ${h} ${w - rad} ${h} L ${rad} ${h} Q 0 ${h} 0 ${h - rad} L 0 ${rad} Q 0 0 ${rad} 0 Z`
+}
+const shape = (left, top, width, height, fill, pathD = RECT, opacity, name) =>
+  ({ type: 'shape', id: id(), left, top, width, height, viewBox: [200, 200], path: pathD, fill, fixedRatio: false, rotate: 0, lock: true, ...(opacity !== undefined ? { opacity } : {}), ...(name ? { name } : {}) })
+const rshape = (left, top, width, height, radius, fill, opacity, name) =>
+  ({ type: 'shape', id: id(), left, top, width, height, viewBox: [width, height], path: roundedPath(width, height, radius), fill, fixedRatio: false, rotate: 0, lock: true, ...(opacity !== undefined ? { opacity } : {}), ...(name ? { name } : {}) })
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
-const text = (textType, left, top, width, height, value, { size, color, font, bold, align = 'left' }) => ({
+const text = (textType, left, top, width, height, value, { size, color, font, bold, align = 'left', inset, wordSpace, name }) => ({
   type: 'text', id: id(), left, top, width, height, rotate: 0, vertical: false, lineHeight: 1.2,
-  defaultFontName: font, defaultColor: color, ...(textType ? { textType } : {}),
+  defaultFontName: font, defaultColor: color,
+  ...(textType ? { textType } : {}),
+  ...(inset ? { inset } : {}),
+  ...(wordSpace ? { wordSpace } : {}),
+  ...(name ? { name } : {}),
   content: `<p style="text-align: ${align};"><span style="font-size: ${size}px; color: ${color}; font-family: ${font};">${bold ? `<strong>${esc(value)}</strong>` : esc(value)}</span></p>`,
 })
 
+const EYEBROW_LABEL = {
+  executive: 'EXECUTIVE',
+  academic: 'ACADEMIC',
+  editorial: 'EDITORIAL',
+  creative: 'CREATIVE',
+  minimal: 'MINIMAL',
+  dark: 'KEYNOTE',
+}
+
+// cover-specific vector visual accents: rich studio-grade geometry kept strictly outside the cover title/subtitle area
+const coverDecor = st => {
+  const { primary, accent, surface, bg } = st.palette
+  switch (st.motif) {
+    case 'sidebar': return [
+      shape(0, 0, 290, H, primary),
+      shape(0, 0, 92, H, bg, RECT, 0.1),
+      shape(284, 0, 6, H, accent),
+      // Frosted preview card inside the sidebar band with 3 metric/accent bars
+      rshape(36, 128, 214, 306, 14, bg, 0.16),
+      rshape(56, 154, 72, 10, 5, accent, 0.95),
+      shape(56, 180, 174, 2, bg, RECT, 0.28),
+      // Bar 1
+      rshape(56, 206, 174, 10, 5, bg, 0.22),
+      rshape(56, 206, 134, 10, 5, bg, 0.78),
+      rshape(56, 224, 76, 5, 2.5, bg, 0.38),
+      // Bar 2
+      rshape(56, 260, 174, 10, 5, bg, 0.22),
+      rshape(56, 260, 98, 10, 5, accent, 0.92),
+      rshape(56, 278, 60, 5, 2.5, bg, 0.38),
+      // Bar 3
+      rshape(56, 314, 174, 10, 5, bg, 0.22),
+      rshape(56, 314, 152, 10, 5, bg, 0.72),
+      rshape(56, 332, 92, 5, 2.5, bg, 0.38),
+      // Card footer indicator dots
+      shape(56, 392, 8, 8, accent, CIRCLE, 0.95),
+      shape(72, 392, 8, 8, bg, CIRCLE, 0.45),
+      shape(88, 392, 8, 8, bg, CIRCLE, 0.3),
+      // Right-canvas crisp footer metadata hairline
+      shape(342, 496, 598, 2, surface),
+      shape(342, 496, 76, 2, primary),
+      shape(908, 493, 8, 8, accent, CIRCLE, 0.9),
+      shape(924, 493, 8, 8, primary, CIRCLE, 0.45),
+    ]
+    case 'topband': return [
+      shape(0, 0, W, 178, primary),
+      shape(0, 172, W, 6, accent),
+      shape(785, -104, 272, 272, bg, CIRCLE, 0.1),
+      // Top-left minimal chrome dots
+      shape(70, 34, 8, 8, accent, CIRCLE, 0.95),
+      shape(86, 34, 8, 8, bg, CIRCLE, 0.5),
+      shape(102, 34, 8, 8, bg, CIRCLE, 0.3),
+      // Top-right translucent metric preview card inside header
+      rshape(640, 36, 296, 104, 12, bg, 0.16),
+      rshape(662, 56, 84, 8, 4, accent, 0.95),
+      rshape(662, 74, 124, 6, 3, bg, 0.48),
+      rshape(662, 90, 96, 6, 3, bg, 0.3),
+      // 3 mini vertical chart columns
+      rshape(838, 84, 18, 38, 4, bg, 0.52),
+      rshape(864, 64, 18, 58, 4, accent, 0.92),
+      rshape(890, 74, 18, 48, 4, bg, 0.78),
+      // Crisp footer metadata rule
+      shape(70, 502, 866, 2, surface),
+      shape(70, 502, 88, 2, accent),
+    ]
+    case 'corner': return [
+      // Layered concentric top-right arcs/orbs
+      shape(624, -176, 468, 468, surface, CIRCLE, 0.8),
+      shape(696, -138, 364, 364, primary, CIRCLE),
+      shape(756, -78, 244, 244, bg, CIRCLE, 0.16),
+      shape(642, 224, 68, 68, accent, CIRCLE, 0.92),
+      // Subtle lower-right companion orb
+      shape(816, 336, 146, 146, surface, CIRCLE, 0.8),
+      shape(862, 382, 54, 54, primary, CIRCLE, 0.22),
+      shape(880, 400, 18, 18, accent, CIRCLE, 0.9),
+      // Bottom-left accent corner arc
+      shape(-54, H - 54, 108, 108, accent, CIRCLE, 0.85),
+      // Bottom metadata rule
+      shape(64, 502, 496, 2, surface),
+      shape(64, 502, 68, 2, primary),
+    ]
+    case 'circles': return [
+      // Concentric orbital rings on right
+      shape(620, 82, 334, 334, surface, CIRCLE),
+      shape(660, 122, 254, 254, bg, CIRCLE),
+      shape(684, 146, 206, 206, surface, CIRCLE, 0.72),
+      shape(716, 178, 142, 142, primary, CIRCLE, 0.14),
+      // Primary & accent orbital spheres
+      shape(790, 52, 134, 134, primary, CIRCLE, 0.95),
+      shape(838, 100, 38, 38, bg, CIRCLE, 0.18),
+      shape(636, 334, 92, 92, accent, CIRCLE, 0.92),
+      shape(666, 364, 32, 32, bg, CIRCLE, 0.2),
+      // Satellite nodes
+      shape(920, 268, 22, 22, primary, CIRCLE, 0.55),
+      shape(630, 146, 16, 16, accent, CIRCLE, 0.7),
+      // Bottom metadata rule
+      shape(64, 502, 480, 2, surface),
+      shape(64, 502, 64, 2, accent),
+    ]
+    case 'frame': return [
+      // Subtle outer hairline frame
+      shape(22, 22, W - 44, 2, primary, RECT, 0.28),
+      shape(22, H - 24, W - 44, 2, primary, RECT, 0.28),
+      shape(22, 22, 2, H - 44, primary, RECT, 0.28),
+      shape(W - 24, 22, 2, H - 44, primary, RECT, 0.28),
+      // Crisp corner framing L-marks
+      shape(20, 20, 40, 4, primary), shape(20, 20, 4, 40, primary),
+      shape(W - 60, 20, 40, 4, primary), shape(W - 24, 20, 4, 40, primary),
+      shape(20, H - 24, 40, 4, primary), shape(20, H - 60, 4, 40, primary),
+      shape(W - 60, H - 24, 40, 4, accent), shape(W - 24, H - 60, 4, 40, accent),
+      // Structural right-side bento accent card
+      rshape(624, 96, 314, 174, 14, surface),
+      rshape(646, 118, 92, 10, 5, primary),
+      rshape(646, 140, 148, 6, 3, primary, 0.25),
+      rshape(646, 156, 112, 6, 3, primary, 0.16),
+      // Mini bar accent inside top bento tile
+      rshape(840, 204, 18, 44, 4, primary, 0.35),
+      rshape(866, 184, 18, 64, 4, accent),
+      rshape(892, 194, 18, 54, 4, primary),
+      // Bottom-left bento highlight tile
+      rshape(624, 286, 148, 178, 14, primary),
+      shape(648, 310, 40, 40, accent, CIRCLE, 0.92),
+      rshape(648, 376, 98, 8, 4, bg, 0.65),
+      rshape(648, 394, 72, 6, 3, bg, 0.35),
+      // Bottom-right bento surface tile
+      rshape(790, 286, 148, 178, 14, surface),
+      rshape(812, 312, 54, 10, 5, accent),
+      rshape(812, 344, 104, 8, 4, primary, 0.32),
+      rshape(812, 364, 84, 8, 4, primary, 0.22),
+      rshape(812, 384, 96, 8, 4, primary, 0.16),
+      // Left footer rule
+      shape(64, 496, 504, 2, surface),
+      shape(64, 496, 68, 2, primary),
+    ]
+    case 'diagonal': return [
+      // Layered asymmetric diagonal wedges on right (kept strictly right of x=560)
+      shape(W - 440, 0, 440, H, surface, TRI),
+      shape(W - 392, 0, 392, H, primary, TRI),
+      shape(W - 196, H - 252, 196, 252, accent, TRI, 0.92),
+      // Clean translucent architectural accents strictly inside the primary wedge
+      rshape(846, 274, 118, 10, 5, bg, 0.24),
+      rshape(874, 296, 90, 8, 4, bg, 0.16),
+      shape(908, 174, 46, 46, bg, CIRCLE, 0.16),
+      // Crisp footer metadata rule
+      shape(64, 502, 446, 2, surface),
+      shape(64, 502, 76, 2, primary),
+    ]
+    case 'underline': return [
+      // Left vertical accent edge strip
+      shape(0, 0, 14, H, primary),
+      shape(0, 0, 14, 148, accent),
+      // Right asymmetric editorial accent card
+      rshape(648, 92, 292, 378, 16, surface),
+      rshape(672, 116, 244, 132, 10, primary),
+      shape(838, 132, 62, 62, bg, CIRCLE, 0.16),
+      rshape(692, 206, 78, 8, 4, accent, 0.95),
+      rshape(692, 222, 126, 5, 2.5, bg, 0.42),
+      // 3 structured metric rows in lower card
+      shape(672, 282, 12, 12, accent, CIRCLE),
+      rshape(696, 283, 180, 10, 5, primary, 0.35),
+      rshape(696, 301, 116, 6, 3, primary, 0.18),
+      shape(672, 340, 12, 12, primary, CIRCLE),
+      rshape(696, 341, 146, 10, 5, primary, 0.35),
+      rshape(696, 359, 98, 6, 3, primary, 0.18),
+      shape(672, 398, 12, 12, accent, CIRCLE),
+      rshape(696, 399, 204, 10, 5, primary, 0.35),
+      rshape(696, 417, 132, 6, 3, primary, 0.18),
+      // Crisp footer metadata rule
+      shape(64, 502, 520, 2, surface),
+      shape(64, 502, 72, 2, primary),
+    ]
+    case 'dots': return [
+      // Top-right 5x5 dot grid matrix
+      ...Array.from({ length: 25 }, (_, k) =>
+        shape(792 + (k % 5) * 28, 34 + Math.floor(k / 5) * 28, 8, 8, k % 4 ? primary : accent, CIRCLE, k % 3 ? 0.7 : 0.95)
+      ),
+      // Right structural bento accent card with corner marks
+      rshape(624, 126, 312, 336, 16, surface),
+      shape(616, 118, 28, 4, primary), shape(616, 118, 4, 28, primary),
+      shape(916, 466, 28, 4, accent), shape(940, 442, 4, 28, accent),
+      // 2x2 mini grid tiles inside card
+      rshape(648, 150, 124, 104, 10, bg),
+      rshape(664, 168, 44, 8, 4, primary),
+      rshape(664, 186, 86, 6, 3, primary, 0.25),
+      rshape(664, 200, 66, 6, 3, primary, 0.16),
+      rshape(788, 150, 124, 104, 10, primary),
+      shape(806, 168, 28, 28, accent, CIRCLE, 0.92),
+      rshape(806, 212, 76, 7, 3.5, bg, 0.65),
+      // Bottom metric strip inside card
+      rshape(648, 274, 264, 164, 10, bg),
+      rshape(668, 298, 224, 10, 5, surface),
+      rshape(668, 298, 164, 10, 5, primary),
+      rshape(668, 334, 224, 10, 5, surface),
+      rshape(668, 334, 118, 10, 5, accent),
+      rshape(668, 370, 224, 10, 5, surface),
+      rshape(668, 370, 192, 10, 5, primary, 0.72),
+      // Footer metadata rule
+      shape(64, 502, 504, 2, surface),
+      shape(64, 502, 64, 2, primary),
+      shape(136, 499, 8, 8, accent, CIRCLE),
+    ]
+    case 'split': return [
+      // Right surface split panel + center divider
+      shape(W / 2, 0, W / 2, H, surface),
+      shape(W / 2, 0, 8, H, primary),
+      shape(W / 2, 146, 8, 92, accent),
+      // Modern layered preview card in right half
+      rshape(564, 102, 372, 358, 16, bg),
+      rshape(590, 130, 112, 12, 6, primary),
+      rshape(842, 130, 68, 12, 6, accent),
+      shape(590, 164, 320, 2, surface),
+      // 3 metric progress rows
+      shape(590, 194, 14, 14, primary, CIRCLE),
+      rshape(616, 195, 294, 12, 6, surface),
+      rshape(616, 195, 212, 12, 6, primary),
+      rshape(616, 216, 134, 6, 3, surface),
+      shape(590, 252, 14, 14, accent, CIRCLE),
+      rshape(616, 253, 294, 12, 6, surface),
+      rshape(616, 253, 158, 12, 6, accent),
+      rshape(616, 274, 98, 6, 3, surface),
+      shape(590, 310, 14, 14, primary, CIRCLE),
+      rshape(616, 311, 294, 12, 6, surface),
+      rshape(616, 311, 252, 12, 6, primary, 0.75),
+      rshape(616, 332, 166, 6, 3, surface),
+      // Bottom twin KPI tiles
+      rshape(590, 378, 150, 56, 8, surface),
+      rshape(608, 396, 64, 8, 4, primary),
+      rshape(608, 412, 96, 6, 3, primary, 0.3),
+      rshape(760, 378, 150, 56, 8, surface),
+      rshape(778, 396, 56, 8, 4, accent),
+      rshape(778, 412, 88, 6, 3, primary, 0.3),
+      // Left footer rule
+      shape(54, 502, 410, 2, surface),
+      shape(54, 502, 60, 2, primary),
+    ]
+    case 'minimal': return [
+      // Top Swiss hairline + anchor
+      shape(64, 42, W - 128, 2, surface),
+      shape(64, 42, 74, 2, primary),
+      // Vertical architectural divider
+      shape(672, 92, 2, 378, surface),
+      // Clean asymmetric right accent block
+      rshape(704, 114, 232, 334, 12, surface),
+      rshape(704, 114, 232, 10, 5, primary),
+      rshape(732, 152, 36, 36, 8, accent),
+      rshape(732, 212, 168, 8, 4, primary, 0.55),
+      rshape(732, 232, 132, 6, 3, primary, 0.28),
+      rshape(732, 248, 152, 6, 3, primary, 0.18),
+      shape(844, 344, 68, 68, primary, CIRCLE, 0.16),
+      shape(867, 367, 22, 22, accent, CIRCLE, 0.92),
+      // Bottom metadata rule
+      shape(64, H - 52, W - 128, 2, primary),
+      shape(W - 144, H - 52, 80, 2, accent),
+    ]
+  }
+  return []
+}
+
 // decoration per motif: behind the text (first in the element list); `kind` lets covers be bolder than content pages
 const decor = (st, kind) => {
-  const { primary, accent, surface } = st.palette, big = kind === 'cover' || kind === 'end' || kind === 'transition'
+  if (kind === 'cover') return coverDecor(st)
+  const { primary, accent, surface } = st.palette, big = kind === 'end' || kind === 'transition'
   switch (st.motif) {
     case 'sidebar': return [shape(0, 0, big ? 300 : 24, H, primary)]
     case 'topband': return big ? [shape(0, 0, W, 190, primary)] : [shape(0, 0, W, 16, primary)]
@@ -79,6 +347,16 @@ const decor = (st, kind) => {
 
 // where text may go on this style's page (decorations kept clear)
 const area = (st, kind) => {
+  if (kind === 'cover') {
+    if (st.motif === 'sidebar') return { x: 332, y: 60, w: 608, h: H - 120 }
+    if (st.motif === 'topband') return { x: 60, y: 210, w: W - 120, h: H - 250 }
+    if (st.motif === 'split') return { x: 44, y: 60, w: 432, h: H - 120 }
+    if (st.motif === 'diagonal') return { x: 54, y: 60, w: 500, h: H - 120 }
+    if (st.motif === 'circles' || st.motif === 'corner') return { x: 54, y: 60, w: 520, h: H - 120 }
+    if (st.motif === 'frame' || st.motif === 'dots') return { x: 54, y: 60, w: 530, h: H - 120 }
+    if (st.motif === 'underline') return { x: 54, y: 60, w: 550, h: H - 120 }
+    return { x: 54, y: 60, w: 576, h: H - 120 }
+  }
   const big = kind !== 'content' && kind !== 'contents'
   if (st.motif === 'sidebar') return big ? { x: 340, y: 60, w: W - 400, h: H - 120 } : { x: 70, y: 40, w: W - 120, h: H - 80 }
   if (st.motif === 'topband') return big ? { x: 60, y: 220, w: W - 120, h: H - 260 } : { x: 60, y: 46, w: W - 120, h: H - 86 }
@@ -90,6 +368,12 @@ const area = (st, kind) => {
 
 // text colour on the cover/section area: dark themes and the top band need light text over primary-coloured blocks
 const onBg = st => st.palette.text
+const onFill = hex => {
+  const cw = contrast('#ffffff', hex), cd = contrast('#0f172a', hex)
+  if (cw >= 4.5 && cw >= cd) return '#ffffff'
+  if (cd >= 4.5) return '#0f172a'
+  return contrast('#ffffff', hex) >= contrast('#000000', hex) ? '#ffffff' : '#000000'
+}
 
 const page = (st, type, elements) => ({ id: id(), type, background: { type: 'solid', color: st.palette.bg }, elements })
 
@@ -102,12 +386,27 @@ const titleBlock = (st, a, value, size = 30) => {
 
 // ---- page builders ------------------------------------------------------------------------------------------------
 const cover = (st, v) => {
-  const a = area(st, 'cover'), [hf, bf] = st.fonts, { muted, primary } = st.palette
-  const top = v ? a.y + a.h / 2 - 80 : a.y + 40
-  return page(st, 'cover', [...decor(st, 'cover'),
-    text('title', a.x, top, a.w, 110, 'Presentation title', { size: a.w < 500 ? 38 : 44, color: onBg(st), font: hf, bold: true }),
-    ...(st.motif === 'underline' ? [shape(a.x, top + 116, 120, 8, primary)] : []),
-    text('content', a.x, top + 136, a.w, 60, 'A one-line subtitle for this presentation', { size: 20, color: muted, font: bf }),
+  const a = area(st, 'cover'), [hf, bf] = st.fonts, { muted, primary, accent } = st.palette
+  const top = st.motif === 'topband' ? (v ? 268 : 258) : (v ? 210 : 182)
+  const eyebrowY = top - 44
+  const pillX = a.x + 10
+  const pillW = 136
+  const pillH = 28
+  const kicker = EYEBROW_LABEL[st.palette.category] || EYEBROW_LABEL[st.palette.mood] || 'KEYNOTE'
+  const dividerY = top + 104
+  const dividerW = st.motif === 'underline' ? 108 : 64
+  return page(st, 'cover', [
+    ...decor(st, 'cover'),
+    // Eyebrow pill/kicker styled in palette accent with WCAG >= 4.5 text contrast
+    rshape(pillX, eyebrowY, pillW, pillH, 14, accent, undefined, 'cover-eyebrow-bg'),
+    text('', pillX, eyebrowY, pillW, pillH, kicker, { size: 12, color: onFill(accent), font: hf, bold: true, align: 'center', inset: [6, 8, 6, 8], wordSpace: 1.5, name: 'cover-eyebrow-text' }),
+    // Main title (textType: 'title' preserved)
+    text('title', a.x, top, a.w, 96, 'Presentation title', { size: a.w < 500 ? 38 : 44, color: onBg(st), font: hf, bold: true }),
+    // Accent divider rule between title & subtitle
+    rshape(pillX, dividerY, dividerW, st.motif === 'underline' ? 6 : 4, 3, st.motif === 'underline' ? primary : accent),
+    ...(st.motif === 'underline' ? [rshape(pillX + dividerW + 8, dividerY, 24, 6, 3, accent)] : []),
+    // Subtitle (textType: 'content' preserved for useAIPPT + buildNativeVectorDeck)
+    text('content', a.x, dividerY + 20, a.w, 60, 'A one-line subtitle for this presentation', { size: 20, color: muted, font: bf }),
   ])
 }
 

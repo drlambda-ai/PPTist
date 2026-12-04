@@ -5751,8 +5751,13 @@ onMounted(() => {
               // Leave keys empty so initial sync/flush publishes slide snapshots to ChatSlide (Scripts/Share/reload)
               s.synced = { keys: [], urls: {} }
               opened = true
-              save()
               builtNative = true
+              save()
+              // Persist deck.json immediately instead of waiting for the 2s debounce timer,
+              // and kick off initial ChatSlide parsed_slides sync asynchronously (non-blocking)
+              await saveNow().catch(() => undefined)
+              clearTimeout(syncTimer)
+              void syncToChatSlide().catch(() => undefined)
             }
           }
           catch {
