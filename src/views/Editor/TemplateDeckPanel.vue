@@ -4876,24 +4876,24 @@ const deckTurn = async (text: string): Promise<void> => {
     // 4" ended with "slide 4 still needs to be deleted" (3 of 16 runs, 2026-11-19; the old build 0 of 16). Not after a
     // failed step, a question or an offer; never for a not_done that is only a part that does not apply
     // pages only (a deletion, a new page): a picture or text named as skipped sent the router back to undo the right one
-    let skipped = (calls.find((c: any) => c.action === 'finish')?.args?.skipped_tools || []).map(String).filter((x: string) => ['delete_pages', 'add_page'].includes(x))
+    let skipped = (calls.find((c: any) => c.action === 'finish')?.args?.skipped_tools || []).map(String).filter((x: string) => ['delete_pages', 'add_page', 'add_diagram'].includes(x))
     // the router also finished with nothing listed while a part was never done ("... and delete slide 4": 2 of 16 runs,
     // 2026-11-19): a separate small check reads the message and the steps once, before the message ends
     if (!work.length && !skipped.length && !leftNudged && done.length && !failed && !askedThisTurn && (!s.pending || s.pending.offer)) {
       const r = await fetch('/api/tools/ask_json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ instruction:
         `A user asked a slide editor: ${JSON.stringify(text.slice(0, 3000))}\nThe steps the editor ran: ${JSON.stringify(done.map((d: string) => d.slice(0, 300)))}\n`
-        + 'Only three kinds of part count: deleting a page the user named (delete_pages), adding a new page they asked for (add_page: a conclusion, a sources page, "add a slide about X"), or another explicitly numbered page the user named that received zero steps yet (edit_page, only when an explicit page number like "slide 10" has no step at all; NEVER list a second tweak or picture change on a page that already ran a step). '
-        + 'JSON {"missing": [{"tool": "delete_pages" or "add_page" or "edit_page", "part": "the part, in the user\'s words"}]}; [] when there is none.' }) }).catch(() => null)
+        + 'Only three kinds of part count: deleting a page the user named (delete_pages), adding a new page they asked for (add_page: a conclusion, a sources page, "add a slide about X"; add_diagram: a requested flowchart, cycle, pyramid, hub-and-spoke, or 2x2 matrix diagram slide), or another explicitly numbered page the user named that received zero steps yet (edit_page, only when an explicit page number like "slide 10" has no step at all; NEVER list a second tweak or picture change on a page that already ran a step). '
+        + 'JSON {"missing": [{"tool": "delete_pages" or "add_page" or "add_diagram" or "edit_page", "part": "the part, in the user\'s words"}]}; [] when there is none.' }) }).catch(() => null)
       // pages only (or an untouched explicitly numbered page): asked about every kind of part, it read "remove the barista photo, put a café photo" as two and the
       // router undid the right picture (2 of 4 runs, 2026-11-19)
-      const missing = r?.ok ? ((await r.json().catch(() => ({})))?.missing || []).filter((m: any) => ['delete_pages', 'add_page', 'edit_page'].includes(m?.tool) && m?.part) : []
+      const missing = r?.ok ? ((await r.json().catch(() => ({})))?.missing || []).filter((m: any) => ['delete_pages', 'add_page', 'add_diagram', 'edit_page'].includes(m?.tool) && m?.part) : []
       skipped = missing.map((m: any) => `${m.tool} (${String(m.part).slice(0, 120)})`)
     }
     if (!work.length && skipped.length && !leftNudged && done.length && !failed && !askedThisTurn && (!s.pending || s.pending.offer)) {
       leftNudged = true
       // a page the message asks for and no step added yet is room for one more: "add 2-3 more pages ... and at last a
       // conclusion & bibliography" declared 3, and the conclusion was refused as one page too many (2026-11-20)
-      const morePages = skipped.filter((x: string) => x.startsWith('add_page')).length
+      const morePages = skipped.filter((x: string) => x.startsWith('add_page') || x.startsWith('add_diagram')).length
       if (morePages && pagesWanted >= 0) pagesWanted = Math.max(pagesWanted, created() + morePages)
       done.push(`not finished: you said you have not yet called ${skipped.slice(0, 5).join(', ')} for a part the user asked for. Call it now for that part (call delete_pages itself, it shows its own confirmation; never ask_user about a deletion); never for anything they did not ask for.`)
       continue

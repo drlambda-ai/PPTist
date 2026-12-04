@@ -396,7 +396,8 @@ const parseCssPx = (raw: string | undefined): number => {
 
 /**
  * Set every slide to a clean solid #ffffff background, strip purely decorative full-bleed
- * background images and empty background-only shapes, and restore readable text contrast.
+ * background images and empty background-only shapes, lighten neutral dark card shapes on
+ * dark decks, and restore readable text contrast.
  */
 export const cleanSlidesToWhiteCanvas = (
   slides: Slide[],
@@ -412,6 +413,36 @@ export const cleanSlidesToWhiteCanvas = (
   const isFullBleedBgImage = (el: any) =>
     el.type === 'image'
     && (el.isBackground === true || Number(el.width || 0) * Number(el.height || 0) >= 0.8 * canvasArea)
+  const isNeutralDarkCardShape = (el: any) => {
+    if (el.type !== 'shape' || el.gradient || el.pattern) return false
+    if (!isVisibleColor(el.fill, 0.5)) return false
+    const area = Number(el.width || 0) * Number(el.height || 0)
+    if (area < 0.03 * canvasArea || area > 0.7 * canvasArea) return false
+    const color = tinycolor(el.fill)
+    return color.isValid() && color.isDark() && color.toHsl().s <= 0.25
+  }
+  const isDarkSlide = (slide: Slide): boolean => {
+    const bgColor = solidOrGradientColor(slide.background)
+    if (bgColor && tinycolor(bgColor).isDark()) return true
+    const els = (slide.elements || []) as any[]
+    if (els.some((el: any) => {
+      if (!isDecorativeBgShape(el)) return false
+      if (el.gradient && Array.isArray(el.gradient.colors) && el.gradient.colors.length) {
+        const first = el.gradient.colors[0]?.color
+        return isVisibleColor(first, 0.5) && tinycolor(first).isDark()
+      }
+      return !el.pattern && isVisibleColor(el.fill, 0.5) && tinycolor(el.fill).isDark()
+    })) return true
+    const hasBgImage = slide.background?.type === 'image' || els.some(isFullBleedBgImage)
+    if (!hasBgImage) return false
+    return els.some((el: any, idx: number) => {
+      if (el.type !== 'text' || isVisibleColor(el.fill, 0.5) || !elementPlainText(el)) return false
+      if (surfaceBehindElement(el, els.slice(0, idx + 1), '', () => false) !== '') return false
+      const { color } = extractTextStyle(el)
+      return isVisibleColor(color, 0.5) && tinycolor(color).isLight()
+    })
+  }
+  const deckIsDark = nextSlides.some(isDarkSlide)
 
   for (const slide of nextSlides) {
     const els = (slide.elements || []) as any[]
@@ -442,29 +473,47 @@ export const cleanSlidesToWhiteCanvas = (
       keptElements.push(el)
     }
 
+    const lightenedCards = new Set<any>()
+    if (deckIsDark) {
+      for (const el of keptElements) {
+        if (!isNeutralDarkCardShape(el)) continue
+        el.fill = '#f8fafc'
+        if (el.outline && (el.outline.width === undefined || el.outline.width > 0)) {
+          el.outline = {
+            ...el.outline,
+            color: '#e2e8f0',
+          }
+        }
+        lightenedCards.add(el)
+      }
+    }
+
     for (let i = 0; i < keptElements.length; i++) {
       const el = keptElements[i]
       if (el.type === 'text' || (el.type === 'shape' && el.text)) {
         const surface = surfaceBehindElement(el, keptElements.slice(0, i + 1), '#ffffff', () => false)
         if (!surface || !isVisibleColor(surface, 0.6)) continue
+        const onLightenedCard = lightenedCards.has(el)
+          || (lightenedCards.size > 0 && surface === '#f8fafc')
+        const preferredText = onLightenedCard ? '#1e293b' : '#333333'
         if (el.type === 'text') {
-          const currentDefault = el.defaultColor || '#333333'
-          const fixedDefault = ensureReadableOnSurface(currentDefault, surface, '#333333')
-          if (el.defaultColor || fixedDefault !== '#333333' || surface === '#ffffff') {
+          const currentDefault = el.defaultColor || preferredText
+          const fixedDefault = ensureReadableOnSurface(currentDefault, surface, preferredText)
+          if (el.defaultColor || fixedDefault !== preferredText || surface === '#ffffff' || onLightenedCard) {
             el.defaultColor = fixedDefault
           }
           if (el.content) {
-            el.content = replaceInlineColors(el.content, c => ensureReadableOnSurface(c, surface, '#333333'))
+            el.content = replaceInlineColors(el.content, c => ensureReadableOnSurface(c, surface, preferredText))
           }
         }
         else if (el.text) {
-          const currentDefault = el.text.defaultColor || '#333333'
-          const fixedDefault = ensureReadableOnSurface(currentDefault, surface, '#333333')
-          if (el.text.defaultColor || fixedDefault !== '#333333' || surface === '#ffffff') {
+          const currentDefault = el.text.defaultColor || preferredText
+          const fixedDefault = ensureReadableOnSurface(currentDefault, surface, preferredText)
+          if (el.text.defaultColor || fixedDefault !== preferredText || surface === '#ffffff' || onLightenedCard) {
             el.text.defaultColor = fixedDefault
           }
           if (el.text.content) {
-            el.text.content = replaceInlineColors(el.text.content, c => ensureReadableOnSurface(c, surface, '#333333'))
+            el.text.content = replaceInlineColors(el.text.content, c => ensureReadableOnSurface(c, surface, preferredText))
           }
         }
       }

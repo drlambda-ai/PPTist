@@ -19,6 +19,7 @@ const built = await build({
 const {
   applyCopiedPageStyle,
   canResolveOwnImages,
+  cleanSlidesToWhiteCanvas,
   fixSlideThemeContrast,
   matchesTextScope,
   pickDominantFont,
@@ -525,4 +526,132 @@ test('applyCopiedPageStyle strips full-slide shape tint overlays and resolveUnke
   // One content picture and it is kept -> falls back to background 0
   assert.equal(resolveUnkeptContentImage(1, new Set([1]), () => true), 0)
   assert.equal(resolveUnkeptContentImage(0, new Set(), () => true), -1)
+})
+
+test('cleanSlidesToWhiteCanvas lightens neutral dark card shapes on dark decks while preserving accents, badges, charts and photos', () => {
+  const darkDeck = [
+    {
+      id: 'dark-slide',
+      background: { type: 'solid', color: '#18181b' },
+      elements: [
+        // Outlined neutral dark card (14.4% area) with overlaid white text
+        {
+          id: 'card-bg',
+          type: 'shape',
+          left: 40,
+          top: 100,
+          width: 280,
+          height: 290,
+          fill: '#27272a',
+          outline: { style: 'solid', width: 1, color: '#3f3f46' },
+        },
+        {
+          id: 'card-overlay-text',
+          type: 'text',
+          left: 60,
+          top: 120,
+          width: 240,
+          height: 120,
+          defaultColor: '#ffffff',
+          content: '<p><span style="color: #f8fafc;">Revenue Growth</span></p>',
+        },
+        // Unoutlined neutral dark card shape with embedded white text (10.7% area)
+        {
+          id: 'card-embedded',
+          type: 'shape',
+          left: 340,
+          top: 100,
+          width: 260,
+          height: 230,
+          fill: '#1e1e2e',
+          text: {
+            type: 'content',
+            defaultColor: '#ffffff',
+            content: '<p><span style="color: #e2e8f0;">Embedded card copy</span></p>',
+          },
+        },
+        // Bright saturated accent card (blue, hsl.s > 0.25) -> stays untouched
+        {
+          id: 'accent-card',
+          type: 'shape',
+          left: 620,
+          top: 100,
+          width: 260,
+          height: 230,
+          fill: '#1d4ed8',
+          outline: { style: 'solid', width: 1, color: '#3b82f6' },
+          text: {
+            type: 'content',
+            defaultColor: '#ffffff',
+            content: '<p><span style="color: #ffffff;">Accent KPI</span></p>',
+          },
+        },
+        // Small neutral dark pill badge (< 3% area: 90x32 = 2880 / 562500 = 0.51%) -> stays untouched
+        {
+          id: 'small-badge',
+          type: 'shape',
+          left: 40,
+          top: 30,
+          width: 90,
+          height: 32,
+          fill: '#262626',
+          text: {
+            type: 'content',
+            defaultColor: '#ffffff',
+            content: '<p>NEW</p>',
+          },
+        },
+        // Chart and content photo -> untouched
+        { id: 'chart1', type: 'chart', left: 620, top: 350, width: 260, height: 150, fill: '#27272a', textColor: '#ffffff' },
+        { id: 'photo1', type: 'image', left: 40, top: 410, width: 180, height: 110, src: 'https://example.com/p.jpg' },
+      ],
+    },
+  ]
+
+  const cleaned = cleanSlidesToWhiteCanvas(darkDeck, 1000, 562.5)
+  const els = cleaned[0].elements
+  const byId = Object.fromEntries(els.map(e => [e.id, e]))
+
+  assert.equal(cleaned[0].background.color, '#ffffff')
+  // Neutral dark cards lightened to #f8fafc
+  assert.equal(byId['card-bg'].fill, '#f8fafc')
+  assert.equal(byId['card-bg'].outline?.color, '#e2e8f0')
+  assert.equal(byId['card-overlay-text'].defaultColor, '#1e293b')
+  assert.ok(byId['card-overlay-text'].content.includes('#1e293b'))
+
+  assert.equal(byId['card-embedded'].fill, '#f8fafc')
+  assert.equal(byId['card-embedded'].outline, undefined)
+  assert.equal(byId['card-embedded'].text.defaultColor, '#1e293b')
+  assert.ok(byId['card-embedded'].text.content.includes('#1e293b'))
+
+  // Brightly colored accent card, small badge, chart fill, photo all untouched
+  assert.equal(byId['accent-card'].fill, '#1d4ed8')
+  assert.equal(byId['accent-card'].outline?.color, '#3b82f6')
+  assert.equal(byId['accent-card'].text.defaultColor, '#ffffff')
+  assert.equal(byId['small-badge'].fill, '#262626')
+  assert.equal(byId['chart1'].fill, '#27272a')
+  assert.equal(byId['photo1'].src, 'https://example.com/p.jpg')
+
+  // Already-light deck keeps deliberate neutral dark card untouched
+  const lightDeck = [
+    {
+      id: 'light-slide',
+      background: { type: 'solid', color: '#ffffff' },
+      elements: [
+        {
+          id: 'intentional-dark',
+          type: 'shape',
+          left: 40,
+          top: 100,
+          width: 280,
+          height: 260,
+          fill: '#262626',
+          text: { type: 'content', defaultColor: '#ffffff', content: '<p>Highlight</p>' },
+        },
+      ],
+    },
+  ]
+  const cleanedLight = cleanSlidesToWhiteCanvas(lightDeck, 1000, 562.5)
+  assert.equal(cleanedLight[0].elements[0].fill, '#262626')
+  assert.equal(cleanedLight[0].elements[0].text.defaultColor, '#ffffff')
 })

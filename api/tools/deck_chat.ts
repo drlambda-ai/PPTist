@@ -654,7 +654,7 @@ Rules:
    What this editor can do, by any wording: rewrite, shorten, expand, translate any text; fonts, sizes, colours, bold,
    alignment; move, resize, rotate, flip, crop, round, fade, blur or recolour pictures (edit_page); new, stock, AI, Wikimedia or
    attached pictures; logos and footers on every page (edit_all_pages or add_image); backgrounds, themes, slide size;
-   flowcharts, trees, timelines, Gantt charts and other diagrams from shapes (edit_page or add_page with hard true);
+   trees, timelines, Gantt charts and other diagrams from shapes (edit_page or add_page with hard true);
    charts and tables with sourced data; handouts, summaries and cheat sheets as new pages; citations from web or papers;
    speaker notes; transitions and animations; add, delete, copy, move, merge, split pages; attached PDF, Word, Excel and
    images; links and YouTube; download PPTX, PDF, images; share; video and voice (open_step video).
