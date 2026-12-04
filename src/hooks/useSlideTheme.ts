@@ -137,7 +137,7 @@ export default () => {
                   fontColorValues.push({ area: area / cellCount * percent, value: cell.style?.color })
                 }
                 if (cell.style?.fontname) {
-                  fontColorValues.push({ area: area / cellCount * percent, value: cell.style?.fontname })
+                  fontNameValues.push({ area: area / cellCount * percent, value: cell.style.fontname })
                 }
               }
             }
@@ -421,6 +421,7 @@ export default () => {
 
   return {
     getSlidesThemeStyles,
+    setSlideTheme,
     applyPresetTheme,
     applyThemeToAllSlides,
     applyFontToAllSlides,

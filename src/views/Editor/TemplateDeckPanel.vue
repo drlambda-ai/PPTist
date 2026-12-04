@@ -397,7 +397,45 @@ const say = (role: 'user' | 'assistant', text: string) => {
     if (messagesRef.value) messagesRef.value.scrollTop = messagesRef.value.scrollHeight 
   })
 }
-const { applyPresetTheme } = useSlideTheme()
+const { applyPresetTheme, setSlideTheme } = useSlideTheme()
+const isDefaultWhite = (c?: string) => {
+  if (!c || !c.trim()) return true
+  const tc = tinycolor(c)
+  return tc.isValid() && tc.getAlpha() >= 0.5 && tc.toHexString().toLowerCase() === '#ffffff'
+}
+const dominantNonWhiteSolidBg = (list: Slide[]) => {
+  if (!list.length) return ''
+  const counts = new Map<string, number>()
+  let nonWhiteCount = 0
+  for (const sl of list) {
+    const bg = sl.background
+    if (bg?.type === 'solid' && bg.color) {
+      const tc = tinycolor(bg.color)
+      if (tc.isValid() && tc.getAlpha() >= 0.5) {
+        const hex = tc.toHexString().toLowerCase()
+        if (hex !== '#ffffff') {
+          nonWhiteCount += 1
+          counts.set(hex, (counts.get(hex) || 0) + 1)
+        }
+      }
+    }
+  }
+  if (nonWhiteCount < list.length / 2) return ''
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]
+  return top && top[1] >= nonWhiteCount / 2 ? top[0] : ''
+}
+const healThemeFromSlides = (list: Slide[], savedTheme?: { backgroundColor?: string; fontColor?: string } | null) => {
+  if (!isDefaultWhite(savedTheme?.backgroundColor)) return
+  const dominantBg = dominantNonWhiteSolidBg(list)
+  if (!dominantBg) return
+  const currentFontColor = savedTheme?.fontColor || theme.value.fontColor
+  slidesStore.setTheme({
+    backgroundColor: dominantBg,
+    ...(tinycolor.readability(currentFontColor, dominantBg) < 2.5
+      ? { fontColor: tinycolor.mostReadable(dominantBg, ['#ffffff', '#333333']).toHexString() }
+      : {}),
+  })
+}
 // a new background colour replaces the page's full-slide picture: hidden, kept for undo. Faded to 12% its painted
 // patches still showed ("there are still orange patches, remove them", "still not a uniform white", "dark grey on all"
 // with the capsules left: 6 turns of 3 users, 2026-11-17..18)
@@ -1729,7 +1767,28 @@ const generatePage = async (text: string, instruction: string, at: number, count
   const n = slides.value.length
   AIPPT((await api.getMockData('template_1')).slides, items) // appends at the end (an item with 5+ points may split in 2)
   const list = [...slides.value]
-  list.splice(at, 0, ...list.splice(n))
+  const existing = list.slice(0, n)
+  const added = list.splice(n)
+  const domBg = dominantNonWhiteSolidBg(existing)
+  const activeBg = domBg || (!isDefaultWhite(theme.value.backgroundColor) ? theme.value.backgroundColor : '')
+  if (activeBg && tinycolor(activeBg).isValid()) {
+    const readableFont = tinycolor.readability(theme.value.fontColor, activeBg) >= 2.5
+      ? theme.value.fontColor
+      : tinycolor.mostReadable(activeBg, ['#ffffff', '#333333']).toHexString()
+    for (const newSlide of added) {
+      setSlideTheme(newSlide, {
+        background: activeBg,
+        fontColor: readableFont,
+        fontname: theme.value.fontName,
+        colors: theme.value.themeColors,
+      })
+      for (const patch of fixSlideThemeContrast(newSlide, readableFont, isBand, elText)) {
+        const idx = newSlide.elements.findIndex(e => e.id === patch.id)
+        if (idx >= 0) newSlide.elements[idx] = { ...newSlide.elements[idx], ...patch.props } as any
+      }
+    }
+  }
+  list.splice(at, 0, ...added)
   slidesStore.setSlides(list)
   return true
 }
@@ -1887,14 +1946,33 @@ Material: ${material().slice(0, 12000)}` }),
   const page = slides.value[index + 1]
   const body: any = page.elements.find((e: any) => e.type === '__cards')
   const gap = W * 0.02, cw = (body.width - gap * (cols - 1)) / cols, ch = (body.height - gap * (rows - 1)) / rows
+  const pageBgRaw = page.background?.type === 'solid' && page.background.color
+    ? page.background.color
+    : (page.background?.type === 'gradient' && page.background.gradient?.colors?.[0]?.color
+        ? page.background.gradient.colors[0].color
+        : theme.value.backgroundColor)
+  const bgTc = tinycolor(pageBgRaw)
+  const isDarkBg = bgTc.isValid() && bgTc.isDark()
+  const cardFill = isDarkBg
+    ? (bgTc.getLuminance() < 0.01 ? '#1f242d' : bgTc.clone().lighten(8).toHexString())
+    : '#f4f5f8'
+  const cardTextColor = tinycolor.readability(theme.value.fontColor, cardFill) >= 4.5
+    ? theme.value.fontColor
+    : tinycolor.mostReadable(cardFill, ['#f8fafc', '#ffffff', '#333333']).toHexString()
+  const accent = color && tinycolor(color).isValid() ? color : (isDarkBg ? '#38bdf8' : '#4f46e5')
+  const headingColor = tinycolor.readability(accent, cardFill) >= 3
+    ? accent
+    : (isDarkBg
+        ? tinycolor.mostReadable(cardFill, [tinycolor(accent).lighten(25).toHexString(), '#ffffff']).toHexString()
+        : tinycolor.mostReadable(cardFill, [tinycolor(accent).darken(20).toHexString(), '#1f2937']).toHexString())
   const cards = d.points.slice(0, 4).flatMap((p: any, i: number) => {
     const left = body.left + (i % cols) * (cw + gap), top = body.top + Math.floor(i / cols) * (ch + gap)
     return [
-      { type: 'shape', id: nanoid(10), left, top, width: cw, height: ch, rotate: 0, viewBox: [200, 200], path: 'M 0 0 L 200 0 L 200 200 L 0 200 Z', fixedRatio: false, fill: '#f4f5f8', outline: { width: 0 } },
-      { type: 'shape', id: nanoid(10), left, top, width: W * 0.006, height: ch, rotate: 0, viewBox: [200, 200], path: 'M 0 0 L 200 0 L 200 200 L 0 200 Z', fixedRatio: false, fill: color },
+      { type: 'shape', id: nanoid(10), left, top, width: cw, height: ch, rotate: 0, viewBox: [200, 200], path: 'M 0 0 L 200 0 L 200 200 L 0 200 Z', fixedRatio: false, fill: cardFill, outline: { width: 0 } },
+      { type: 'shape', id: nanoid(10), left, top, width: W * 0.006, height: ch, rotate: 0, viewBox: [200, 200], path: 'M 0 0 L 200 0 L 200 200 L 0 200 Z', fixedRatio: false, fill: headingColor },
       { type: 'text', id: nanoid(10), left: left + W * 0.02, top: top + H * 0.02, width: cw - W * 0.035, height: ch - H * 0.04, rotate: 0,
-        defaultFontName: theme.value.fontName, defaultColor: theme.value.fontColor, lineHeight: 1.4, // an imported deck's default spacing kept shrunk text over its card
-        content: `<p><span style="font-size: ${k > 2 ? 18 : 20}px; color: ${color};"><strong>${esc(p.heading)}</strong></span></p><p><span style="font-size: ${k > 2 ? 14 : 16}px;">${esc(p.text)}</span></p>` },
+        defaultFontName: theme.value.fontName, defaultColor: cardTextColor, lineHeight: 1.4, // an imported deck's default spacing kept shrunk text over its card
+        content: `<p><span style="font-size: ${k > 2 ? 18 : 20}px; color: ${headingColor};"><strong>${esc(p.heading)}</strong></span></p><p><span style="font-size: ${k > 2 ? 14 : 16}px; color: ${cardTextColor};">${esc(p.text)}</span></p>` },
     ]
   })
   slidesStore.updateSlide({ elements: [...page.elements.filter((e: any) => e.type !== '__cards'), ...cards] }, page.id)
@@ -3987,7 +4065,15 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     else if (!isHex6(args.color)) askBack(t('Which background colour?'))
     // each full-slide picture keeps what it and the rest of the page held, before any of it changes
     if (args.photo_query) for (const id of targets) for (const e of slides.value[pos(id)].elements.filter((x: any) => x.type === 'image' && isBackdrop(x))) keepPic(e, slides.value[pos(id)])
-    for (const id of targets) slidesStore.updateSlide({ background }, id)
+    for (const id of targets) slidesStore.updateSlide({ background: JSON.parse(JSON.stringify(background)) }, id)
+    if (!args.photo_query && targets.length === slides.value.length && args.color) {
+      slidesStore.setTheme({
+        backgroundColor: args.color,
+        ...(tinycolor.readability(theme.value.fontColor, args.color) < 2.5
+          ? { fontColor: tinycolor.mostReadable(args.color, ['#ffffff', '#333333']).toHexString() }
+          : {}),
+      })
+    }
     // a full-slide picture covers the background fill: a new background PHOTO replaces that picture, or nothing shows
     if (args.photo_query) {
       for (const id of targets) {
@@ -5475,6 +5561,7 @@ onMounted(() => {
         // a restore confirmation left from another session would restore to this session's baseline, not the one it named
         if (s.pending?.repeat?.some((c: any) => c.action === 'restore_original')) s.pending = null
         if (saved.theme) slidesStore.setTheme(saved.theme)
+        healThemeFromSlides(saved.slides, saved.theme)
         if (saved.viewportRatio) slidesStore.setViewportRatio(saved.viewportRatio)
         slidesStore.setSlides(saved.slides)
         slidesStore.updateSlideIndex(0)
@@ -5557,11 +5644,13 @@ onMounted(() => {
   catch { /* nothing saved */ }
   if (saved?.length) {
     slidesStore.setSlides(saved)
+    let savedTheme: any = null
     try {
-      const t = JSON.parse(localStorage.getItem(`${SLIDES_KEY}-theme`) || 'null')
-      if (t) slidesStore.setTheme(t)
+      savedTheme = JSON.parse(localStorage.getItem(`${SLIDES_KEY}-theme`) || 'null')
+      if (savedTheme) slidesStore.setTheme(savedTheme)
     }
     catch { /* no saved theme */ }
+    healThemeFromSlides(saved, savedTheme)
   }
   else if (s.mode === 'template' && s.versions.length) {
     s.edited = false // the editor copy was lost; the last built version is what is shown

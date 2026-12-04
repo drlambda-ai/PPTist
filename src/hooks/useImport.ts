@@ -2,12 +2,13 @@ import { t } from '@/i18n'
 import { ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { normalizePptx, pictureOrigins } from '@/utils/normalizePptx'
-import { parse, type Shape, type Element, type ChartItem, type BaseElement } from 'pptxtojson'
+import { parse, type Shape, type Element, type ChartItem, type BaseElement, type Slide as PptxSlide } from 'pptxtojson'
 import { nanoid } from 'nanoid'
 import tinycolor from 'tinycolor2'
 import { useSlidesStore } from '@/store'
 import { decrypt } from '@/utils/crypto'
 import { isFloatEqual } from '@/utils/common'
+import { cssColorOf, fontFamilyOf } from '@/utils/plainText'
 import { type ShapePoolItem, SHAPE_LIST, SHAPE_PATH_FORMULAS } from '@/configs/shapes'
 import useAddSlidesOrElements from '@/hooks/useAddSlidesOrElements'
 import useSlideHandler from '@/hooks/useSlideHandler'
@@ -36,6 +37,103 @@ const vAlignMap: Record<string, TextAlignVertical> = {
   'mid': 'middle',
   'down': 'bottom',
   'up': 'top',
+}
+
+const inferPptxTheme = (pptxSlides: PptxSlide[]) => {
+  const solidCounts = new Map<string, number>()
+  const gradientFirstCounts = new Map<string, number>()
+  const fontColorCounts = new Map<string, number>()
+  const fontNameCounts = new Map<string, number>()
+  let solidTotal = 0
+  let gradientTotal = 0
+  let fontNameTotal = 0
+
+  const normalizeHex = (raw?: string) => {
+    if (!raw) return ''
+    const tc = tinycolor(raw)
+    if (!tc.isValid() || tc.getAlpha() < 0.5) return ''
+    return tc.toHexString().toLowerCase()
+  }
+
+  const scanElements = (elements: Element[]) => {
+    for (const el of elements) {
+      if ((el.type === 'text' || el.type === 'shape') && el.content) {
+        const colorHex = normalizeHex(cssColorOf(el.content))
+        if (colorHex) {
+          fontColorCounts.set(colorHex, (fontColorCounts.get(colorHex) || 0) + 1)
+        }
+        const rawFont = fontFamilyOf(el.content)
+          .split('&quot;')
+          .join('')
+          .split('"')
+          .join('')
+          .split('\'')
+          .join('')
+          .split(',')[0]
+          .trim()
+        if (rawFont) {
+          fontNameTotal += 1
+          fontNameCounts.set(rawFont, (fontNameCounts.get(rawFont) || 0) + 1)
+        }
+      }
+      else if (el.type === 'group' || el.type === 'diagram') {
+        scanElements(el.elements || [])
+      }
+    }
+  }
+
+  for (const item of pptxSlides) {
+    const fill = item.fill
+    if (fill?.type === 'color') {
+      const hex = normalizeHex(fill.value || '#ffffff')
+      if (hex) {
+        solidTotal += 1
+        solidCounts.set(hex, (solidCounts.get(hex) || 0) + 1)
+      }
+    }
+    else if (fill?.type === 'gradient') {
+      const firstHex = normalizeHex(fill.value?.colors?.[0]?.color)
+      if (firstHex) {
+        gradientTotal += 1
+        gradientFirstCounts.set(firstHex, (gradientFirstCounts.get(firstHex) || 0) + 1)
+      }
+    }
+    else if (fill?.type !== 'image' && fill?.type !== 'pattern') {
+      solidTotal += 1
+      solidCounts.set('#ffffff', (solidCounts.get('#ffffff') || 0) + 1)
+    }
+
+    scanElements([...(item.elements || []), ...(item.layoutElements || [])])
+  }
+
+  let backgroundColor = ''
+  if (solidTotal > 0 && solidTotal >= pptxSlides.length / 2) {
+    const topSolid = [...solidCounts.entries()].sort((a, b) => b[1] - a[1])[0]
+    if (topSolid && topSolid[1] >= solidTotal / 2) backgroundColor = topSolid[0]
+  }
+  else if (gradientTotal > 0 && gradientTotal >= pptxSlides.length / 2) {
+    const topGrad = [...gradientFirstCounts.entries()].sort((a, b) => b[1] - a[1])[0]
+    if (topGrad && topGrad[1] >= gradientTotal / 2) backgroundColor = topGrad[0]
+  }
+
+  let fontColor = ''
+  if (backgroundColor) {
+    const rankedColors = [...fontColorCounts.entries()].sort((a, b) => b[1] - a[1])
+    const readable = rankedColors.find(([hex]) => tinycolor.readability(hex, backgroundColor) >= 3)
+    fontColor = readable
+      ? readable[0]
+      : tinycolor.mostReadable(backgroundColor, ['#ffffff', '#333333']).toHexString()
+  }
+
+  let fontName = ''
+  if (fontNameTotal > 0) {
+    const topFont = [...fontNameCounts.entries()].sort((a, b) => b[1] - a[1])[0]
+    if (topFont && (topFont[1] >= 2 || topFont[1] >= fontNameTotal / 2)) {
+      fontName = topFont[0]
+    }
+  }
+
+  return { backgroundColor, fontColor, fontName }
 }
 
 const getAspectRatio = (width: number, height: number) => {
@@ -695,7 +793,18 @@ export default () => {
       if (fixedViewport) ratio = 1000 / width
       else slidesStore.setViewportSize(width * ratio)
 
-      slidesStore.setTheme({ themeColors: json.themeColors })
+      const inferredTheme = inferPptxTheme(json.slides)
+      if (cover || isEmptySlide.value) {
+        slidesStore.setTheme({
+          ...(json.themeColors?.length ? { themeColors: json.themeColors } : {}),
+          ...(inferredTheme.backgroundColor ? { backgroundColor: inferredTheme.backgroundColor } : {}),
+          ...(inferredTheme.fontColor ? { fontColor: inferredTheme.fontColor } : {}),
+          ...(inferredTheme.fontName ? { fontName: inferredTheme.fontName } : {}),
+        })
+      }
+      const elementFontColor = inferredTheme.fontColor || theme.value.fontColor
+      const elementFontName = inferredTheme.fontName || theme.value.fontName
+      const elementThemeColors = json.themeColors?.length ? json.themeColors : theme.value.themeColors
 
       const slides: Slide[] = []
       const toGradient = (fill: Shape['fill'] | undefined): Gradient | undefined => fill?.type === 'gradient' ? {
@@ -796,8 +905,8 @@ export default () => {
                 left: el.left,
                 top: el.top,
                 rotate: el.rotate,
-                defaultFontName: theme.value.fontName,
-                defaultColor: theme.value.fontColor,
+                defaultFontName: elementFontName,
+                defaultColor: elementFontColor,
                 content: convertTextContent(el.content, textRatio),
                 lineHeight: 1,
                 outline: {
@@ -924,7 +1033,7 @@ export default () => {
                 top: el.top,
                 rotate: 0,
                 fixedRatio: false,
-                color: theme.value.themeColors[0],
+                color: elementThemeColors[0],
                 loop: false,
                 autoplay: false,
               })
@@ -986,8 +1095,8 @@ export default () => {
                   },
                   text: {
                     content: convertTextContent(el.content, ratio),
-                    defaultFontName: theme.value.fontName,
-                    defaultColor: theme.value.fontColor,
+                    defaultFontName: elementFontName,
+                    defaultColor: elementFontColor,
                     align: vAlignMap[el.vAlign] || 'middle',
                   },
                   flipH: el.isFlipH,
@@ -1147,8 +1256,8 @@ export default () => {
               const col = el.data[0].length
   
               const style: TableCellStyle = {
-                fontname: theme.value.fontName,
-                color: theme.value.fontColor,
+                fontname: elementFontName,
+                color: elementFontColor,
               }
               const data: TableCell[][] = []
               for (let i = 0; i < row; i++) {
@@ -1317,8 +1426,8 @@ export default () => {
                 left: el.left,
                 top: el.top,
                 rotate: 0,
-                themeColors: el.colors.length ? el.colors : theme.value.themeColors,
-                textColor: theme.value.fontColor,
+                themeColors: el.colors.length ? el.colors : elementThemeColors,
+                textColor: elementFontColor,
                 data: {
                   labels,
                   legends,
