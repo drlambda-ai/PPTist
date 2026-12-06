@@ -1114,7 +1114,6 @@
   "Exporting the .pptx…": "در حال خروجی‌گرفتن از .pptx…",
   "There is no direct export to {p0} here; downloading a .pptx, which {p1} opens directly.": "اینجا خروجی مستقیم به {p0} ممکن نیست؛ فایل .pptx را بارگیری می‌کنم که {p1} آن را مستقیم باز می‌کند.",
   "Sharing is not available here: open this project in ChatSlide to share it.": "اشتراک‌گذاری اینجا در دسترس نیست؛ برای اشتراک‌گذاری، این پروژه را در ChatSlide باز کنید.",
-  "Sharing needs a paid plan; I opened the plans for you.": "اشتراک‌گذاری به طرح پولی نیاز دارد؛ صفحه طرح‌ها را برایتان باز کردم.",
   "Sharing is on: {p0}": "اشتراک‌گذاری فعال است: {p0}",
   " (link copied)": " (پیوند کپی شد)",
   "Wrote the speaker notes (the script) for {p0} page(s).": "یادداشت‌های گوینده (متن) برای {p0} صفحه نوشته شد.",

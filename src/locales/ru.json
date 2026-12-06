@@ -1114,7 +1114,6 @@
   "Exporting the .pptx…": "Экспортируем .pptx…",
   "There is no direct export to {p0} here; downloading a .pptx, which {p1} opens directly.": "Здесь нельзя экспортировать напрямую в {p0}. Скачиваем .pptx, который можно открыть в {p1}.",
   "Sharing is not available here: open this project in ChatSlide to share it.": "Здесь нельзя поделиться презентацией. Откройте этот проект в ChatSlide.",
-  "Sharing needs a paid plan; I opened the plans for you.": "Для общего доступа нужен платный план. Я открыл страницу с тарифами.",
   "Sharing is on: {p0}": "Общий доступ включён: {p0}",
   " (link copied)": " (ссылка скопирована)",
   "Wrote the speaker notes (the script) for {p0} page(s).": "Заметки докладчика (текст выступления) написаны для {p0} слайда. | Заметки докладчика (текст выступления) написаны для {p0} слайдов. | Заметки докладчика (текст выступления) написаны для {p0} слайдов.",

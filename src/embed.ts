@@ -1,3 +1,4 @@
+import { ref } from 'vue'
 import type { BrandKitConfig, NativeVectorSpec } from '@/utils/nativeVectorDeck'
 
 // Inside ChatSlide's editor page: PPTist is served same-origin at /api/pptist/ and the page hands it this object.
@@ -7,6 +8,7 @@ export interface ChatSlideHost {
   locale?: string
   title: string
   token: () => Promise<string>
+  isExportLocked?: () => boolean
   canExport: () => boolean // false: ChatSlide shows its upgrade prompt
   exported?: (format: string) => void // a file was saved: ChatSlide records it (an export counts against eligibility)
   load: () => Promise<{ session: any, slides: any[], theme: any, viewportRatio?: number } | null>
@@ -20,6 +22,7 @@ export interface ChatSlideHost {
   feedback?: (turn: string, good: boolean, comment: string, reply: string) => Promise<boolean>
   pptx: () => Promise<string> // the project's deck as a .pptx (blob: URL), for the first open
   // chat actions done by ChatSlide itself (absent when the editor runs alone)
+  openShareSettings?: () => void
   share?: () => Promise<{ url: string, copied: boolean }>
   goto?: (step: string) => Promise<void>
   support?: (message: string) => Promise<string>
@@ -54,7 +57,8 @@ export interface ChatSlideHost {
 
 // The Share button (desktop and phone bars): the editor had none, so shares fell to zero at launch (2026-11-10).
 export async function shareDeck(t: (k: string, v?: Record<string, string | number>) => string, say: (text: string) => void) {
-  if (!host?.share || !host.canExport()) return // canExport() false opens ChatSlide's upgrade prompt
+  if (host?.openShareSettings) return host.openShareSettings()
+  if (!host?.share) return
   const { url, copied } = await host.share()
   say(t('Sharing is on: {p0}', { p0: url }) + (copied ? t(' (link copied)') : ''))
 }
@@ -90,6 +94,13 @@ export const host: ChatSlideHost | null = (() => {
     return (window as any).__chatslide || null // cross-origin parent: check local window fallback
   }
 })()
+
+export const exportLocked = ref(host?.isExportLocked?.() ?? false)
+if (host?.isExportLocked) {
+  window.addEventListener('chatslide-export-access-change', () => {
+    exportLocked.value = host.isExportLocked?.() ?? false
+  })
+}
 
 // PPTist's own endpoints (fixed paths in this app), moved under the proxy
 const OWN = /^\/api\/(deck|deck_config|deck_upload|deck_put|record_turn|tools\/)/

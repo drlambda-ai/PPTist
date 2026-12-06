@@ -1114,7 +1114,6 @@
   "Exporting the .pptx…": "Exportando el .pptx…",
   "There is no direct export to {p0} here; downloading a .pptx, which {p1} opens directly.": "Aquí no se puede exportar directamente a {p0}. Se descargará un .pptx, que {p1} abre directamente.",
   "Sharing is not available here: open this project in ChatSlide to share it.": "Aquí no se puede compartir. Abre este proyecto en ChatSlide para compartirlo.",
-  "Sharing needs a paid plan; I opened the plans for you.": "Para compartir necesitas un plan de pago. Ya abrí los planes.",
   "Sharing is on: {p0}": "La opción de compartir está activada: {p0}",
   " (link copied)": " (enlace copiado)",
   "Wrote the speaker notes (the script) for {p0} page(s).": "Se escribieron las notas del orador (el guion) para {p0} página. | Se escribieron las notas del orador (el guion) para {p0} páginas.",

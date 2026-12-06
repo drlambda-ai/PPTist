@@ -1114,7 +1114,6 @@
   "Exporting the .pptx…": "正在匯出 .pptx…",
   "There is no direct export to {p0} here; downloading a .pptx, which {p1} opens directly.": "此處無法直接匯出為 {p0}；正在下載可由 {p1} 直接開啟的 .pptx。",
   "Sharing is not available here: open this project in ChatSlide to share it.": "此處無法分享；請在 ChatSlide 中開啟此專案以進行分享。",
-  "Sharing needs a paid plan; I opened the plans for you.": "分享功能需要付費方案；我已為你開啟方案頁面。",
   "Sharing is on: {p0}": "分享連結已啟用：{p0}",
   " (link copied)": "（連結已複製）",
   "Wrote the speaker notes (the script) for {p0} page(s).": "已為 {p0} 頁撰寫講者備註（講稿）。",

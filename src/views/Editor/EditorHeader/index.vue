@@ -43,7 +43,7 @@
             </div>
           </div>
           <Divider :margin="10" />
-          <PopoverMenuItem class="popover-menu-item" @click="setDialogForExport('pptx')"><i-icon-park-outline:download class="icon" /> {{ t('导出文件') }}</PopoverMenuItem>
+          <PopoverMenuItem class="popover-menu-item" @click="setDialogForExport('pptx')"><i-icon-park-outline:lock v-if="exportLocked" class="icon" aria-hidden="true" /><i-icon-park-outline:download v-else class="icon" aria-hidden="true" /> {{ t('导出文件') }}<span v-if="exportLocked"> (Plus)</span></PopoverMenuItem>
           <Divider :margin="10" />
           <PopoverMenuItem class="popover-menu-item" @click="resetSlides(); mainMenuVisible = false"><i-icon-park-outline:refresh class="icon" /> {{ t('重置幻灯片') }}</PopoverMenuItem>
           <PopoverMenuItem class="popover-menu-item" @click="openMarkupPanel(); mainMenuVisible = false"><i-icon-park-outline:mark class="icon" /> {{ t('幻灯片类型标注') }}</PopoverMenuItem>
@@ -104,9 +104,10 @@
         <i-icon-park-outline:loading-four v-if="goingToScripts" class="icon spin" />
         <span class="label">{{ t('演讲稿') }} →</span>
       </div>
-      <div class="menu-item" v-tooltip="t('导出')" @click="setDialogForExport('pptx')">
-        <i-icon-park-outline:download class="icon" />
-      </div>
+      <button type="button" class="menu-item export-button" v-tooltip="exportLabel" :aria-label="exportLabel" @click="setDialogForExport('pptx')">
+        <i-icon-park-outline:lock v-if="exportLocked" class="icon" aria-hidden="true" />
+        <i-icon-park-outline:download v-else class="icon" aria-hidden="true" />
+      </button>
       <div class="menu-item" v-if="chatslide?.share" v-tooltip="t('分享')" :aria-label="t('分享')" @click="shareDeck(t, m => message.success(m))">
         <i-icon-park-outline:share class="icon" />
       </div>
@@ -130,8 +131,9 @@
 </template>
 
 <script lang="ts" setup>
-import { nextTick, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { storeToRefs } from 'pinia'
+import { t } from '@/i18n'
 import { useMainStore, useSlidesStore } from '@/store'
 import useScreening from '@/hooks/useScreening'
 import useImport from '@/hooks/useImport'
@@ -146,7 +148,7 @@ import Input from '@/components/Input.vue'
 import Popover from '@/components/Popover.vue'
 import PopoverMenuItem from '@/components/PopoverMenuItem.vue'
 import Divider from '@/components/Divider.vue'
-import { host as chatslide, shareDeck } from '@/embed'
+import { exportLocked, host as chatslide, shareDeck } from '@/embed'
 import message from '@/utils/message'
 const CHATSLIDE_LOGO = '/images/Chatslide-favicon.svg' // ChatSlide serves it (same origin); not bundled
 
@@ -157,6 +159,7 @@ const { enterScreening, enterScreeningFromStart } = useScreening()
 const { importSpecificFile, importPPTXFile, importJSON, exporting } = useImport()
 const { resetSlides } = useSlideHandler()
 
+const exportLabel = computed(() => exportLocked.value ? `${t('导出')} (Plus)` : t('导出'))
 const mainMenuVisible = ref(false)
 const hotkeyDrawerVisible = ref(false)
 const goingToScripts = ref(false)
@@ -221,6 +224,10 @@ const handleGotoScripts = async () => {
   display: flex;
   justify-content: center;
   align-items: center;
+}
+.export-button {
+  border: 0;
+  background: transparent;
 }
 .menu-item.primary {
   background-color: #8b5cf6; // ChatSlide's primary purple

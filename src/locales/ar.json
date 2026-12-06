@@ -1114,7 +1114,6 @@
   "Exporting the .pptx…": "جارٍ تصدير ملف .pptx…",
   "There is no direct export to {p0} here; downloading a .pptx, which {p1} opens directly.": "لا يتوفر هنا تصدير مباشر إلى {p0}؛ جارٍ تنزيل ملف .pptx الذي يفتحه {p1} مباشرةً.",
   "Sharing is not available here: open this project in ChatSlide to share it.": "المشاركة غير متاحة هنا؛ افتح هذا المشروع في ChatSlide لمشاركته.",
-  "Sharing needs a paid plan; I opened the plans for you.": "تتطلب المشاركة خطة مدفوعة؛ فتحت لك صفحة الخطط.",
   "Sharing is on: {p0}": "المشاركة مفعّلة: {p0}",
   " (link copied)": " (نُسخ الرابط)",
   "Wrote the speaker notes (the script) for {p0} page(s).": "تمت كتابة ملاحظات المتحدث (النص) لصفحة واحدة. | تمت كتابة ملاحظات المتحدث (النص) لـ {p0} من الصفحات.",

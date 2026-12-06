@@ -1114,7 +1114,6 @@
   "Exporting the .pptx…": "Đang xuất .pptx…",
   "There is no direct export to {p0} here; downloading a .pptx, which {p1} opens directly.": "Không thể xuất trực tiếp sang {p0} tại đây. Đang tải tệp .pptx để mở trực tiếp bằng {p1}.",
   "Sharing is not available here: open this project in ChatSlide to share it.": "Không thể chia sẻ tại đây. Hãy mở dự án này trong ChatSlide để chia sẻ.",
-  "Sharing needs a paid plan; I opened the plans for you.": "Cần gói trả phí để chia sẻ. Tôi đã mở các gói cho bạn.",
   "Sharing is on: {p0}": "Đã bật chia sẻ: {p0}",
   " (link copied)": " (đã sao chép liên kết)",
   "Wrote the speaker notes (the script) for {p0} page(s).": "Đã viết ghi chú người thuyết trình (kịch bản) cho {p0} trang.",

@@ -4316,7 +4316,6 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
   }
   if (action === 'share_deck') {
     if (!hostSteps()?.share) fail(t('Sharing is not available here: open this project in ChatSlide to share it.'))
-    if (chatslide && !chatslide.canExport()) return t('Sharing needs a paid plan; I opened the plans for you.')
     const { url, copied } = await hostSteps()!.share!()
     return (t('Sharing is on: {p0}', { p0: url })) + (copied ? (t(' (link copied)')) : '')
   }

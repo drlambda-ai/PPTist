@@ -1114,7 +1114,6 @@
   "Exporting the .pptx…": "Exporting the .pptx…",
   "There is no direct export to {p0} here; downloading a .pptx, which {p1} opens directly.": "There is no direct export to {p0} here; downloading a .pptx, which {p1} opens directly.",
   "Sharing is not available here: open this project in ChatSlide to share it.": "Sharing is not available here: open this project in ChatSlide to share it.",
-  "Sharing needs a paid plan; I opened the plans for you.": "Sharing needs a paid plan; I opened the plans for you.",
   "Sharing is on: {p0}": "Sharing is on: {p0}",
   " (link copied)": " (link copied)",
   "Wrote the speaker notes (the script) for {p0} page(s).": "Wrote the speaker notes (the script) for {p0} page. | Wrote the speaker notes (the script) for {p0} pages.",
