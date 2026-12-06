@@ -29,14 +29,6 @@
   <LatexEditorDialog />
 
   <Modal
-    :visible="!!dialogForExport" 
-    :width="680"
-    @closed="closeExportDialog()"
-  >
-    <ExportDialog />
-  </Modal>
-
-  <Modal
     :visible="!!showAIPPTDialog" 
     :width="720"
     :closeOnClickMask="false"
@@ -63,7 +55,6 @@ import Toolbar from './Toolbar/index.vue'
 import Remark from './Remark/index.vue'
 import ChartDataEditorDialog from './ChartDataEditorDialog.vue'
 import LatexEditorDialog from './LatexEditorDialog.vue'
-import ExportDialog from './ExportDialog/index.vue'
 import SelectPanel from './SelectPanel.vue'
 import SearchPanel from './SearchPanel.vue'
 import NotesPanel from './NotesPanel.vue'
@@ -80,7 +71,6 @@ import Modal from '@/components/Modal.vue'
 
 const mainStore = useMainStore()
 const {
-  dialogForExport,
   showSelectPanel,
   showSearchPanel,
   showNotesPanel,
@@ -93,7 +83,6 @@ const {
   remarkHeight,
 } = storeToRefs(mainStore)
 
-const closeExportDialog = () => mainStore.setDialogForExport('')
 const closeAIPPTDialog = () => mainStore.setAIPPTDialogState(false)
 
 useGlobalHotkey()

@@ -4,7 +4,17 @@
     <Editor v-else-if="_isPC" />
     <Mobile v-else />
   </template>
-  <FullscreenSpin :tip="t('数据初始化中，请稍等 ...')" v-else  loading :mask="false" />
+  <FullscreenSpin :tip="t('数据初始化中，请稍等 ...')" v-else loading :mask="false" />
+  <Modal
+    v-if="!screening && !viewDeck"
+    :visible="!!dialogForExport"
+    :width="680"
+    :contentStyle="{ maxWidth: 'calc(100% - 24px)' }"
+    :closeButton="exportLocked"
+    @closed="mainStore.setDialogForExport('')"
+  >
+    <ExportDialog />
+  </Modal>
 </template>
 
 <script lang="ts" setup>
@@ -18,12 +28,14 @@ import { isPC } from '@/utils/common'
 import { loadGoogleFonts } from '@/utils/font'
 import { collectDeckFonts } from '@/utils/deckStyleHelpers'
 import api from '@/services'
-import { host } from '@/embed'
+import { exportLocked, host } from '@/embed'
 
 import Editor from './views/Editor/index.vue'
 import Screen from './views/Screen/index.vue'
 import Mobile from './views/Mobile/index.vue'
 import FullscreenSpin from '@/components/FullscreenSpin.vue'
+import Modal from '@/components/Modal.vue'
+import ExportDialog from './views/Editor/ExportDialog/index.vue'
 
 const _isPC = isPC()
 
@@ -31,7 +43,7 @@ const mainStore = useMainStore()
 const slidesStore = useSlidesStore()
 const snapshotStore = useSnapshotStore()
 const screenStore = useScreenStore()
-const { databaseId } = storeToRefs(mainStore)
+const { databaseId, dialogForExport } = storeToRefs(mainStore)
 const { slides } = storeToRefs(slidesStore)
 const { screening } = storeToRefs(screenStore)
 

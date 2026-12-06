@@ -27,7 +27,7 @@
 <script lang="ts" setup>
 import { onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
 import { storeToRefs } from 'pinia'
-import { useSlidesStore } from '@/store'
+import { useMainStore, useSlidesStore } from '@/store'
 import { t } from '@/i18n'
 import { exportLocked, host, shareDeck } from '@/embed'
 import message from '@/utils/message'
@@ -64,9 +64,14 @@ const fit = new ResizeObserver(([e]) => {
 onMounted(() => fit.observe(stageRef.value!))
 onUnmounted(() => fit.disconnect())
 
+const mainStore = useMainStore()
 const { exportPPTX } = useExport()
 const download = () => {
-  if (host && !host.canExport()) return // ChatSlide opens its upgrade prompt
+  if (exportLocked.value) {
+    mainStore.setDialogForExport('pptx')
+    return
+  }
+  if (host && !host.canExport()) return
   exportPPTX(slides.value, true, false)
 }
 </script>

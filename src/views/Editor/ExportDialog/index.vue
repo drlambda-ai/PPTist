@@ -1,14 +1,24 @@
 <template>
   <div class="export-dialog">
-    <Tabs 
-      :tabs="tabs" 
-      :value="dialogForExport" 
-      card
-      @update:value="key => setDialogForExport(key as DialogForExportTypes)" 
-    />
-    <div class="content">
-      <component :is="currentDialogComponent" @close="setDialogForExport('')"></component>
-    </div>
+    <ul v-if="exportLocked" class="locked-formats">
+      <li v-for="tab in tabs" :key="tab.key">
+        <Button @click="host?.canExport()">
+          <i-icon-park-outline:lock aria-hidden="true" />
+          {{ tab.label }} (Plus)
+        </Button>
+      </li>
+    </ul>
+    <template v-else>
+      <Tabs
+        :tabs="tabs"
+        :value="dialogForExport"
+        card
+        @update:value="key => setDialogForExport(key as DialogForExportTypes)"
+      />
+      <div class="content">
+        <component :is="currentDialogComponent" @close="setDialogForExport('')"></component>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -26,6 +36,8 @@ import ExportPDF from './ExportPDF.vue'
 import ExportPPTX from './ExportPPTX.vue'
 import ExportSpecificFile from './ExportSpecificFile.vue'
 import Tabs from '@/components/Tabs.vue'
+import Button from '@/components/Button.vue'
+import { exportLocked, host } from '@/embed'
 
 interface TabItem {
   key: DialogForExportTypes
@@ -74,6 +86,19 @@ const currentDialogComponent = computed<unknown>(() => {
     .radio-group {
       align-items: stretch;
     }
+  }
+}
+.locked-formats {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 44px 16px 16px;
+  list-style: none;
+
+  li > button {
+    width: 100%;
+    text-align: start;
   }
 }
 .content {
