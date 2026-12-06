@@ -1238,7 +1238,7 @@
   "Reading the website for pictures…": "جارٍ قراءة الموقع لاستخراج الصور…",
   "I could not get pictures from that website ({p0}).": "تعذّر عليّ الحصول على صور من ذلك الموقع ({p0}).",
   "Added {p0} picture(s) from {p1}.": "تمت إضافة صورة واحدة من {p1}. | تمت إضافة {p0} من الصور من {p1}.",
-  "Paid plans: advanced AI model · real pictures from your brand’s website · download as PowerPoint or PDF": "الخطط المدفوعة: نموذج ذكاء اصطناعي متقدم · صور حقيقية من موقع علامتك التجارية · تنزيل كملف PowerPoint أو PDF",
+  "editor.paidPlanSummary": "الخطط المدفوعة: نموذج ذكاء اصطناعي متقدم · صور حقيقية من موقع علامتك التجارية · تنزيل كملف PowerPoint أو PDF",
   "Upgrade": "ترقية",
   "Remove {p0} picture(s) from {p1} page(s)? Nothing is removed yet.": "حذف الصور ({p0}) من الصفحات ({p1})؟ لم يُحذف شيء بعد.",
   "Remove {p0} picture(s) from page {p1}? Nothing is removed yet.": "حذف صورة واحدة من الصفحة {p1}؟ لم يُحذف شيء بعد. | حذف الصور ({p0}) من الصفحة {p1}؟ لم يُحذف شيء بعد.",

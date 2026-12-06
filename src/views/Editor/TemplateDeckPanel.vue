@@ -53,7 +53,7 @@
         </div>
         <!-- free users see what a paid plan adds; a tap opens ChatSlide's plans -->
         <div class="paid-strip" v-if="chatslide?.offerPaid && !chatslide.canUseAdvanced?.()" @click="chatslide.offerPaid()">
-          <span>{{ t('Paid plans: advanced AI model · real pictures from your brand’s website · download as PowerPoint or PDF') }}</span>
+          <span>{{ t('editor.paidPlanSummary') }}</span>
           <b>{{ t('Upgrade') }}</b>
         </div>
         <div class="new" v-if="s.mode && !busy"><span @click="restart()">{{ t('Start a new deck') }}</span></div>

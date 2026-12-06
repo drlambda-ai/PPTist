@@ -1238,7 +1238,7 @@
   "Reading the website for pictures…": "Читаю вебсайт у пошуках зображень…",
   "I could not get pictures from that website ({p0}).": "Не вдалося отримати зображення з того вебсайту ({p0}).",
   "Added {p0} picture(s) from {p1}.": "Додано {p0} зображення із {p1}. | Додано {p0} зображення із {p1}. | Додано {p0} зображень із {p1}.",
-  "Paid plans: advanced AI model · real pictures from your brand’s website · download as PowerPoint or PDF": "Платні плани: вдосконалена модель ШІ · реальні зображення з вебсайту вашого бренду · завантаження у форматі PowerPoint або PDF",
+  "editor.paidPlanSummary": "Платні плани: вдосконалена модель ШІ · реальні зображення з вебсайту вашого бренду · завантаження у форматі PowerPoint або PDF",
   "Upgrade": "Покращити тариф",
   "Remove {p0} picture(s) from {p1} page(s)? Nothing is removed yet.": "Видалити зображення ({p0}) зі сторінок ({p1})? Поки нічого не видалено.",
   "Remove {p0} picture(s) from page {p1}? Nothing is removed yet.": "Видалити {p0} зображення зі сторінки {p1}? Поки нічого не видалено. | Видалити {p0} зображення зі сторінки {p1}? Поки нічого не видалено. | Видалити {p0} зображень зі сторінки {p1}? Поки нічого не видалено.",

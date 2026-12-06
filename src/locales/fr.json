@@ -1238,7 +1238,7 @@
   "Reading the website for pictures…": "Lecture du site web à la recherche d’images…",
   "I could not get pictures from that website ({p0}).": "Je n’ai pas pu obtenir d’images depuis ce site web ({p0}).",
   "Added {p0} picture(s) from {p1}.": "{p0} image ajoutée depuis {p1}. | {p0} images ajoutées depuis {p1}.",
-  "Paid plans: advanced AI model · real pictures from your brand’s website · download as PowerPoint or PDF": "Offres payantes : modèle d’IA avancé · vraies images depuis le site web de votre marque · téléchargement au format PowerPoint ou PDF",
+  "editor.paidPlanSummary": "Offres payantes : modèle d’IA avancé · vraies images depuis le site web de votre marque · téléchargement au format PowerPoint ou PDF",
   "Upgrade": "Passer au payant",
   "Remove {p0} picture(s) from {p1} page(s)? Nothing is removed yet.": "Supprimer {p0} image de {p1} pages ? Rien n’est encore supprimé. | Supprimer {p0} images de {p1} pages ? Rien n’est encore supprimé.",
   "Remove {p0} picture(s) from page {p1}? Nothing is removed yet.": "Supprimer {p0} image de la page {p1} ? Rien n’est encore supprimé. | Supprimer {p0} images de la page {p1} ? Rien n’est encore supprimé.",
