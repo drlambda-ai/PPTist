@@ -1,13 +1,11 @@
 <template>
-  <component
-    :is="inline ? 'div' : MoveablePanel"
-    :dir="direction"
-    class="template-deck-panel"
-    :class="{ inline }"
-    :key="chatLeft"
-    v-bind="inline ? {} : { width: 320, height: 560, title: chatslide ? 'ChatSlide' : 'AI', left: chatLeft, top: 84 }"
-    @close="close()"
-  >
+  <div :dir="direction" class="template-deck-panel" :class="{ inline }">
+    <header v-if="!inline" class="panel-header">
+      <span>{{ chatslide ? 'ChatSlide' : 'AI' }}</span>
+      <button type="button" class="close-btn" :aria-label="t('关闭')" @click="close()">
+        <i-icon-park-outline:close />
+      </button>
+    </header>
     <div class="body">
       <div class="messages" ref="messagesRef">
         <div class="hint" v-if="!s.history.length">
@@ -59,7 +57,7 @@
         <div class="new" v-if="s.mode && !busy"><span @click="restart()">{{ t('Start a new deck') }}</span></div>
       </div>
     </div>
-  </component>
+  </div>
   <!-- ChatSlide: pages being turned into pictures (off-screen, outside the panel so a closed panel still renders) -->
   <Teleport to="body">
     <div class="chatslide-render" ref="renderRef" v-if="toRender.length">
@@ -156,10 +154,7 @@ const sayIn = (text: string, tr: typeof tApp, words: (v: string) => string = v =
 // length would not do: 21 takes the singular in uk and ru ("21 слайд"), a list of 21 pages does not
 const listed = (xs: unknown[]) => Math.min(xs.length, 2)
 
-defineProps<{ inline?: boolean }>() // on a phone: part of the page, not a floating window
-// The chat opens at the right edge, over the Design sidebar: in the middle it covered half the slide on a laptop and
-// users could not see what it changed (2026-11-10). Asking for the Design panel moves it to the left edge.
-const chatLeft = ref(-8)
+defineProps<{ inline?: boolean }>()
 
 import { nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { host as chatslide, currentTurn, newTurn, OutOfCredits, takeSpend } from '@/embed'
@@ -198,7 +193,6 @@ import TextArea from '@/components/TextArea.vue'
 import FileInput from '@/components/FileInput.vue'
 import ThumbnailSlide from '@/views/components/ThumbnailSlide/index.vue'
 import { getFontEmbedCSS, toJpeg } from 'html-to-image'
-import MoveablePanel from '@/components/MoveablePanel.vue'
 
 // One AI panel for both paths:
 // - with a company template: the deck server (api/deck.py) fills the template natively, every version is a real
@@ -2292,7 +2286,7 @@ const writeNotes = async (ids: string[], instruction: string) => {
 
 // New pages never land after the closing page ("Thank you"): an insert at the very end goes before it.
 // a new page's title, for replies: page numbers shift when later steps insert pages, titles do not
-const titleAt = (i: number) => (slides.value[i] ? (readingOrder(slides.value[i]).map(elText).find(Boolean) || '').slice(0, 50) : '') || (t('page {p0}', { p0: i + 1 }))
+const titleAt = (i: number) => (slides.value[i] ? (readingOrder(slides.value[i]).map(elText).find(Boolean) || '') : '') || (t('page {p0}', { p0: i + 1 }))
 // the new pages by number and title: the router saw only "Added 1 page(s)" and added the same TikTok page again
 const newTitles = (at: number, count: number) => Array.from({ length: count }, (_, k) => `${at + k + 1} "${titleAt(at + k)}"`).join(', ')
 const beforeClosing = (at: number) => {
@@ -4419,7 +4413,6 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       if (!first) fail(t('This page has no text box to open the text settings for. Click a text on any page and its settings open on the right.'))
       mainStore.setActiveElementIdList([first.id])
       mainStore.setToolbarState(ToolbarStates.EL_STYLE)
-      chatLeft.value = 8
       return t('I selected the text "{p0}" and opened its settings on the right: font, size, colour, bold and spacing. Click another text to change that one.', { p0: elText(first).slice(0, 40) })
     }
     if (!isPC()) { // phones have no Design panel: change the design for them (a phone user asked and was turned away, 2026-11-10)
@@ -4432,7 +4425,6 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       return t('Applied a new theme to the whole deck.')
     }
     mainStore.setToolbarState(ToolbarStates.SLIDE_DESIGN)
-    chatLeft.value = 8
     return t('I opened the Design panel on the right, where you can change the theme. Template pages are in the arrow next to "Add slide", and they insert as new pages.')
   }
   if (action === 'talk_to_human') {
@@ -5862,6 +5854,30 @@ onMounted(() => {
 </script>
 
 <style lang="scss" scoped>
+.template-deck-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #fff;
+}
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 12px 4px;
+  border-bottom: solid 1px $borderColor;
+  font-weight: 600;
+}
+.close-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
 .inline {
   flex: 1;
   min-height: 0;
@@ -5888,7 +5904,8 @@ onMounted(() => {
   top: 0;
 }
 .body {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }

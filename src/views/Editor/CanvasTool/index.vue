@@ -525,4 +525,28 @@ const openImageLibPanel = () => {
     display: none;
   }
 }
+@container canvas-tools (width <= 700px) {
+  .canvas-tool {
+    flex-wrap: wrap;
+  }
+  .add-element-handler {
+    position: static;
+    transform: none;
+    order: 1;
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+
+    .insert-handler-item {
+      padding: 0 6px;
+
+      .icon {
+        margin-right: 0;
+      }
+      .text {
+        display: none;
+      }
+    }
+  }
+}
 </style>

@@ -5,7 +5,7 @@
       <Thumbnails class="layout-content-left" />
       <div class="layout-content-center">
         <CanvasTool class="center-top" />
-        <Canvas class="center-body" :style="{ height: `calc(100% - ${remarkHeight + 40}px)` }" />
+        <Canvas class="center-body" />
         <Remark
           class="center-bottom" 
           v-model:height="remarkHeight" 
@@ -13,6 +13,10 @@
         />
       </div>
       <Toolbar class="layout-content-right" />
+      <!-- Keep the assistant mounted in ChatSlide so it can save and sync while closed. -->
+      <aside v-if="showTemplateDeckPanel || embedded" v-show="showTemplateDeckPanel" class="layout-content-assistant">
+        <TemplateDeckPanel />
+      </aside>
     </div>
   </div>
 
@@ -23,8 +27,6 @@
   <SymbolPanel v-if="showSymbolPanel" />
   <ImageLibPanel v-if="showImageLibPanel" />
   <ChatPanel v-if="showChatPanel" />
-  <!-- inside ChatSlide it stays mounted (hidden) when closed: it saves and syncs the deck -->
-  <TemplateDeckPanel v-if="showTemplateDeckPanel || embedded" v-show="showTemplateDeckPanel" />
   <ChartDataEditorDialog />
   <LatexEditorDialog />
 
@@ -106,14 +108,32 @@ usePasteEvent()
   flex-shrink: 0;
 }
 .layout-content-center {
-  width: calc(100% - 160px - 260px);
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  container: canvas-tools / inline-size;
 
   .center-top {
-    height: 40px;
+    min-height: 40px;
+  }
+  .center-body {
+    flex: 1;
+    min-height: 0;
+  }
+  .center-bottom {
+    flex-shrink: 0;
   }
 }
 .layout-content-right {
   width: 260px;
   height: 100%;
+  flex-shrink: 0;
+}
+.layout-content-assistant {
+  width: min(320px, 30%);
+  height: 100%;
+  flex-shrink: 0;
+  border-inline-start: solid 1px $borderColor;
 }
 </style>
