@@ -1422,5 +1422,16 @@
   "Apply AI Edit": "Appliquer la retouche IA",
   "Editing image...": "Modification de l’image...",
   "Image updated": "Image mise à jour",
-  "Image edit failed": "Échec de la modification de l’image"
+  "Image edit failed": "Échec de la modification de l’image",
+  "Download again": "Télécharger à nouveau",
+  "选择颜色": "Choisir une couleur",
+  "选择主题色": "Choisir les couleurs du thème",
+  "项目符号样式": "Style de puces",
+  "编号样式": "Style de numérotation",
+  "裁剪选项": "Options de rognage",
+  "行选项": "Options de ligne",
+  "列选项": "Options de colonne",
+  "居中对齐": "Centrer",
+  "高亮": "Couleur de surbrillance",
+  "从模板添加幻灯片": "Ajouter une diapositive depuis un modèle"
 }

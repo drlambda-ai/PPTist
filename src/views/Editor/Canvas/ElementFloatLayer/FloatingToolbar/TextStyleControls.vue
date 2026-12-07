@@ -22,56 +22,70 @@
     <template #content>
       <ColorPicker :modelValue="richTextAttrs.color" @update:modelValue="value => emitRichTextCommand('color', value)" />
     </template>
-    <button class="toolbar-btn text-color-btn">
-      <i-icon-park-outline:text />
+    <button type="button" class="toolbar-btn text-color-btn" :aria-label="t('文字颜色')">
+      <i-icon-park-outline:text aria-hidden="true" />
       <span class="text-color-block" :class="{ white: isPureWhiteColor(richTextAttrs.color) }">
         <span class="text-color-block-content" :style="{ backgroundColor: richTextAttrs.color }"></span>
       </span>
     </button>
   </Popover>
   <button
+    type="button"
     class="toolbar-btn"
     :class="{ active: richTextAttrs.bold }"
+    :aria-label="t('加粗')"
     @click="emitRichTextCommand('bold')"
-  ><i-icon-park-outline:text-bold /></button>
+  ><i-icon-park-outline:text-bold aria-hidden="true" /></button>
   <button
+    type="button"
     class="toolbar-btn"
     :class="{ active: richTextAttrs.em }"
+    :aria-label="t('斜体')"
     @click="emitRichTextCommand('em')"
-  ><i-icon-park-outline:text-italic /></button>
+  ><i-icon-park-outline:text-italic aria-hidden="true" /></button>
   <button
+    type="button"
     class="toolbar-btn"
     :class="{ active: richTextAttrs.underline }"
+    :aria-label="t('下划线')"
     @click="emitRichTextCommand('underline')"
-  ><i-icon-park-outline:text-underline /></button>
+  ><i-icon-park-outline:text-underline aria-hidden="true" /></button>
 
   <div class="divider"></div>
 
   <button
+    type="button"
     class="toolbar-btn"
     :class="{ active: richTextAttrs.align === 'left' }"
+    :aria-label="t('左对齐')"
     @click="emitRichTextCommand('align', 'left')"
-  ><i-icon-park-outline:align-text-left /></button>
+  ><i-icon-park-outline:align-text-left aria-hidden="true" /></button>
   <button
+    type="button"
     class="toolbar-btn"
     :class="{ active: richTextAttrs.align === 'center' }"
+    :aria-label="t('居中对齐')"
     @click="emitRichTextCommand('align', 'center')"
-  ><i-icon-park-outline:align-text-center /></button>
+  ><i-icon-park-outline:align-text-center aria-hidden="true" /></button>
   <button
+    type="button"
     class="toolbar-btn"
     :class="{ active: richTextAttrs.align === 'right' }"
+    :aria-label="t('右对齐')"
     @click="emitRichTextCommand('align', 'right')"
-  ><i-icon-park-outline:align-text-right /></button>
+  ><i-icon-park-outline:align-text-right aria-hidden="true" /></button>
   <button
+    type="button"
     class="toolbar-btn"
     :class="{ active: (richTextAttrs.align as string) === 'justify' }"
+    :aria-label="t('两端对齐')"
     @click="emitRichTextCommand('align', 'justify')"
-  ><i-icon-park-outline:align-text-both /></button>
+  ><i-icon-park-outline:align-text-both aria-hidden="true" /></button>
 
   <div class="divider"></div>
 
-  <button class="toolbar-btn" @click="emitRichTextCommand('clear')">
-    <i-icon-park-outline:format />
+  <button type="button" class="toolbar-btn" :aria-label="t('清除格式')" @click="emitRichTextCommand('clear')">
+    <i-icon-park-outline:format aria-hidden="true" />
   </button>
 </template>
 

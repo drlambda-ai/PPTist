@@ -6,25 +6,25 @@
     ></div>
   
     <div class="menu" ref="menuRef">
-      <button :class="{ 'active': attr?.bold }" @click="execCommand('bold')"><i-icon-park-outline:text-bold /></button>
-      <button :class="{ 'active': attr?.em }" @click="execCommand('em')"><i-icon-park-outline:text-italic /></button>
-      <button :class="{ 'active': attr?.underline }" @click="execCommand('underline')"><i-icon-park-outline:text-underline /></button>
-      <button :class="{ 'active': attr?.strikethrough }" @click="execCommand('strikethrough')"><i-icon-park-outline:strikethrough /></button>
+      <button type="button" :class="{ 'active': attr?.bold }" :aria-label="t('加粗')" @click="execCommand('bold')"><i-icon-park-outline:text-bold aria-hidden="true" /></button>
+      <button type="button" :class="{ 'active': attr?.em }" :aria-label="t('斜体')" @click="execCommand('em')"><i-icon-park-outline:text-italic aria-hidden="true" /></button>
+      <button type="button" :class="{ 'active': attr?.underline }" :aria-label="t('下划线')" @click="execCommand('underline')"><i-icon-park-outline:text-underline aria-hidden="true" /></button>
+      <button type="button" :class="{ 'active': attr?.strikethrough }" :aria-label="t('删除线')" @click="execCommand('strikethrough')"><i-icon-park-outline:strikethrough aria-hidden="true" /></button>
       <Popover trigger="click" style="width: 30%;">
         <template #content>
           <ColorPicker :modelValue="attr?.color" @update:modelValue="value => execCommand('color', value)" />
         </template>
-        <button><i-icon-park-outline:text /></button>
+        <button type="button" :aria-label="t('文字颜色')"><i-icon-park-outline:text aria-hidden="true" /></button>
       </Popover>
       <Popover trigger="click" style="width: 30%;">
         <template #content>
           <ColorPicker :modelValue="attr?.backcolor" @update:modelValue="value => execCommand('backcolor', value)" />
         </template>
-        <button><i-icon-park-outline:high-light /></button>
+        <button type="button" :aria-label="t('高亮')"><i-icon-park-outline:high-light aria-hidden="true" /></button>
       </Popover>
-      <button :class="{ 'active': attr?.bulletList }" @click="execCommand('bulletList')"><i-icon-park-outline:list /></button>
-      <button :class="{ 'active': attr?.orderedList }" @click="execCommand('orderedList')"><i-icon-park-outline:ordered-list /></button>
-      <button @click="execCommand('clear')"><i-icon-park-outline:format /></button>
+      <button type="button" :class="{ 'active': attr?.bulletList }" :aria-label="t('项目符号')" @click="execCommand('bulletList')"><i-icon-park-outline:list aria-hidden="true" /></button>
+      <button type="button" :class="{ 'active': attr?.orderedList }" :aria-label="t('编号')" @click="execCommand('orderedList')"><i-icon-park-outline:ordered-list aria-hidden="true" /></button>
+      <button type="button" :aria-label="t('清除格式')" @click="execCommand('clear')"><i-icon-park-outline:format aria-hidden="true" /></button>
     </div>
   </div>
 </template>

@@ -1,20 +1,22 @@
 <template>
-  <Button class="color-btn">
+  <Button class="color-btn" :aria-label="label || t('选择主题色')">
     <div class="blocks">
       <div class="color-block" v-for="(color, index) in colors" :key="index">
         <div class="content" :style="{ backgroundColor: color }"></div>
       </div>
     </div>
-    <i-icon-park-outline:platte class="color-btn-icon" />
+    <i-icon-park-outline:platte class="color-btn-icon" aria-hidden="true" />
   </Button>
 </template>
 
 <script lang="ts" setup>
 import { computed } from 'vue'
+import { t } from '@/i18n'
 import Button from './Button.vue'
 
 const props = defineProps<{
   colors: string[]
+  label?: string
 }>()
 
 const colors = computed(() => {

@@ -1422,5 +1422,16 @@
   "Apply AI Edit": "Apply AI Edit",
   "Editing image...": "Editing image...",
   "Image updated": "Image updated",
-  "Image edit failed": "Image edit failed"
+  "Image edit failed": "Image edit failed",
+  "Download again": "Download again",
+  "选择颜色": "Choose color",
+  "选择主题色": "Choose theme colors",
+  "项目符号样式": "Bullet list style",
+  "编号样式": "Numbered list style",
+  "裁剪选项": "Crop options",
+  "行选项": "Row options",
+  "列选项": "Column options",
+  "居中对齐": "Align center",
+  "高亮": "Highlight color",
+  "从模板添加幻灯片": "Add slide from template"
 }

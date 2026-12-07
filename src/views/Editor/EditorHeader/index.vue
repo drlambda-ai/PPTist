@@ -86,7 +86,7 @@
           <div class="arrow-btn" role="button" tabindex="0" :aria-label="t('幻灯片放映选项')" @keydown="activateOnKey"><i-icon-park-outline:down class="arrow" aria-hidden="true" /></div>
         </Popover>
       </div>
-      <div class="menu-item" v-tooltip="t('AI 生成与修改（可上传公司模板和资料）')" :aria-label="t('AI 生成与修改（可上传公司模板和资料）')" @click="toggleTemplateDeckPanel()">
+      <div class="menu-item" role="button" tabindex="0" v-tooltip="t('AI 生成与修改（可上传公司模板和资料）')" :aria-label="t('AI 生成与修改（可上传公司模板和资料）')" @click="toggleTemplateDeckPanel()" @keydown="activateOnKey">
         <!-- inside ChatSlide: its logo (served by ChatSlide, same origin); standalone: the AI mark -->
         <img v-if="chatslide" class="brand" :src="CHATSLIDE_LOGO" alt="ChatSlide" />
         <span v-else class="text ai">AI</span>
@@ -108,8 +108,8 @@
         <i-icon-park-outline:lock v-if="exportLocked" class="icon" aria-hidden="true" />
         <i-icon-park-outline:download v-else class="icon" aria-hidden="true" />
       </button>
-      <div class="menu-item" v-if="chatslide?.share" v-tooltip="t('分享')" :aria-label="t('分享')" @click="shareDeck(t, m => message.success(m))">
-        <i-icon-park-outline:share class="icon" />
+      <div class="menu-item" role="button" tabindex="0" v-if="chatslide?.share" v-tooltip="t('分享')" :aria-label="t('分享')" @click="shareDeck(t, m => message.success(m))" @keydown="activateOnKey">
+        <i-icon-park-outline:share class="icon" aria-hidden="true" />
       </div>
       <!-- AGPL-3.0: users of the hosted editor get its source (inside ChatSlide: our fork, as deployed) -->
       <a class="github-link" v-tooltip="chatslide ? 'Source code (AGPL-3.0) · © pipipi-pikachu' : 'Copyright © 2020-PRESENT pipipi-pikachu'" :aria-label="'Source code (AGPL-3.0)'" :href="chatslide ? 'https://github.com/drlambda-ai/PPTist' : 'https://github.com/pipipi-pikachu/PPTist'" target="_blank" rel="noopener">

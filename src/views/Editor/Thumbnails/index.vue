@@ -13,7 +13,7 @@
             @selectAll="({ slides, theme }) => { insertAllTemplates({ slides, theme }); presetLayoutPopoverVisible = false }"
           />
         </template>
-        <div class="select-btn"><i-icon-park-outline:down /></div>
+        <div class="select-btn" role="button" tabindex="0" :aria-label="t('从模板添加幻灯片')"><i-icon-park-outline:down aria-hidden="true" /></div>
       </Popover>
     </div>
 

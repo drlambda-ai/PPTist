@@ -21,7 +21,7 @@
             @update:modelValue="color => updateBackground({ color })"
           />
         </template>
-        <ColorButton :color="background.color || '#fff'" />
+        <ColorButton :color="background.color || '#fff'" :label="t('背景填充')" />
       </Popover>
 
       <Select 
@@ -76,7 +76,7 @@
               @update:modelValue="value => updateGradientBackgroundColors(value)"
             />
           </template>
-          <ColorButton :color="background.gradient!.colors[currentGradientIndex].color" />
+          <ColorButton :color="background.gradient!.colors[currentGradientIndex].color" :label="t('当前色块：')" />
         </Popover>
       </div>
       <div class="row" v-if="background.gradient?.type === 'linear'">
@@ -158,7 +158,7 @@
             @update:modelValue="value => updateTheme({ fontColor: value })"
           />
         </template>
-        <ColorButton :color="theme.fontColor" />
+        <ColorButton :color="theme.fontColor" :label="t('字体颜色：')" />
       </Popover>
     </div>
     <div class="row">
@@ -170,12 +170,12 @@
             @update:modelValue="value => updateTheme({ backgroundColor: value })"
           />
         </template>
-        <ColorButton :color="theme.backgroundColor" />
+        <ColorButton :color="theme.backgroundColor" :label="t('背景颜色：')" />
       </Popover>
     </div>
     <div class="row">
       <div style="width: 40%;">{{ t('主题色：') }}</div>
-      <ColorListButton style="width: 60%;" :colors="theme.themeColors" @click="themeColorsSettingVisible = true" />
+      <ColorListButton style="width: 60%;" :colors="theme.themeColors" :label="t('主题色：')" @click="themeColorsSettingVisible = true" />
     </div>
 
     <div class="sub-title">{{ t('Font Pairings') }}</div>
@@ -218,7 +218,7 @@
               @update:modelValue="value => updateTheme({ outline: { ...theme.outline, color: value } })"
             />
           </template>
-          <ColorButton :color="theme.outline.color || '#000'" />
+          <ColorButton :color="theme.outline.color || '#000'" :label="t('边框颜色：')" />
         </Popover>
       </div>
       <div class="row">
@@ -271,7 +271,7 @@
               @update:modelValue="value => updateTheme({ shadow: { ...theme.shadow, color: value } })"
             />
           </template>
-          <ColorButton :color="theme.shadow.color" />
+          <ColorButton :color="theme.shadow.color" :label="t('阴影颜色：')" />
         </Popover>
       </div>
     </template>

@@ -1422,5 +1422,16 @@
   "Apply AI Edit": "Aplicar edição IA",
   "Editing image...": "Editando imagem...",
   "Image updated": "Imagem atualizada",
-  "Image edit failed": "Falha ao editar a imagem"
+  "Image edit failed": "Falha ao editar a imagem",
+  "Download again": "Baixar novamente",
+  "选择颜色": "Escolher cor",
+  "选择主题色": "Escolher cores do tema",
+  "项目符号样式": "Estilo de marcadores",
+  "编号样式": "Estilo de numeração",
+  "裁剪选项": "Opções de corte",
+  "行选项": "Opções de linha",
+  "列选项": "Opções de coluna",
+  "居中对齐": "Centralizar",
+  "高亮": "Cor de destaque",
+  "从模板添加幻灯片": "Adicionar slide do modelo"
 }

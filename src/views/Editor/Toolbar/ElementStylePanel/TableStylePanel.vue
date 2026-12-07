@@ -122,7 +122,7 @@
             <PopoverMenuItem center @click="emitTableCommand('insert-row', 'after')">{{ t('下方添加') }}</PopoverMenuItem>
             <PopoverMenuItem center @click="emitTableCommand('delete-row')">{{ t('删除行') }}</PopoverMenuItem>
           </template>
-          <Button last class="popover-btn"><i-icon-park-outline:down /></Button>
+          <Button last class="popover-btn" :aria-label="t('行选项')"><i-icon-park-outline:down aria-hidden="true" /></Button>
         </Popover>
       </ButtonGroup>
     </div>
@@ -136,7 +136,7 @@
             <PopoverMenuItem center @click="emitTableCommand('insert-col', 'after')">{{ t('右侧添加') }}</PopoverMenuItem>
             <PopoverMenuItem center @click="emitTableCommand('delete-col')">{{ t('删除列') }}</PopoverMenuItem>
           </template>
-          <Button last class="popover-btn"><i-icon-park-outline:down /></Button>
+          <Button last class="popover-btn" :aria-label="t('列选项')"><i-icon-park-outline:down aria-hidden="true" /></Button>
         </Popover>
       </ButtonGroup>
     </div>

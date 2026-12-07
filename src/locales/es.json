@@ -1422,5 +1422,16 @@
   "Apply AI Edit": "Aplicar edición IA",
   "Editing image...": "Editando imagen...",
   "Image updated": "Imagen actualizada",
-  "Image edit failed": "Error al editar la imagen"
+  "Image edit failed": "Error al editar la imagen",
+  "Download again": "Descargar de nuevo",
+  "选择颜色": "Elegir color",
+  "选择主题色": "Elegir colores del tema",
+  "项目符号样式": "Estilo de viñetas",
+  "编号样式": "Estilo de numeración",
+  "裁剪选项": "Opciones de recorte",
+  "行选项": "Opciones de fila",
+  "列选项": "Opciones de columna",
+  "居中对齐": "Centrar",
+  "高亮": "Color de resaltado",
+  "从模板添加幻灯片": "Añadir diapositiva desde plantilla"
 }

@@ -1422,5 +1422,16 @@
   "Apply AI Edit": "Terapkan Edit AI",
   "Editing image...": "Mengedit gambar...",
   "Image updated": "Gambar diperbarui",
-  "Image edit failed": "Gagal mengedit gambar"
+  "Image edit failed": "Gagal mengedit gambar",
+  "Download again": "Unduh lagi",
+  "选择颜色": "Pilih warna",
+  "选择主题色": "Pilih warna tema",
+  "项目符号样式": "Gaya daftar berpoin",
+  "编号样式": "Gaya daftar bernomor",
+  "裁剪选项": "Opsi pemangkasan",
+  "行选项": "Opsi baris",
+  "列选项": "Opsi kolom",
+  "居中对齐": "Rata tengah",
+  "高亮": "Warna sorotan",
+  "从模板添加幻灯片": "Tambah slide dari templat"
 }

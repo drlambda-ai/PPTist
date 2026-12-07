@@ -37,7 +37,7 @@
             </template>
           </div>
         </template>
-        <Button last class="popover-btn"><i-icon-park-outline:down /></Button>
+        <Button last class="popover-btn" :aria-label="t('裁剪选项')"><i-icon-park-outline:down aria-hidden="true" /></Button>
       </Popover>
     </ButtonGroup>
     

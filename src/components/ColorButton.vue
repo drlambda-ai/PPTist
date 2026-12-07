@@ -1,17 +1,19 @@
 <template>
-  <Button class="color-btn">
+  <Button class="color-btn" :aria-label="label || t('选择颜色')">
     <div class="color-block">
       <div class="content" :style="{ backgroundColor: color }"></div>
     </div>
-    <i-icon-park-outline:platte class="color-btn-icon" />
+    <i-icon-park-outline:platte class="color-btn-icon" aria-hidden="true" />
   </Button>
 </template>
 
 <script lang="ts" setup>
+import { t } from '@/i18n'
 import Button from './Button.vue'
 
 defineProps<{
   color: string
+  label?: string
 }>()
 </script>
 

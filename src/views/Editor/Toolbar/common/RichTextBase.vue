@@ -203,7 +203,7 @@
               </ul>
             </div>
           </template>
-          <Button last class="popover-btn"><i-icon-park-outline:down /></Button>
+          <Button last class="popover-btn" :aria-label="t('项目符号样式')"><i-icon-park-outline:down aria-hidden="true" /></Button>
         </Popover>
       </ButtonGroup>
       <div style="width: 10px;"></div>
@@ -228,7 +228,7 @@
               </ul>
             </div>
           </template>
-          <Button last class="popover-btn"><i-icon-park-outline:down /></Button>
+          <Button last class="popover-btn" :aria-label="t('编号样式')"><i-icon-park-outline:down aria-hidden="true" /></Button>
         </Popover>
       </ButtonGroup>
     </div>
@@ -240,7 +240,7 @@
           <template #content>
             <PopoverMenuItem center @click="emitRichTextCommand('textIndent', '-1')">{{ t('减小首行缩进') }}</PopoverMenuItem>
           </template>
-          <Button last class="popover-btn"><i-icon-park-outline:down /></Button>
+          <Button last class="popover-btn" :aria-label="t('减小首行缩进')"><i-icon-park-outline:down aria-hidden="true" /></Button>
         </Popover>
       </ButtonGroup>
       <div style="width: 10px;"></div>
@@ -250,7 +250,7 @@
           <template #content>
             <PopoverMenuItem center @click="emitRichTextCommand('textIndent', '+1')">{{ t('增大首行缩进') }}</PopoverMenuItem>
           </template>
-          <Button last class="popover-btn"><i-icon-park-outline:down /></Button>
+          <Button last class="popover-btn" :aria-label="t('增大首行缩进')"><i-icon-park-outline:down aria-hidden="true" /></Button>
         </Popover>
       </ButtonGroup>
     </div>

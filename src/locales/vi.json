@@ -1422,5 +1422,16 @@
   "Apply AI Edit": "Áp dụng chỉnh sửa AI",
   "Editing image...": "Đang chỉnh sửa ảnh...",
   "Image updated": "Đã cập nhật ảnh",
-  "Image edit failed": "Chỉnh sửa ảnh thất bại"
+  "Image edit failed": "Chỉnh sửa ảnh thất bại",
+  "Download again": "Tải xuống lại",
+  "选择颜色": "Chọn màu",
+  "选择主题色": "Chọn màu chủ đề",
+  "项目符号样式": "Kiểu danh sách dấu đầu dòng",
+  "编号样式": "Kiểu danh sách đánh số",
+  "裁剪选项": "Tùy chọn cắt ảnh",
+  "行选项": "Tùy chọn hàng",
+  "列选项": "Tùy chọn cột",
+  "居中对齐": "Căn giữa",
+  "高亮": "Màu tô sáng",
+  "从模板添加幻灯片": "Thêm trang chiếu từ mẫu"
 }
