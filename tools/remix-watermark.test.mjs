@@ -172,3 +172,72 @@ test('extractSlideOutline catches spaced/localized watermarks without stripping 
   assert.equal(outline.references?.length, 1, 'bottom-edge Source line stays in references')
   assert.equal(outline.watermarks?.length, 1, 'spaced Chinese watermark is captured')
 })
+
+test('extractSlideOutline and reflowSlideToLayout preserve cover author bylines like Created by Theo Marlow without turning them into bullets', () => {
+  const { extractSlideOutline, reflowSlideToLayout } = loadTsModule('src/configs/layouts.ts')
+  const slide = {
+    id: 'cover-1',
+    elements: [
+      {
+        id: 'title-1',
+        type: 'text',
+        left: 72,
+        top: 120,
+        width: 820,
+        height: 90,
+        rotate: 0,
+        content: '<p><span style="font-size: 40px;">Mastering the Art of Paper Planes</span></p>',
+      },
+      {
+        id: 'byline-1',
+        type: 'text',
+        left: 72,
+        top: 430,
+        width: 420,
+        height: 36,
+        rotate: 0,
+        content: '<p><span style="font-size: 16px;">Created by Theo Marlow</span></p>',
+      },
+      {
+        id: 'fact-1',
+        type: 'text',
+        left: 72,
+        top: 260,
+        width: 780,
+        height: 44,
+        rotate: 0,
+        content: '<p><span style="font-size: 18px;">Created by Ken Blackburn in 1998 for endurance flight.</span></p>',
+      },
+    ],
+  }
+
+  const outline = extractSlideOutline(slide, { viewportHeight: 562.5 })
+  assert.equal(outline.title, 'Mastering the Art of Paper Planes')
+  assert.equal(outline.watermarks?.length, 1, 'author byline is kept as attribution/watermark')
+  assert.ok(
+    outline.items.every(item => !`${item.heading} ${item.body}`.toLowerCase().includes('theo marlow')),
+    'author byline must not become a bullet item',
+  )
+  assert.ok(
+    outline.items.some(item => `${item.heading} ${item.body}`.includes('Ken Blackburn')),
+    'real historical sentence starting with Created by stays in slide content',
+  )
+
+  const theme = {
+    themeColors: ['#8b5cf6', '#f97316', '#10b981', '#0ea5e9', '#ec4899', '#eab308'],
+    fontColor: '#1e293b',
+    fontName: 'Inter',
+    backgroundColor: '#ffffff',
+    shadow: { h: 0, v: 0, blur: 0, color: '#000000' },
+    outline: { width: 1, color: '#e2e8f0', style: 'solid' },
+  }
+  const remixed = reflowSlideToLayout(slide, 'title-content', theme)
+  const bodyTexts = remixed.elements
+    .filter(el => el.type === 'text' && el.textType !== 'footer')
+    .map(el => el.content)
+    .join('\n')
+  assert.ok(!bodyTexts.includes('Theo Marlow'), 'remixed body must not turn byline into a bullet')
+  const footers = remixed.elements.filter(el => el.type === 'text' && el.textType === 'footer')
+  assert.equal(footers.length, 1)
+  assert.ok(footers[0].content.includes('Created by Theo Marlow'))
+})

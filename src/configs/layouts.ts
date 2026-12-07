@@ -1291,6 +1291,72 @@ const WATERMARK_PHRASES = [
   'chatslide का उपयोग करके बनाया गया',
 ]
 
+const AUTHOR_BYLINE_PREFIXES = [
+  'created by ',
+  'authored by ',
+  'presented by ',
+  'prepared by ',
+  'creado por ',
+  'créé par ',
+  'erstellt von ',
+  'criado por ',
+  'создано ',
+  'створено ',
+  'أنشأه ',
+  'נוצר על ידי ',
+]
+
+const AUTHOR_BYLINE_SUFFIXES = [
+  ' 创建',
+  ' 創建',
+  '创建',
+  '創建',
+  ' が作成',
+  'が作成',
+  ' 제작',
+  ' द्वारा निर्मित',
+]
+
+const BYLINE_CLAUSE_MARKERS = [' in ', ' on ', ' for ', ' to ', ' that ', ' which ', ' with ', ' from ', ' at ', ' as ', ' and ']
+
+const isShortAuthorByline = (rawLine: string, maxFont: number): boolean => {
+  if (maxFont > 20) return false
+  const cleaned = normalizeSpaces(rawLine)
+  if (!cleaned || cleaned.length > 64) return false
+  const first = cleaned[0]
+  if ('•·-*–—'.includes(first)) return false
+  const last = cleaned[cleaned.length - 1]
+  if ('.?!;。？！'.includes(last)) return false
+  const lower = cleaned.toLowerCase()
+
+  let author = ''
+  let matchedSuffix = false
+  for (const prefix of AUTHOR_BYLINE_PREFIXES) {
+    if (lower.startsWith(prefix)) {
+      author = cleaned.slice(prefix.length).trim()
+      break
+    }
+  }
+  if (!author) {
+    for (const suffix of AUTHOR_BYLINE_SUFFIXES) {
+      if (lower.endsWith(suffix)) {
+        author = cleaned.slice(0, cleaned.length - suffix.length).trim()
+        matchedSuffix = true
+        break
+      }
+    }
+  }
+  if (!author) return false
+  if (author.length > 40 || (!matchedSuffix && author.length < 2)) return false
+  for (const ch of author) {
+    if ((ch >= '0' && ch <= '9') || ',:;()[]'.includes(ch)) return false
+  }
+  const authorLower = ` ${author.toLowerCase()} `
+  if (BYLINE_CLAUSE_MARKERS.some(marker => authorLower.includes(marker))) return false
+  const tokens = author.split(' ').filter(Boolean)
+  return tokens.length >= 1 && tokens.length <= 4
+}
+
 const isWatermarkOrAttribution = (
   lines: string[],
   el: PPTElement,
@@ -1306,6 +1372,10 @@ const isWatermarkOrAttribution = (
     && maxFont <= 18
     && WATERMARK_PHRASES.some(phrase => joined.includes(phrase) || compact.includes(phrase.split(' ').join('')))
   ) {
+    return true
+  }
+  // Author-attribution bylines emitted on cover slides (e.g. "Created by Theo Marlow")
+  if (lines.length === 1 && isShortAuthorByline(lines[0], maxFont)) {
     return true
   }
   // Small single-line footer/watermark tucked at the bottom edge of a slide (e.g. brand footer, 9px attribution)
