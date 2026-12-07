@@ -12,6 +12,14 @@
       </div>
     </div>
     <div class="configs">
+      <div v-if="isKeynote && keynoteLocked" class="keynote-locked">
+        <p class="keynote-note">{{ t('Keynote export requires Pro. Downloads a .pptx file that opens directly in Apple Keynote.') }}</p>
+        <Button type="primary" @click="host?.canExportKeynote?.()">
+          <i-icon-park-outline:lock aria-hidden="true" /> {{ t('Upgrade to Pro') }}
+        </Button>
+      </div>
+      <template v-else>
+      <p v-if="isKeynote" class="keynote-note">{{ t('Downloads a .pptx file that opens directly in Apple Keynote.') }}</p>
       <div class="row">
         <div class="title">{{ t('导出范围：') }}</div>
         <RadioGroup
@@ -63,9 +71,20 @@
           {{ t('提示：1. 支持导出格式：avi、mp4、mov、wmv、mp3、wav；2. 跨域资源无法导出。') }}
         </div>
       </template>
+      </template>
     </div>
     <div class="btns">
-      <Button class="btn export" type="primary" @click="execExport()"><i-icon-park-outline:download /> {{ t('导出 PPTX') }}</Button>
+      <Button
+        v-if="!(isKeynote && keynoteLocked)"
+        class="btn export"
+        type="primary"
+        :disabled="exporting"
+        @click="execExport()"
+      >
+        <i-icon-park-outline:loading-four v-if="exporting" class="spin" aria-hidden="true" />
+        <i-icon-park-outline:download v-else aria-hidden="true" />
+        {{ exporting ? t('正在导出...') : isKeynote ? t('导出 Keynote (.pptx)') : t('导出 PPTX') }}
+      </Button>
       <Button class="btn close" @click="emit('close')">{{ t('关闭') }}</Button>
     </div>
 
@@ -79,6 +98,7 @@ import { storeToRefs } from 'pinia'
 import { useSlidesStore } from '@/store'
 import useExport from '@/hooks/useExport'
 
+import { host, keynoteLocked } from '@/embed'
 import ThumbnailSlide from '@/views/components/ThumbnailSlide/index.vue'
 import FullscreenSpin from '@/components/FullscreenSpin.vue'
 import Switch from '@/components/Switch.vue'
@@ -87,9 +107,17 @@ import Button from '@/components/Button.vue'
 import RadioButton from '@/components/RadioButton.vue'
 import RadioGroup from '@/components/RadioGroup.vue'
 
+const props = withDefaults(defineProps<{
+  mode?: 'pptx' | 'keynote'
+}>(), {
+  mode: 'pptx',
+})
+
 const emit = defineEmits<{
   (event: 'close'): void
 }>()
+
+const isKeynote = computed(() => props.mode === 'keynote')
 
 const { slides, currentSlide } = storeToRefs(useSlidesStore())
 
@@ -117,12 +145,15 @@ const renderSlides = computed(() => {
 })
 
 const execExport = () => {
+  if (exporting.value) return
+  if (isKeynote.value && host?.canExportKeynote && !host.canExportKeynote()) return
+  const recordFormat = isKeynote.value ? 'key' : 'pptx'
   if (exportMode.value === 'standard') {
-    exportPPTX(selectedSlides.value, masterOverwrite.value, ignoreMedia.value)
+    exportPPTX(selectedSlides.value, masterOverwrite.value, ignoreMedia.value, recordFormat)
   } 
   else {
     const slideRefs = imageThumbnailsRef.value!.querySelectorAll('.export-thumbnail')
-    exportImagePPTX(slideRefs)
+    exportImagePPTX(slideRefs, isKeynote.value ? 'key' : 'pptx-image')
   }
 }
 </script>
@@ -182,6 +213,26 @@ const execExport = () => {
     line-height: 1.8;
     margin-top: 10px;
   }
+  .keynote-note {
+    font-size: 13px;
+    color: #666;
+    line-height: 1.6;
+    margin: 0 0 18px;
+  }
+  .keynote-locked {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 12px;
+  }
+}
+.spin {
+  animation: export-spin 1s linear infinite;
+}
+@keyframes export-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 .btns {
   width: 300px;

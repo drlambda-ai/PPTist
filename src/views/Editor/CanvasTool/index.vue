@@ -1,11 +1,11 @@
 <template>
   <div class="canvas-tool">
     <div class="left-handler">
-      <span class="handler-item" :class="{ 'disable': !canUndo }" v-tooltip="t('撤销（Ctrl + Z）')" @click="undo()">
-        <i-icon-park-outline:back />
+      <span class="handler-item" role="button" tabindex="0" :class="{ 'disable': !canUndo }" v-tooltip="t('撤销（Ctrl + Z）')" :aria-label="t('撤销（Ctrl + Z）')" @click="undo()">
+        <i-icon-park-outline:back aria-hidden="true" />
       </span>
-      <span class="handler-item" :class="{ 'disable': !canRedo }" v-tooltip="t('重做（Ctrl + Y）')" @click="redo()">
-        <i-icon-park-outline:next />
+      <span class="handler-item" role="button" tabindex="0" :class="{ 'disable': !canRedo }" v-tooltip="t('重做（Ctrl + Y）')" :aria-label="t('重做（Ctrl + Y）')" @click="redo()">
+        <i-icon-park-outline:next aria-hidden="true" />
       </span>
       <div class="more">
         <Divider type="vertical" style="height: 20px;" />
@@ -15,32 +15,32 @@
             <PopoverMenuItem class="popover-menu-item" center @click="toggleSelectPanel(); moreVisible = false"><i-icon-park-outline:move-one class="icon" />{{ t('选择窗格') }}</PopoverMenuItem>
             <PopoverMenuItem class="popover-menu-item" center @click="toggleSraechPanel(); moreVisible = false"><i-icon-park-outline:search class="icon" />{{ t('查找替换') }}</PopoverMenuItem>
           </template>
-          <span class="handler-item">
-            <i-icon-park-outline:more />
+          <span class="handler-item" role="button" tabindex="0" v-tooltip="t('更多工具')" :aria-label="t('更多工具')">
+            <i-icon-park-outline:more aria-hidden="true" />
           </span>
         </Popover>
-        <span class="handler-item" :class="{ 'active': showNotesPanel }" v-tooltip="t('批注面板')" @click="toggleNotesPanel()">
-          <i-icon-park-outline:comment />
+        <span class="handler-item" role="button" tabindex="0" :class="{ 'active': showNotesPanel }" v-tooltip="t('批注面板')" :aria-label="t('批注面板')" @click="toggleNotesPanel()">
+          <i-icon-park-outline:comment aria-hidden="true" />
         </span>
-        <span class="handler-item" :class="{ 'active': showSelectPanel }" v-tooltip="t('选择窗格')" @click="toggleSelectPanel()">
-          <i-icon-park-outline:move-one />
+        <span class="handler-item" role="button" tabindex="0" :class="{ 'active': showSelectPanel }" v-tooltip="t('选择窗格')" :aria-label="t('选择窗格')" @click="toggleSelectPanel()">
+          <i-icon-park-outline:move-one aria-hidden="true" />
         </span>
-        <span class="handler-item" :class="{ 'active': showSearchPanel }" v-tooltip="t('查找/替换（Ctrl + F）')" @click="toggleSraechPanel()">
-          <i-icon-park-outline:search />
+        <span class="handler-item" role="button" tabindex="0" :class="{ 'active': showSearchPanel }" v-tooltip="t('查找/替换（Ctrl + F）')" :aria-label="t('查找/替换（Ctrl + F）')" @click="toggleSraechPanel()">
+          <i-icon-park-outline:search aria-hidden="true" />
         </span>
       </div>
     </div>
 
     <div class="add-element-handler">
       <div class="insert-handler-item group-btn" :class="{ 'active': creatingElement?.type === 'text' }" v-tooltip="t('插入文字')">
-        <div class="group-btn-main" @click="drawText()"><i-icon-park-outline:font-size class="icon" /> <span class="text">{{ t('文本框') }}</span></div>
+        <div class="group-btn-main" role="button" tabindex="0" :aria-label="t('插入文字')" @click="drawText()"><i-icon-park-outline:font-size class="icon" aria-hidden="true" /> <span class="text">{{ t('文本框') }}</span></div>
         
         <Popover trigger="click" v-model:value="textTypeSelectVisible" style="height: 100%;" :offset="10">
           <template #content>
             <PopoverMenuItem center @click="() => { drawText(); textTypeSelectVisible = false }"><i-icon-park-outline:text-rotation-none class="icon" /> {{ t('横向文本框') }}</PopoverMenuItem>
             <PopoverMenuItem center @click="() => { drawText(true); textTypeSelectVisible = false }"><i-icon-park-outline:text-rotation-down class="icon" /> {{ t('竖向文本框') }}</PopoverMenuItem>
           </template>
-          <span class="arrow"><i-icon-park-outline:down /></span>
+          <span class="arrow" role="button" tabindex="0" :aria-label="t('文本框选项')"><i-icon-park-outline:down aria-hidden="true" /></span>
         </Popover>
       </div>
       <div class="insert-handler-item group-btn" :class="{ 'active': creatingCustomShape || creatingElement?.type === 'shape' }" v-tooltip="t('插入形状')" :offset="10">
@@ -48,7 +48,7 @@
           <template #content>
             <ShapePool @select="shape => drawShape(shape)" />
           </template>
-          <div class="group-btn-main"><i-icon-park-outline:graphic-design class="icon" /> <span class="text">{{ t('形状') }}</span></div>
+          <div class="group-btn-main" role="button" tabindex="0" :aria-label="t('插入形状')"><i-icon-park-outline:graphic-design class="icon" aria-hidden="true" /> <span class="text">{{ t('形状') }}</span></div>
         </Popover>
         
         <Popover trigger="click" v-model:value="shapeMenuVisible" style="height: 100%;" :offset="10">
@@ -57,12 +57,12 @@
             <PopoverMenuItem center @click="() => { svgPathEditorVisible = true; shapeMenuVisible = false }"><i-icon-park-outline:connection class="icon" />{{ t('路径绘制') }}</PopoverMenuItem>
             <PopoverMenuItem center @click="() => { drawCustomShape(); shapeMenuVisible = false }"><i-icon-park-outline:writing-fluently class="icon" />{{ t('自由绘制') }}</PopoverMenuItem>
           </template>
-          <span class="arrow"><i-icon-park-outline:down /></span>
+          <span class="arrow" role="button" tabindex="0" :aria-label="t('形状选项')"><i-icon-park-outline:down aria-hidden="true" /></span>
         </Popover>
       </div>
       <div class="insert-handler-item group-btn" v-tooltip="t('插入图片')">
         <FileInput style="height: 100%;" @change="files => insertImageElement(files)">
-          <div class="group-btn-main"><i-icon-park-outline:picture class="icon" /> <span class="text">{{ t('图片') }}</span></div>
+          <div class="group-btn-main" role="button" tabindex="0" :aria-label="t('插入图片')"><i-icon-park-outline:picture class="icon" aria-hidden="true" /> <span class="text">{{ t('图片') }}</span></div>
         </FileInput>
         
         <Popover trigger="click" v-model:value="imageMenuVisible" style="height: 100%;" :offset="10">
@@ -72,23 +72,23 @@
             </FileInput>
             <PopoverMenuItem center @click="openImageLibPanel(); imageMenuVisible = false"><i-icon-park-outline:picture class="icon" /> {{ t('在线图库') }}</PopoverMenuItem>
           </template>
-          <span class="arrow"><i-icon-park-outline:down /></span>
+          <span class="arrow" role="button" tabindex="0" :aria-label="t('图片选项')"><i-icon-park-outline:down aria-hidden="true" /></span>
         </Popover>
       </div>
       <Popover trigger="click" v-model:value="linePoolVisible" :offset="10">
         <template #content>
           <LinePool @select="line => drawLine(line)" />
         </template>
-        <div class="insert-handler-item" :class="{ 'active': creatingElement?.type === 'line' }" v-tooltip="t('插入线条')">
-          <i-icon-park-outline:connection class="icon" /> <span class="text">{{ t('线条') }}</span>
+        <div class="insert-handler-item" role="button" tabindex="0" :class="{ 'active': creatingElement?.type === 'line' }" v-tooltip="t('插入线条')" :aria-label="t('插入线条')">
+          <i-icon-park-outline:connection class="icon" aria-hidden="true" /> <span class="text">{{ t('线条') }}</span>
         </div>
       </Popover>
       <Popover trigger="click" v-model:value="chartPoolVisible" :offset="10">
         <template #content>
           <ChartPool @select="chart => { createChartElement(chart); chartPoolVisible = false }" />
         </template>
-        <div class="insert-handler-item" v-tooltip="t('插入图表')">
-          <i-icon-park-outline:chart-proportion class="icon" /> <span class="text">{{ t('图表') }}</span>
+        <div class="insert-handler-item" role="button" tabindex="0" v-tooltip="t('插入图表')" :aria-label="t('插入图表')">
+          <i-icon-park-outline:chart-proportion class="icon" aria-hidden="true" /> <span class="text">{{ t('图表') }}</span>
         </div>
       </Popover>
       <Popover trigger="click" v-model:value="tableGeneratorVisible" :offset="10">
@@ -98,12 +98,12 @@
             @insert="({ row, col }) => { createTableElement(row, col); tableGeneratorVisible = false }"
           />
         </template>
-        <div class="insert-handler-item" v-tooltip="t('插入表格')">
-          <i-icon-park-outline:insert-table class="icon" /> <span class="text">{{ t('表格') }}</span>
+        <div class="insert-handler-item" role="button" tabindex="0" v-tooltip="t('插入表格')" :aria-label="t('插入表格')">
+          <i-icon-park-outline:insert-table class="icon" aria-hidden="true" /> <span class="text">{{ t('表格') }}</span>
         </div>
       </Popover>
-      <div class="insert-handler-item" v-tooltip="t('插入公式')" @click="latexEditorVisible = true">
-        <i-icon-park-outline:formula class="icon" /> <span class="text">{{ t('公式') }}</span>
+      <div class="insert-handler-item" role="button" tabindex="0" v-tooltip="t('插入公式')" :aria-label="t('插入公式')" @click="latexEditorVisible = true">
+        <i-icon-park-outline:formula class="icon" aria-hidden="true" /> <span class="text">{{ t('公式') }}</span>
       </div>
       <Popover trigger="click" v-model:value="mediaInputVisible" :offset="10">
         <template #content>
@@ -113,22 +113,22 @@
             @insertAudio="({ src, ext }) => { createAudioElement(src, ext); mediaInputVisible = false }"
           />
         </template>
-        <div class="insert-handler-item" v-tooltip="t('插入音视频')">
-          <i-icon-park-outline:video-two class="icon" /> <span class="text">{{ t('音视频') }}</span>
+        <div class="insert-handler-item" role="button" tabindex="0" v-tooltip="t('插入音视频')" :aria-label="t('插入音视频')">
+          <i-icon-park-outline:video-two class="icon" aria-hidden="true" /> <span class="text">{{ t('音视频') }}</span>
         </div>
       </Popover>
-      <div class="insert-handler-item" :class="{ 'active': showSymbolPanel }" v-tooltip="t('插入符号')" @click="toggleSymbolPanel()">
-        <i-icon-park-outline:symbol class="icon" /> <span class="text">{{ t('符号') }}</span>
+      <div class="insert-handler-item" role="button" tabindex="0" :class="{ 'active': showSymbolPanel }" v-tooltip="t('插入符号')" :aria-label="t('插入符号')" @click="toggleSymbolPanel()">
+        <i-icon-park-outline:symbol class="icon" aria-hidden="true" /> <span class="text">{{ t('符号') }}</span>
       </div>
       <Divider type="vertical" style="height: 20px; align-self: center; margin: 0 4px;" />
-      <div class="insert-handler-item remix-handler-item" v-tooltip="t('Remix slide layout')" :aria-label="t('Remix slide layout')" @click="remixCurrentSlide()">
-        <i-icon-park-outline:magic class="icon" />
+      <div class="insert-handler-item remix-handler-item" role="button" tabindex="0" v-tooltip="t('Remix slide layout')" :aria-label="t('Remix slide layout')" @click="remixCurrentSlide()">
+        <i-icon-park-outline:magic class="icon" aria-hidden="true" />
       </div>
     </div>
 
     <div class="right-handler">
-      <span class="handler-item viewport-size" v-tooltip="t('画布缩小（Ctrl + -）')" @click="scaleCanvas('-')">
-        <i-icon-park-outline:minus />
+      <span class="handler-item viewport-size" role="button" tabindex="0" v-tooltip="t('画布缩小（Ctrl + -）')" :aria-label="t('画布缩小（Ctrl + -）')" @click="scaleCanvas('-')">
+        <i-icon-park-outline:minus aria-hidden="true" />
       </span>
       <Popover trigger="click" v-model:value="canvasScaleVisible">
         <template #content>
@@ -140,13 +140,13 @@
           >{{item}}%</PopoverMenuItem>
           <PopoverMenuItem center @click="resetCanvas(); canvasScaleVisible = false">{{ t('适应屏幕') }}</PopoverMenuItem>
         </template>
-        <span class="text">{{ canvasScalePercentage }}</span>
+        <span class="text" role="button" tabindex="0" :aria-label="t('缩放比例')">{{ canvasScalePercentage }}</span>
       </Popover>
-      <span class="handler-item viewport-size" v-tooltip="t('画布放大（Ctrl + =）')" @click="scaleCanvas('+')">
-        <i-icon-park-outline:plus />
+      <span class="handler-item viewport-size" role="button" tabindex="0" v-tooltip="t('画布放大（Ctrl + =）')" :aria-label="t('画布放大（Ctrl + =）')" @click="scaleCanvas('+')">
+        <i-icon-park-outline:plus aria-hidden="true" />
       </span>
-      <span class="handler-item viewport-size-adaptation" v-tooltip="t('适应屏幕（Ctrl + 0）')" @click="resetCanvas()">
-        <i-icon-park-outline:full-screen />
+      <span class="handler-item viewport-size-adaptation" role="button" tabindex="0" v-tooltip="t('适应屏幕（Ctrl + 0）')" :aria-label="t('适应屏幕（Ctrl + 0）')" @click="resetCanvas()">
+        <i-icon-park-outline:full-screen aria-hidden="true" />
       </span>
     </div>
 

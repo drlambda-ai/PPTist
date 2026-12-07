@@ -53,7 +53,7 @@
           <Divider :margin="10" />
           <div class="statement">{{ t('注：本站仅作测试/演示，不提供任何形式的服务') }}</div>
         </template>
-        <div class="menu-item"><i-icon-park-outline:hamburger-button class="icon" /></div>
+        <div class="menu-item" role="button" tabindex="0" :aria-label="t('主菜单')"><i-icon-park-outline:hamburger-button class="icon" aria-hidden="true" /></div>
       </Popover>
 
       <div class="title">
@@ -75,15 +75,15 @@
 
     <div class="right">
       <div class="group-menu-item">
-        <div class="menu-item" v-tooltip="t('幻灯片放映（F5）')" @click="enterScreening()">
-          <i-icon-park-outline:ppt class="icon" />
+        <div class="menu-item" role="button" tabindex="0" v-tooltip="t('幻灯片放映（F5）')" :aria-label="t('幻灯片放映（F5）')" @click="enterScreening()">
+          <i-icon-park-outline:ppt class="icon" aria-hidden="true" />
         </div>
         <Popover trigger="click" center>
           <template #content>
             <PopoverMenuItem class="popover-menu-item" @click="enterScreeningFromStart()"><i-icon-park-outline:slide-two class="icon" /> {{ t('从头开始') }}</PopoverMenuItem>
             <PopoverMenuItem class="popover-menu-item" @click="enterScreening()"><i-icon-park-outline:ppt class="icon" /> {{ t('从当前页开始') }}</PopoverMenuItem>
           </template>
-          <div class="arrow-btn"><i-icon-park-outline:down class="arrow" /></div>
+          <div class="arrow-btn" role="button" tabindex="0" :aria-label="t('幻灯片放映选项')"><i-icon-park-outline:down class="arrow" aria-hidden="true" /></div>
         </Popover>
       </div>
       <div class="menu-item" v-tooltip="t('AI 生成与修改（可上传公司模板和资料）')" :aria-label="t('AI 生成与修改（可上传公司模板和资料）')" @click="toggleTemplateDeckPanel()">

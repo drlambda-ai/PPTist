@@ -60,6 +60,29 @@
     <ElementShadow />
     <Divider />
     
+    <div v-if="host?.editImage" class="ai-edit-section">
+      <Button class="full-width-btn" type="primary" :disabled="aiEditing" @click="aiEditOpen = !aiEditOpen">
+        <i-icon-park-outline:magic aria-hidden="true" /> {{ t('AI Edit Image') }}
+      </Button>
+      <div v-if="aiEditOpen" class="ai-edit-box">
+        <textarea
+          v-model="aiEditPrompt"
+          class="ai-edit-input"
+          rows="3"
+          :disabled="aiEditing"
+          :placeholder="t('Describe how to edit this image...')"
+        />
+        <Button
+          class="full-width-btn"
+          type="primary"
+          :disabled="aiEditing || !aiEditPrompt.trim()"
+          @click="runAiEditImage()"
+        >
+          {{ aiEditing ? t('Editing image...') : t('Apply AI Edit') }}
+        </Button>
+      </div>
+    </div>
+
     <FileInput @change="files => replaceImage(files)">
       <Button class="full-width-btn"><i-icon-park-outline:transform /> {{ t('替换图片') }}</Button>
     </FileInput>
@@ -78,6 +101,8 @@ import type { PPTImageElement, SlideBackground } from '@/types/slides'
 import { CLIPPATHS } from '@/configs/imageClip'
 import useHistorySnapshot from '@/hooks/useHistorySnapshot'
 import useImageHandler from '@/hooks/useImageHandler'
+import { host } from '@/embed'
+import message from '@/utils/message'
 
 import ElementOutline from '../common/ElementOutline.vue'
 import ElementShadow from '../common/ElementShadow.vue'
@@ -133,9 +158,37 @@ const { currentSlide } = storeToRefs(slidesStore)
 const handleImageElement = handleElement as Ref<PPTImageElement>
 
 const clipPanelVisible = ref(false)
+const aiEditOpen = ref(false)
+const aiEditPrompt = ref('')
+const aiEditing = ref(false)
 
 const { addHistorySnapshot } = useHistorySnapshot()
 const { replaceImage } = useImageHandler()
+
+const runAiEditImage = async () => {
+  if (!host?.editImage || aiEditing.value || !handleImageElement.value?.src) return
+  const prompt = aiEditPrompt.value.trim()
+  if (!prompt) return
+  aiEditing.value = true
+  try {
+    const result = await host.editImage(handleImageElement.value.src, prompt)
+    if (result.src) {
+      updateImage({ src: result.src })
+      aiEditPrompt.value = ''
+      aiEditOpen.value = false
+      message.success(t('Image updated'))
+    }
+    else if (result.error && result.error !== 'plan' && result.error !== 'credits') {
+      message.error(result.error)
+    }
+  }
+  catch {
+    message.error(t('Image edit failed'))
+  }
+  finally {
+    aiEditing.value = false
+  }
+}
 
 // 打开自由裁剪
 const clipImage = () => {
@@ -285,6 +338,22 @@ const setBackgroundImage = () => {
 .full-width-btn {
   width: 100%;
   margin-bottom: 10px;
+}
+.ai-edit-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.ai-edit-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid $borderColor;
+  border-radius: $borderRadius;
+  font-size: 12px;
+  resize: vertical;
+  font-family: inherit;
 }
 
 .clip {

@@ -39,6 +39,19 @@ export default () => {
 
   const exporting = ref(false)
 
+  const saveBlob = (blob: Blob, filename: string) => {
+    if (host?.downloadBlob) {
+      host.downloadBlob(blob, filename)
+    }
+    else {
+      saveAs(blob, filename)
+    }
+  }
+
+  const yieldToPaint = () => new Promise<void>(resolve => {
+    requestAnimationFrame(() => setTimeout(resolve, 0))
+  })
+
   const setPPTXLayout = (pptx: pptxgen) => {
     if (viewportRatio.value === 0.625) pptx.layout = 'LAYOUT_16x10'
     else if (viewportRatio.value === 0.75) pptx.layout = 'LAYOUT_4x3'
@@ -71,8 +84,10 @@ export default () => {
 
       toImage(domRef, config).then(dataUrl => {
         exporting.value = false
-        saveAs(dataUrl, `${title.value}.${format}`)
+        const fileName = `${title.value}.${format}`
+        saveAs(dataUrl, fileName)
         host?.exported?.(format)
+        message.success(t('Exported {p0}', { p0: fileName }))
       }).catch(() => {
         exporting.value = false
         message.error(t('导出图片失败'))
@@ -81,7 +96,7 @@ export default () => {
   }
 
   // 导出图片版PPTX
-  const exportImagePPTX = (domRefs: NodeListOf<Element>) => {
+  const exportImagePPTX = (domRefs: NodeListOf<Element>, recordFormat = 'pptx-image') => {
     exporting.value = true
     
     setTimeout(() => {
@@ -102,7 +117,7 @@ export default () => {
         promiseArr.push(promiseFunc)
       }
 
-      Promise.all(promiseArr.map(func => func())).then(imgs => {
+      Promise.all(promiseArr.map(func => func())).then(async imgs => {
         for (const data of imgs) {
           const pptxSlide = pptx.addSlide()
           pptxSlide.addImage({
@@ -113,10 +128,12 @@ export default () => {
             h: viewportSize.value * viewportRatio.value / ratioPx2Inch.value,
           })
         }
-        pptx.writeFile({ fileName: `${title.value}.pptx` }).then(() => {
-          exporting.value = false
-          host?.exported?.('pptx-image')
-        })
+        const fileName = `${title.value}.pptx`
+        const blob = await pptx.write({ outputType: 'blob' }) as Blob
+        saveBlob(blob, fileName)
+        exporting.value = false
+        host?.exported?.(recordFormat)
+        message.success(t('Exported {p0}', { p0: fileName }))
       }).catch(() => {
         exporting.value = false
         message.error(t('导出失败'))
@@ -133,9 +150,11 @@ export default () => {
       theme: theme.value,
       slides: _slides,
     }
+    const fileName = `${title.value}.pptist`
     const blob = new Blob([encrypt(JSON.stringify(json))], { type: '' })
-    saveAs(blob, `${title.value}.pptist`)
+    saveBlob(blob, fileName)
     host?.exported?.('pptist')
+    message.success(t('Exported {p0}', { p0: fileName }))
   }
   
   // 导出JSON文件
@@ -147,9 +166,11 @@ export default () => {
       theme: theme.value,
       slides: slides.value,
     }
+    const fileName = `${title.value}.json`
     const blob = new Blob([JSON.stringify(json)], { type: '' })
-    saveAs(blob, `${title.value}.json`)
+    saveBlob(blob, fileName)
     host?.exported?.('json')
+    message.success(t('Exported {p0}', { p0: fileName }))
   }
 
   // 格式化颜色值为 透明度 + HexString，供pptxgenjs使用
@@ -489,11 +510,13 @@ export default () => {
   }
 
   // 导出PPTX文件
-  const exportPPTX = (_slides: Slide[], masterOverwrite: boolean, ignoreMedia: boolean) => {
+  const exportPPTX = (_slides: Slide[], masterOverwrite: boolean, ignoreMedia: boolean, recordFormat = 'pptx') => {
     exporting.value = true
-    const pptx = new pptxgen()
-    try {
-      setPPTXLayout(pptx)
+    const run = async () => {
+      await yieldToPaint()
+      const pptx = new pptxgen()
+      try {
+        setPPTXLayout(pptx)
 
     if (masterOverwrite) {
       const { color: bgColor, alpha: bgAlpha } = formatColor(theme.value.backgroundColor)
@@ -1014,22 +1037,19 @@ export default () => {
         }
       }
       }
-    }
-    catch {
+      const fileName = `${title.value}.pptx`
+      const blob = await pptx.write({ outputType: 'blob' }) as Blob
+      saveBlob(blob, fileName)
       exporting.value = false
-      message.error(t('导出失败'))
-      return false
-    }
-
-    setTimeout(() => {
-      pptx.writeFile({ fileName: `${title.value}.pptx` }).then(() => {
-        exporting.value = false
-        host?.exported?.('pptx')
-      }).catch(() => {
+      host?.exported?.(recordFormat)
+      message.success(t('Exported {p0}', { p0: fileName }))
+      }
+      catch {
         exporting.value = false
         message.error(t('导出失败'))
-      })
-    }, 200)
+      }
+    }
+    void run()
     return true
   }
 

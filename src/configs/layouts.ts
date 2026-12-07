@@ -40,6 +40,7 @@ export interface SlideOutline {
   items: SlideOutlineItem[]
   imageSrc?: string
   references?: string[]
+  watermarks?: PPTElement[]
 }
 
 export interface LayoutTokens {
@@ -1263,11 +1264,56 @@ export function hasNonReflowableElements(
   return false
 }
 
+const WATERMARK_PHRASES = [
+  'created using chatslide',
+  'created with chatslide',
+  'made with chatslide',
+  'powered by chatslide',
+  'created using drlambda',
+  'created with drlambda',
+  '使用chatslide创建',
+  '使用chatslide創建',
+  'creado usando chatslide',
+  'creado utilizando chatslide',
+  'créé en utilisant chatslide',
+  'erstellt mit chatslide',
+  'criado usando chatslide',
+  'chatslideを使用して作成されました',
+  'chatslide를 사용하여 만들었습니다',
+  'создано с использованием chatslide',
+  'створено за допомогою chatslide',
+  'تم الإنشاء باستخدام chatslide',
+  'נוצר באמצעות chatslide',
+  'chatslide का उपयोग करके बनाया गया',
+]
+
+const isWatermarkOrAttribution = (
+  lines: string[],
+  el: PPTElement,
+  maxFont: number,
+  viewportHeight: number,
+): boolean => {
+  const joined = normalizeSpaces(lines.join(' ')).toLowerCase()
+  if (!joined) return false
+  if (WATERMARK_PHRASES.some(phrase => joined.includes(phrase))) return true
+  // Small single-line footer/watermark tucked at the bottom edge of a slide (e.g. brand footer, 9px attribution)
+  if (
+    lines.length === 1
+    && maxFont <= 11
+    && el.top >= viewportHeight * 0.85
+    && joined.length <= 80
+  ) {
+    return true
+  }
+  return false
+}
+
 export function extractSlideOutline(
   slide: Slide,
-  options?: { t?: (key: string) => string },
+  options?: { t?: (key: string) => string; viewportHeight?: number },
 ): SlideOutline {
   const tr = options?.t || ((key: string) => key)
+  const viewportHeight = options?.viewportHeight ?? 562.5
   const localizedVisual = tr('Visual').trim().toLowerCase()
   const els = (slide.elements || []) as PPTElement[]
   const sorted = els
@@ -1288,16 +1334,22 @@ export function extractSlideOutline(
   }
 
   const blocks: TextBlock[] = []
+  const watermarks: PPTElement[] = []
   for (const el of sorted) {
     if (el.type === 'text') {
       const lines = htmlToLines(el.content)
       if (!lines.length) continue
       if (lines.length === 1 && isDecorativeShortBadge(lines[0], el)) continue
       const sizes = fontSizesPx(el.content)
+      const maxFont = sizes.length ? Math.max(...sizes) : 16
+      if (isWatermarkOrAttribution(lines, el, maxFont, viewportHeight)) {
+        watermarks.push(JSON.parse(JSON.stringify(el)))
+        continue
+      }
       blocks.push({
         el,
         lines,
-        maxFont: sizes.length ? Math.max(...sizes) : 16,
+        maxFont,
         textType: el.textType,
       })
     }
@@ -1306,10 +1358,15 @@ export function extractSlideOutline(
       if (!lines.length) continue
       if (lines.length === 1 && isDecorativeShortBadge(lines[0], el)) continue
       const sizes = fontSizesPx(el.text.content)
+      const maxFont = sizes.length ? Math.max(...sizes) : 16
+      if (isWatermarkOrAttribution(lines, el, maxFont, viewportHeight)) {
+        watermarks.push(JSON.parse(JSON.stringify(el)))
+        continue
+      }
       blocks.push({
         el,
         lines,
-        maxFont: sizes.length ? Math.max(...sizes) : 16,
+        maxFont,
         textType: el.text.type,
       })
     }
@@ -1463,6 +1520,7 @@ export function extractSlideOutline(
     items: deduped,
     ...(imageSrc ? { imageSrc } : {}),
     ...(references.length ? { references } : {}),
+    ...(watermarks.length ? { watermarks } : {}),
   }
 }
 
@@ -1517,7 +1575,7 @@ export function reflowSlideToLayout(
   options?: { t?: (key: string) => string; outline?: SlideOutline },
 ): Slide {
   const tr = options?.t || ((key: string) => key)
-  const outline = options?.outline || extractSlideOutline(slide, { t: tr })
+  const outline = options?.outline || extractSlideOutline(slide, { t: tr, viewportHeight: viewportSize * viewportRatio })
   const titleText = outline.title || tr('Slide Title')
   const subtitleText = outline.subtitle
   const items = outline.items
@@ -2226,10 +2284,17 @@ export function reflowSlideToLayout(
     }
   }
 
+  const preservedWatermarks: PPTElement[] = (outline.watermarks || []).map(el => {
+    const cloned = JSON.parse(JSON.stringify(el)) as PPTElement
+    cloned.id = nextId('watermark')
+    if (cloned.type === 'text') cloned.textType = 'footer'
+    return cloned
+  })
+
   return {
     ...slide,
     type: slideType,
     background: JSON.parse(JSON.stringify(tokens.baseBackground)),
-    elements,
+    elements: [...elements, ...preservedWatermarks],
   }
 }

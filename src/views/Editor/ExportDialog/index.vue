@@ -2,9 +2,9 @@
   <div class="export-dialog">
     <ul v-if="exportLocked" class="locked-formats">
       <li v-for="tab in tabs" :key="tab.key">
-        <Button @click="host?.canExport()">
+        <Button @click="tab.key === 'keynote' && host?.canExportKeynote ? host.canExportKeynote() : host?.canExport()">
           <i-icon-park-outline:lock aria-hidden="true" />
-          {{ tab.label }} (Plus)
+          {{ tab.label }} ({{ tab.key === 'keynote' ? 'Pro' : 'Plus' }})
         </Button>
       </li>
     </ul>
@@ -16,7 +16,11 @@
         @update:value="key => setDialogForExport(key as DialogForExportTypes)"
       />
       <div class="content">
-        <component :is="currentDialogComponent" @close="setDialogForExport('')"></component>
+        <component
+          :is="currentDialogComponent"
+          :mode="dialogForExport === 'keynote' ? 'keynote' : 'pptx'"
+          @close="setDialogForExport('')"
+        ></component>
       </div>
     </template>
   </div>
@@ -52,6 +56,7 @@ const setDialogForExport = mainStore.setDialogForExport
 const tabs: TabItem[] = [
   { key: 'pptist', label: t('导出 PPTIST 文件') },
   { key: 'pptx', label: t('导出 PPTX') },
+  { key: 'keynote', label: t('导出 Keynote') },
   { key: 'image', label: t('导出图片') },
   { key: 'json', label: t('导出 JSON') },
   { key: 'pdf', label: t('打印 / 导出 PDF') },
@@ -63,6 +68,7 @@ const currentDialogComponent = computed<unknown>(() => {
     'json': ExportJSON,
     'pdf': ExportPDF,
     'pptx': ExportPPTX,
+    'keynote': ExportPPTX,
     'pptist': ExportSpecificFile,
   }
   if (dialogForExport.value) return dialogMap[dialogForExport.value] || null

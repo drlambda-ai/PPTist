@@ -10,6 +10,9 @@ export interface ChatSlideHost {
   token: () => Promise<string>
   isExportLocked?: () => boolean
   canExport: () => boolean // false: ChatSlide shows its upgrade prompt
+  isKeynoteLocked?: () => boolean
+  canExportKeynote?: () => boolean // false: ChatSlide shows its Pro upgrade prompt
+  downloadBlob?: (blob: Blob, filename: string) => void // trigger download on top-level window to avoid iframe blank-tab quirks
   exported?: (format: string) => void // a file was saved: ChatSlide records it (an export counts against eligibility)
   load: () => Promise<{ session: any, slides: any[], theme: any, viewportRatio?: number } | null>
   save: (state: { session: any, slides: any[], theme: any, viewportRatio?: number }) => Promise<void>
@@ -49,6 +52,8 @@ export interface ChatSlideHost {
   askFiles?: (question: string) => Promise<{ answer: string, source: string } | null>
   // AI picture through ChatSlide's image route (its credits, gates and moderation); { src } or { error }
   generateImage?: (prompt: string, aspectRatio: '16:9' | '9:16') => Promise<{ src?: string, error?: string }>
+  // AI edit of an existing slide image through ChatSlide's image route
+  editImage?: (imageSrc: string, prompt: string) => Promise<{ src?: string, error?: string }>
   // Native vector generation spec for direct first-open deck build (bypasses Classic -> PptxGenJS -> pptxtojson)
   vectorSpec?: () => Promise<NativeVectorSpec | null> | NativeVectorSpec | null
   // Brand Kit configuration for theme colors, font pairing, logo, and slide footer hydration
@@ -96,9 +101,11 @@ export const host: ChatSlideHost | null = (() => {
 })()
 
 export const exportLocked = ref(host?.isExportLocked?.() ?? false)
-if (host?.isExportLocked) {
+export const keynoteLocked = ref(host?.isKeynoteLocked?.() ?? false)
+if (host?.isExportLocked || host?.isKeynoteLocked) {
   window.addEventListener('chatslide-export-access-change', () => {
     exportLocked.value = host.isExportLocked?.() ?? false
+    keynoteLocked.value = host.isKeynoteLocked?.() ?? false
   })
 }
 

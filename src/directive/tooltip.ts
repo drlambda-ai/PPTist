@@ -17,6 +17,35 @@ interface BindingValue {
   delay?: Delay
 }
 
+const plainTooltipText = (raw: string): string => {
+  if (!raw) return ''
+  let text = ''
+  let inTag = false
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i]
+    if (ch === '<') {
+      inTag = true
+      continue
+    }
+    if (ch === '>') {
+      inTag = false
+      continue
+    }
+    if (!inTag) text += ch
+  }
+  return text.trim()
+}
+
+const syncAccessibleLabel = (el: HTMLElement, content: string) => {
+  const label = plainTooltipText(content)
+  if (!label) return
+  // Give icon-only tooltip controls an accessible name without overriding explicit aria-labels or visible text
+  if (el.dataset.tooltipAria === '1' || (!el.hasAttribute('aria-label') && !el.textContent?.trim())) {
+    el.setAttribute('aria-label', label)
+    el.dataset.tooltipAria = '1'
+  }
+}
+
 const TooltipDirective: Directive = {
   mounted(el: CustomHTMLElement, binding: DirectiveBinding<BindingValue | string>) {
     let content = ''
@@ -31,6 +60,8 @@ const TooltipDirective: Directive = {
       if (binding.value.placement !== undefined) placement = binding.value.placement
       if (binding.value.delay !== undefined) delay = binding.value.delay
     }
+
+    syncAccessibleLabel(el, content)
 
     el[TOOLTIP_INSTANCE] = tippy(el, {
       content,
@@ -51,6 +82,7 @@ const TooltipDirective: Directive = {
     else {
       content = binding.value.content
     }
+    syncAccessibleLabel(el, content)
     if (el[TOOLTIP_INSTANCE]) el[TOOLTIP_INSTANCE].setContent(content)
   },
   
