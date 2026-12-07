@@ -1,7 +1,6 @@
 import { t } from '@/i18n'
 import { createVNode, render, computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import { saveAs } from 'file-saver'
 import pptxgen from 'pptxgenjs'
 import tinycolor from 'tinycolor2'
 import { toPng, toJpeg } from 'html-to-image'
@@ -24,6 +23,31 @@ interface ExportImageConfig {
   fontEmbedCSS?: string
 }
 
+export interface ExportStatusState {
+  state: 'idle' | 'success' | 'error'
+  fileName: string
+  downloadUrl: string
+  error: string
+}
+
+const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+const PPTX_WRITE_TIMEOUT_MS = 60_000
+
+const writePptxWithTimeout = (pptx: pptxgen, timeoutMs = PPTX_WRITE_TIMEOUT_MS): Promise<Blob> => {
+  return new Promise<Blob>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Export timed out')), timeoutMs)
+    Promise.resolve(pptx.write({ outputType: 'blob' }) as Promise<Blob>)
+      .then(blob => {
+        clearTimeout(timer)
+        resolve(new Blob([blob], { type: PPTX_MIME }))
+      })
+      .catch(err => {
+        clearTimeout(timer)
+        reject(err)
+      })
+  })
+}
+
 export default () => {
   const slidesStore = useSlidesStore()
   const { slides, theme, viewportRatio, title, viewportSize } = storeToRefs(slidesStore)
@@ -38,14 +62,61 @@ export default () => {
   })
 
   const exporting = ref(false)
+  const exportStatus = ref<ExportStatusState>({
+    state: 'idle',
+    fileName: '',
+    downloadUrl: '',
+    error: '',
+  })
+
+  const clearExportStatus = () => {
+    if (exportStatus.value.downloadUrl) {
+      URL.revokeObjectURL(exportStatus.value.downloadUrl)
+    }
+    exportStatus.value = { state: 'idle', fileName: '', downloadUrl: '', error: '' }
+  }
+
+  const recordExportSuccess = (blob: Blob, fileName: string) => {
+    if (exportStatus.value.downloadUrl) {
+      URL.revokeObjectURL(exportStatus.value.downloadUrl)
+    }
+    exportStatus.value = {
+      state: 'success',
+      fileName,
+      downloadUrl: URL.createObjectURL(blob),
+      error: '',
+    }
+  }
+
+  const recordExportError = (errorText: string) => {
+    if (exportStatus.value.downloadUrl) {
+      URL.revokeObjectURL(exportStatus.value.downloadUrl)
+    }
+    exportStatus.value = {
+      state: 'error',
+      fileName: '',
+      downloadUrl: '',
+      error: errorText,
+    }
+  }
 
   const saveBlob = (blob: Blob, filename: string) => {
     if (host?.downloadBlob) {
       host.downloadBlob(blob, filename)
+      return
     }
-    else {
-      saveAs(blob, filename)
-    }
+    // Use an explicit <a download> click instead of file-saver's window.open fallback,
+    // which opens a blank tab in restrictive/cloud browsers.
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    link.rel = 'noopener'
+    link.style.display = 'none'
+    document.body.appendChild(link)
+    link.click()
+    setTimeout(() => link.remove(), 100)
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
   }
 
   const yieldToPaint = () => new Promise<void>(resolve => {
@@ -107,10 +178,12 @@ export default () => {
   }
 
   // 导出图片版PPTX
-  const exportImagePPTX = (domRefs: NodeListOf<Element>, recordFormat = 'pptx-image') => {
+  const exportImagePPTX = async (domRefs: NodeListOf<Element>, recordFormat = 'pptx-image') => {
     exporting.value = true
-    
-    setTimeout(() => {
+    clearExportStatus()
+    await yieldToPaint()
+
+    try {
       const pptx = new pptxgen()
       setPPTXLayout(pptx)
 
@@ -128,28 +201,33 @@ export default () => {
         promiseArr.push(promiseFunc)
       }
 
-      Promise.all(promiseArr.map(func => func())).then(async imgs => {
-        for (const data of imgs) {
-          const pptxSlide = pptx.addSlide()
-          pptxSlide.addImage({
-            data,
-            x: 0,
-            y: 0,
-            w: viewportSize.value / ratioPx2Inch.value,
-            h: viewportSize.value * viewportRatio.value / ratioPx2Inch.value,
-          })
-        }
-        const fileName = `${title.value}.pptx`
-        const blob = await pptx.write({ outputType: 'blob' }) as Blob
-        saveBlob(blob, fileName)
-        exporting.value = false
-        host?.exported?.(recordFormat)
-        message.success(t('Exported {p0}', { p0: fileName }))
-      }).catch(() => {
-        exporting.value = false
-        message.error(t('导出失败'))
-      })
-    }, 200)
+      const imgs = await Promise.all(promiseArr.map(func => func()))
+      for (const data of imgs) {
+        const pptxSlide = pptx.addSlide()
+        pptxSlide.addImage({
+          data,
+          x: 0,
+          y: 0,
+          w: viewportSize.value / ratioPx2Inch.value,
+          h: viewportSize.value * viewportRatio.value / ratioPx2Inch.value,
+        })
+      }
+      const fileName = `${title.value}.pptx`
+      const blob = await writePptxWithTimeout(pptx)
+      recordExportSuccess(blob, fileName)
+      saveBlob(blob, fileName)
+      exporting.value = false
+      host?.exported?.(recordFormat)
+      message.success(t('Exported {p0}', { p0: fileName }))
+      return true
+    }
+    catch {
+      exporting.value = false
+      const errText = t('导出失败')
+      recordExportError(errText)
+      message.error(errText)
+      return false
+    }
   }
   
   // 导出pptist文件（特有 .pptist 后缀文件）
@@ -523,6 +601,7 @@ export default () => {
   // 导出PPTX文件
   const exportPPTX = async (_slides: Slide[], masterOverwrite: boolean, ignoreMedia: boolean, recordFormat = 'pptx'): Promise<boolean> => {
     exporting.value = true
+    clearExportStatus()
     await yieldToPaint()
     const pptx = new pptxgen()
     try {
@@ -1048,7 +1127,8 @@ export default () => {
       }
       }
       const fileName = `${title.value}.pptx`
-      const blob = await pptx.write({ outputType: 'blob' }) as Blob
+      const blob = await writePptxWithTimeout(pptx)
+      recordExportSuccess(blob, fileName)
       saveBlob(blob, fileName)
       exporting.value = false
       host?.exported?.(recordFormat)
@@ -1057,13 +1137,17 @@ export default () => {
     }
     catch {
       exporting.value = false
-      message.error(t('导出失败'))
+      const errText = t('导出失败')
+      recordExportError(errText)
+      message.error(errText)
       return false
     }
   }
 
   return {
     exporting,
+    exportStatus,
+    clearExportStatus,
     exportImage,
     exportImagePPTX,
     exportJSON,

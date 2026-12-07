@@ -73,6 +73,27 @@
       </template>
       </template>
     </div>
+    <div
+      v-if="exportStatus.state !== 'idle'"
+      class="export-status"
+      :class="exportStatus.state"
+      role="status"
+      aria-live="polite"
+    >
+      <template v-if="exportStatus.state === 'success'">
+        <span class="export-status-text">{{ t('Exported {p0}', { p0: exportStatus.fileName }) }}</span>
+        <a
+          v-if="exportStatus.downloadUrl"
+          class="export-download-link"
+          :href="exportStatus.downloadUrl"
+          :download="exportStatus.fileName"
+          rel="noopener"
+        >
+          {{ t('Download again') }}
+        </a>
+      </template>
+      <span v-else class="export-status-text">{{ exportStatus.error }}</span>
+    </div>
     <div class="btns">
       <Button
         v-if="!(isKeynote && keynoteLocked)"
@@ -93,7 +114,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, onUnmounted, ref, useTemplateRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useSlidesStore } from '@/store'
 import useExport from '@/hooks/useExport'
@@ -121,7 +142,11 @@ const isKeynote = computed(() => props.mode === 'keynote')
 
 const { slides, currentSlide } = storeToRefs(useSlidesStore())
 
-const { exportPPTX, exportImagePPTX, exporting } = useExport()
+const { exportPPTX, exportImagePPTX, exporting, exportStatus, clearExportStatus } = useExport()
+
+onUnmounted(() => {
+  clearExportStatus()
+})
 
 const imageThumbnailsRef = useTemplateRef<HTMLElement>('imageThumbnailsRef')
 const rangeType = ref<'all' | 'current' | 'custom'>('all')
@@ -233,6 +258,40 @@ const execExport = () => {
 @keyframes export-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+.export-status {
+  width: 350px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  z-index: 1;
+
+  &.success {
+    background-color: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #166534;
+  }
+  &.error {
+    background-color: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+  }
+}
+.export-status-text {
+  word-break: break-word;
+}
+.export-download-link {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  white-space: nowrap;
 }
 .btns {
   width: 300px;
