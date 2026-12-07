@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: Antigravity research subagent
+Reviewed-At: 2026-12-07T10:22:53Z
+Fixed: narrowed author-byline matching to lower-half text elements and space-delimited CJK suffixes; added keyboard activation on Thumbnails template popover trigger; scoped blob URL revocation to component dispose with host.downloadBlob redownload and mode-change status reset; trimmed trailing colons in ColorButton/ColorListButton aria-labels
