@@ -74,7 +74,7 @@
       </template>
     </div>
     <div
-      v-if="exportStatus.state !== 'idle'"
+      v-if="!(isKeynote && keynoteLocked) && exportStatus.state !== 'idle'"
       class="export-status"
       :class="exportStatus.state"
       role="status"
@@ -88,6 +88,7 @@
           :href="exportStatus.downloadUrl"
           :download="exportStatus.fileName"
           rel="noopener"
+          @click="handleRedownload"
         >
           {{ t('Download again') }}
         </a>
@@ -114,7 +115,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, onUnmounted, ref, useTemplateRef } from 'vue'
+import { computed, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useSlidesStore } from '@/store'
 import useExport from '@/hooks/useExport'
@@ -142,11 +143,21 @@ const isKeynote = computed(() => props.mode === 'keynote')
 
 const { slides, currentSlide } = storeToRefs(useSlidesStore())
 
-const { exportPPTX, exportImagePPTX, exporting, exportStatus, clearExportStatus } = useExport()
+const { exportPPTX, exportImagePPTX, exporting, exportStatus, clearExportStatus, redownloadLastExport } = useExport()
+
+watch(() => props.mode, () => {
+  clearExportStatus()
+})
 
 onUnmounted(() => {
   clearExportStatus()
 })
+
+const handleRedownload = (event: MouseEvent) => {
+  if (host?.downloadBlob && redownloadLastExport()) {
+    event.preventDefault()
+  }
+}
 
 const imageThumbnailsRef = useTemplateRef<HTMLElement>('imageThumbnailsRef')
 const rangeType = ref<'all' | 'current' | 'custom'>('all')

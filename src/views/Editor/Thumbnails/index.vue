@@ -13,7 +13,7 @@
             @selectAll="({ slides, theme }) => { insertAllTemplates({ slides, theme }); presetLayoutPopoverVisible = false }"
           />
         </template>
-        <div class="select-btn" role="button" tabindex="0" :aria-label="t('从模板添加幻灯片')"><i-icon-park-outline:down aria-hidden="true" /></div>
+        <div class="select-btn" role="button" tabindex="0" :aria-label="t('从模板添加幻灯片')" @keydown="activateSelectBtn"><i-icon-park-outline:down aria-hidden="true" /></div>
       </Popover>
     </div>
 
@@ -133,6 +133,14 @@ const {
   removeSectionSlides,
   updateSectionTitle,
 } = useSectionHandler()
+
+const activateSelectBtn = (event: KeyboardEvent) => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    event.stopPropagation()
+    ;(event.currentTarget as HTMLElement | null)?.click()
+  }
+}
 
 // 页面被切换时
 const thumbnailsRef = useTemplateRef<InstanceType<typeof Draggable>>('thumbnailsRef')

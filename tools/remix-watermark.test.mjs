@@ -241,3 +241,60 @@ test('extractSlideOutline and reflowSlideToLayout preserve cover author bylines 
   assert.equal(footers.length, 1)
   assert.ok(footers[0].content.includes('Created by Theo Marlow'))
 })
+
+test('extractSlideOutline does not treat CJK status labels or upper-slide shape cards as author bylines', () => {
+  const { extractSlideOutline } = loadTsModule('src/configs/layouts.ts')
+  const slide = {
+    id: 'content-cjk',
+    elements: [
+      {
+        id: 't1',
+        type: 'text',
+        left: 60,
+        top: 40,
+        width: 800,
+        height: 60,
+        rotate: 0,
+        content: '<p><span style="font-size: 32px;">Workflow Status</span></p>',
+      },
+      {
+        id: 'c1',
+        type: 'text',
+        left: 60,
+        top: 340,
+        width: 240,
+        height: 36,
+        rotate: 0,
+        content: '<p><span style="font-size: 16px;">订单创建</span></p>',
+      },
+      {
+        id: 'c2',
+        type: 'shape',
+        left: 360,
+        top: 340,
+        width: 260,
+        height: 60,
+        rotate: 0,
+        text: {
+          content: '<p><span style="font-size: 16px;">Created by local artisans</span></p>',
+        },
+      },
+      {
+        id: 'c3',
+        type: 'text',
+        left: 60,
+        top: 150,
+        width: 300,
+        height: 36,
+        rotate: 0,
+        content: '<p><span style="font-size: 16px;">Created by design team</span></p>',
+      },
+    ],
+  }
+
+  const outline = extractSlideOutline(slide, { viewportHeight: 562.5 })
+  assert.equal(outline.watermarks?.length ?? 0, 0, 'CJK status label, shape card, and upper-slide text stay content')
+  assert.ok(outline.items.some(i => i.heading.includes('订单创建')))
+  assert.ok(outline.items.some(i => i.heading.includes('Created by local artisans')))
+  assert.ok(outline.items.some(i => i.heading.includes('Created by design team')))
+})

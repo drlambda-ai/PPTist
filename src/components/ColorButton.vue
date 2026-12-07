@@ -1,5 +1,5 @@
 <template>
-  <Button class="color-btn" :aria-label="label || t('选择颜色')">
+  <Button class="color-btn" :aria-label="accessibleLabel">
     <div class="color-block">
       <div class="content" :style="{ backgroundColor: color }"></div>
     </div>
@@ -8,13 +8,19 @@
 </template>
 
 <script lang="ts" setup>
+import { computed } from 'vue'
 import { t } from '@/i18n'
 import Button from './Button.vue'
 
-defineProps<{
+const props = defineProps<{
   color: string
   label?: string
 }>()
+
+const accessibleLabel = computed(() => {
+  const raw = (props.label || t('选择颜色')).trim()
+  return raw.endsWith(':') || raw.endsWith('：') ? raw.slice(0, -1).trim() : raw
+})
 </script>
 
 <style lang="scss" scoped>

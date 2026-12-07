@@ -1,5 +1,5 @@
 import { t } from '@/i18n'
-import { createVNode, render, computed, ref } from 'vue'
+import { createVNode, render, computed, getCurrentScope, onScopeDispose, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import pptxgen from 'pptxgenjs'
 import tinycolor from 'tinycolor2'
@@ -36,7 +36,8 @@ const PPTX_WRITE_TIMEOUT_MS = 60_000
 const writePptxWithTimeout = (pptx: pptxgen, timeoutMs = PPTX_WRITE_TIMEOUT_MS): Promise<Blob> => {
   return new Promise<Blob>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('Export timed out')), timeoutMs)
-    Promise.resolve(pptx.write({ outputType: 'blob' }) as Promise<Blob>)
+    Promise.resolve()
+      .then(() => pptx.write({ outputType: 'blob' }) as Promise<Blob>)
       .then(blob => {
         clearTimeout(timer)
         resolve(new Blob([blob], { type: PPTX_MIME }))
@@ -68,18 +69,30 @@ export default () => {
     downloadUrl: '',
     error: '',
   })
+  let lastExportBlob: Blob | null = null
+  let disposed = false
 
   const clearExportStatus = () => {
     if (exportStatus.value.downloadUrl) {
       URL.revokeObjectURL(exportStatus.value.downloadUrl)
     }
+    lastExportBlob = null
     exportStatus.value = { state: 'idle', fileName: '', downloadUrl: '', error: '' }
   }
 
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      disposed = true
+      clearExportStatus()
+    })
+  }
+
   const recordExportSuccess = (blob: Blob, fileName: string) => {
+    if (disposed) return
     if (exportStatus.value.downloadUrl) {
       URL.revokeObjectURL(exportStatus.value.downloadUrl)
     }
+    lastExportBlob = blob
     exportStatus.value = {
       state: 'success',
       fileName,
@@ -89,9 +102,11 @@ export default () => {
   }
 
   const recordExportError = (errorText: string) => {
+    if (disposed) return
     if (exportStatus.value.downloadUrl) {
       URL.revokeObjectURL(exportStatus.value.downloadUrl)
     }
+    lastExportBlob = null
     exportStatus.value = {
       state: 'error',
       fileName: '',
@@ -117,6 +132,12 @@ export default () => {
     link.click()
     setTimeout(() => link.remove(), 100)
     setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  }
+
+  const redownloadLastExport = (): boolean => {
+    if (!lastExportBlob || !exportStatus.value.fileName) return false
+    saveBlob(lastExportBlob, exportStatus.value.fileName)
+    return true
   }
 
   const yieldToPaint = () => new Promise<void>(resolve => {
@@ -1148,6 +1169,7 @@ export default () => {
     exporting,
     exportStatus,
     clearExportStatus,
+    redownloadLastExport,
     exportImage,
     exportImagePPTX,
     exportJSON,

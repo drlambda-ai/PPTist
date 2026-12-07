@@ -1309,15 +1309,12 @@ const AUTHOR_BYLINE_PREFIXES = [
 const AUTHOR_BYLINE_SUFFIXES = [
   ' 创建',
   ' 創建',
-  '创建',
-  '創建',
   ' が作成',
-  'が作成',
   ' 제작',
   ' द्वारा निर्मित',
 ]
 
-const BYLINE_CLAUSE_MARKERS = [' in ', ' on ', ' for ', ' to ', ' that ', ' which ', ' with ', ' from ', ' at ', ' as ', ' and ']
+const BYLINE_CLAUSE_MARKERS = [' in ', ' on ', ' for ', ' to ', ' that ', ' which ', ' with ', ' from ', ' at ', ' as ']
 
 const isShortAuthorByline = (rawLine: string, maxFont: number): boolean => {
   if (maxFont > 20) return false
@@ -1374,8 +1371,13 @@ const isWatermarkOrAttribution = (
   ) {
     return true
   }
-  // Author-attribution bylines emitted on cover slides (e.g. "Created by Theo Marlow")
-  if (lines.length === 1 && isShortAuthorByline(lines[0], maxFont)) {
+  // Author-attribution bylines emitted on cover slides (plain text in lower half, e.g. "Created by Theo Marlow")
+  if (
+    el.type === 'text'
+    && el.top >= viewportHeight * 0.5
+    && lines.length === 1
+    && isShortAuthorByline(lines[0], maxFont)
+  ) {
     return true
   }
   // Small single-line footer/watermark tucked at the bottom edge of a slide (e.g. brand footer, 9px attribution)

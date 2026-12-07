@@ -1,5 +1,5 @@
 <template>
-  <Button class="color-btn" :aria-label="label || t('选择主题色')">
+  <Button class="color-btn" :aria-label="accessibleLabel">
     <div class="blocks">
       <div class="color-block" v-for="(color, index) in colors" :key="index">
         <div class="content" :style="{ backgroundColor: color }"></div>
@@ -18,6 +18,11 @@ const props = defineProps<{
   colors: string[]
   label?: string
 }>()
+
+const accessibleLabel = computed(() => {
+  const raw = (props.label || t('选择主题色')).trim()
+  return raw.endsWith(':') || raw.endsWith('：') ? raw.slice(0, -1).trim() : raw
+})
 
 const colors = computed(() => {
   if (props.colors.length > 12) return props.colors.slice(0, 12)
