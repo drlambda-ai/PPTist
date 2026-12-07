@@ -19,26 +19,22 @@ interface BindingValue {
 
 const plainTooltipText = (raw: string): string => {
   if (!raw) return ''
-  let text = ''
-  let inTag = false
-  for (let i = 0; i < raw.length; i++) {
-    const ch = raw[i]
-    if (ch === '<') {
-      inTag = true
-      continue
-    }
-    if (ch === '>') {
-      inTag = false
-      continue
-    }
-    if (!inTag) text += ch
+  if (typeof DOMParser !== 'undefined' && raw.includes('<') && raw.includes('>')) {
+    const doc = new DOMParser().parseFromString(raw.replace(/<br\s*\/?>/gi, ' '), 'text/html')
+    return (doc.body.textContent || '').replace(/\s+/g, ' ').trim()
   }
-  return text.trim()
+  return raw.replace(/\s+/g, ' ').trim()
 }
 
 const syncAccessibleLabel = (el: HTMLElement, content: string) => {
   const label = plainTooltipText(content)
-  if (!label) return
+  if (!label) {
+    if (el.dataset.tooltipAria === '1') {
+      el.removeAttribute('aria-label')
+      delete el.dataset.tooltipAria
+    }
+    return
+  }
   // Give icon-only tooltip controls an accessible name without overriding explicit aria-labels or visible text
   if (el.dataset.tooltipAria === '1' || (!el.hasAttribute('aria-label') && !el.textContent?.trim())) {
     el.setAttribute('aria-label', label)

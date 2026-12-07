@@ -70,7 +70,10 @@ export default function useRemixSlideLayout() {
     const entry: RemixSnapshot = isContinuingCycle
       ? cached!
       : {
-          outline: extractSlideOutline(slide, { t }),
+          outline: extractSlideOutline(slide, {
+            t,
+            viewportHeight: viewportSize.value * viewportRatio.value,
+          }),
           cursor: -1,
           appliedSignature: currentSig,
         }

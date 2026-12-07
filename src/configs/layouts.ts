@@ -1267,12 +1267,16 @@ export function hasNonReflowableElements(
 const WATERMARK_PHRASES = [
   'created using chatslide',
   'created with chatslide',
+  'created by chatslide',
   'made with chatslide',
   'powered by chatslide',
   'created using drlambda',
   'created with drlambda',
+  'created by drlambda',
   '使用chatslide创建',
   '使用chatslide創建',
+  '由chatslide创建',
+  '由chatslide創建',
   'creado usando chatslide',
   'creado utilizando chatslide',
   'créé en utilisant chatslide',
@@ -1295,13 +1299,22 @@ const isWatermarkOrAttribution = (
 ): boolean => {
   const joined = normalizeSpaces(lines.join(' ')).toLowerCase()
   if (!joined) return false
-  if (WATERMARK_PHRASES.some(phrase => joined.includes(phrase))) return true
+  const compact = joined.split(' ').join('')
+  if (
+    lines.length <= 2
+    && joined.length <= 100
+    && maxFont <= 18
+    && WATERMARK_PHRASES.some(phrase => joined.includes(phrase) || compact.includes(phrase.split(' ').join('')))
+  ) {
+    return true
+  }
   // Small single-line footer/watermark tucked at the bottom edge of a slide (e.g. brand footer, 9px attribution)
   if (
     lines.length === 1
     && maxFont <= 11
     && el.top >= viewportHeight * 0.85
     && joined.length <= 80
+    && !isReferenceText(lines[0])
   ) {
     return true
   }

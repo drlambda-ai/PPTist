@@ -4294,7 +4294,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     busy.value = t('Exporting the .pptx…')
     let exported = false
     try {
-      exported = exportPPTX(slides.value, true, false) !== false // the browser saves the file; no dialog
+      exported = await exportPPTX(slides.value, true, false) !== false // the browser saves the file; no dialog
     }
     catch {
       exported = false

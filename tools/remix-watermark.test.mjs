@@ -104,3 +104,71 @@ test('extractSlideOutline and reflowSlideToLayout keep Created using ChatSlide w
   const footerElements = remixed.elements.filter(el => el.type === 'text' && el.textType === 'footer')
   assert.equal(footerElements.length, 1, 'original watermark stays as a footer element')
 })
+
+test('extractSlideOutline catches spaced/localized watermarks without stripping real body text, citations, or 4:3 captions', () => {
+  const { extractSlideOutline } = loadTsModule('src/configs/layouts.ts')
+  const slide = {
+    id: 'slide-2',
+    elements: [
+      {
+        id: 't1',
+        type: 'text',
+        left: 60,
+        top: 40,
+        width: 880,
+        height: 60,
+        rotate: 0,
+        textType: 'title',
+        content: '<p><span style="font-size: 30px;">How Decks Are Created with ChatSlide</span></p>',
+      },
+      {
+        id: 'b1',
+        type: 'text',
+        left: 60,
+        top: 140,
+        width: 880,
+        height: 220,
+        rotate: 0,
+        textType: 'content',
+        content: '<p><span style="font-size: 18px;">• Drafted from notes</span></p><p><span style="font-size: 18px;">• Exported cleanly</span></p><p><span style="font-size: 18px;">• Created with ChatSlide workflow</span></p>',
+      },
+      {
+        id: 'cap1',
+        type: 'text',
+        left: 60,
+        top: 500,
+        width: 400,
+        height: 24,
+        rotate: 0,
+        content: '<p><span style="font-size: 11px;">Q3 caption inside 4:3 canvas</span></p>',
+      },
+      {
+        id: 'ref1',
+        type: 'text',
+        left: 60,
+        top: 690,
+        width: 500,
+        height: 22,
+        rotate: 0,
+        content: '<p><span style="font-size: 10px;">Source: Internal Benchmark 2026</span></p>',
+      },
+      {
+        id: 'wm-zh',
+        type: 'text',
+        left: 720,
+        top: 700,
+        width: 240,
+        height: 24,
+        rotate: 0,
+        content: '<p><span style="font-size: 14px;">使用 ChatSlide 创建</span></p>',
+      },
+    ],
+  }
+
+  const outline = extractSlideOutline(slide, { viewportHeight: 750 })
+  assert.equal(outline.title, 'How Decks Are Created with ChatSlide')
+  assert.ok(outline.items.some(i => i.heading.includes('Q3 caption inside 4:3 canvas')), '4:3 mid-slide caption stays in content')
+  assert.ok(outline.items.some(i => i.heading.includes('Created with ChatSlide workflow')), 'multi-line body block stays in content')
+  assert.equal(outline.references?.length, 1, 'bottom-edge Source line stays in references')
+  assert.equal(outline.watermarks?.length, 1, 'spaced Chinese watermark is captured')
+})

@@ -153,7 +153,7 @@ const ratioClipOptions = [
 const mainStore = useMainStore()
 const slidesStore = useSlidesStore()
 const { handleElement, handleElementId } = storeToRefs(mainStore)
-const { currentSlide } = storeToRefs(slidesStore)
+const { currentSlide, slides } = storeToRefs(slidesStore)
 
 const handleImageElement = handleElement as Ref<PPTImageElement>
 
@@ -169,17 +169,32 @@ const runAiEditImage = async () => {
   if (!host?.editImage || aiEditing.value || !handleImageElement.value?.src) return
   const prompt = aiEditPrompt.value.trim()
   if (!prompt) return
+  const targetSlideId = currentSlide.value?.id
+  const targetElementId = handleElementId.value
+  const sourceSrc = handleImageElement.value.src
+  if (!targetSlideId || !targetElementId) return
   aiEditing.value = true
   try {
-    const result = await host.editImage(handleImageElement.value.src, prompt)
-    if (result.src) {
-      updateImage({ src: result.src })
+    const result = await host.editImage(sourceSrc, prompt)
+    if (result?.src) {
+      const targetSlide = slides.value.find(slide => slide.id === targetSlideId)
+      const targetEl = targetSlide?.elements.find(el => el.id === targetElementId)
+      if (!targetSlide || !targetEl || targetEl.type !== 'image') {
+        message.error(t('Image edit failed'))
+        return
+      }
+      slidesStore.updateElement({
+        id: targetElementId,
+        slideId: targetSlideId,
+        props: { src: result.src },
+      })
+      addHistorySnapshot()
       aiEditPrompt.value = ''
       aiEditOpen.value = false
       message.success(t('Image updated'))
     }
-    else if (result.error && result.error !== 'plan' && result.error !== 'credits') {
-      message.error(result.error)
+    else if (result?.error !== 'plan' && result?.error !== 'credits') {
+      message.error(result?.error || t('Image edit failed'))
     }
   }
   catch {

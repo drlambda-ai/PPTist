@@ -49,7 +49,17 @@ export default () => {
   }
 
   const yieldToPaint = () => new Promise<void>(resolve => {
-    requestAnimationFrame(() => setTimeout(resolve, 0))
+    let done = false
+    const finish = () => {
+      if (done) return
+      done = true
+      resolve()
+    }
+    const timer = setTimeout(finish, 100)
+    requestAnimationFrame(() => {
+      clearTimeout(timer)
+      setTimeout(finish, 0)
+    })
   })
 
   const setPPTXLayout = (pptx: pptxgen) => {
@@ -82,10 +92,11 @@ export default () => {
 
       if (ignoreWebfont) config.fontEmbedCSS = ''
 
-      toImage(domRef, config).then(dataUrl => {
-        exporting.value = false
+      toImage(domRef, config).then(async dataUrl => {
         const fileName = `${title.value}.${format}`
-        saveAs(dataUrl, fileName)
+        const blob = await fetch(dataUrl).then(r => r.blob())
+        saveBlob(blob, fileName)
+        exporting.value = false
         host?.exported?.(format)
         message.success(t('Exported {p0}', { p0: fileName }))
       }).catch(() => {
@@ -510,13 +521,12 @@ export default () => {
   }
 
   // 导出PPTX文件
-  const exportPPTX = (_slides: Slide[], masterOverwrite: boolean, ignoreMedia: boolean, recordFormat = 'pptx') => {
+  const exportPPTX = async (_slides: Slide[], masterOverwrite: boolean, ignoreMedia: boolean, recordFormat = 'pptx'): Promise<boolean> => {
     exporting.value = true
-    const run = async () => {
-      await yieldToPaint()
-      const pptx = new pptxgen()
-      try {
-        setPPTXLayout(pptx)
+    await yieldToPaint()
+    const pptx = new pptxgen()
+    try {
+      setPPTXLayout(pptx)
 
     if (masterOverwrite) {
       const { color: bgColor, alpha: bgAlpha } = formatColor(theme.value.backgroundColor)
@@ -1043,14 +1053,13 @@ export default () => {
       exporting.value = false
       host?.exported?.(recordFormat)
       message.success(t('Exported {p0}', { p0: fileName }))
-      }
-      catch {
-        exporting.value = false
-        message.error(t('导出失败'))
-      }
+      return true
     }
-    void run()
-    return true
+    catch {
+      exporting.value = false
+      message.error(t('导出失败'))
+      return false
+    }
   }
 
   return {
