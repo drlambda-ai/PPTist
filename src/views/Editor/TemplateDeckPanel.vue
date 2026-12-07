@@ -3220,7 +3220,11 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       const { width: W, height: H } = slideSize()
       args = { ...args, instruction: `${args.instruction}\n\n${Math.min(Number(args.pictures_next), 6)} picture(s) will be placed on this page right after this edit: keep the right part of the page free for them. No text, shape or table may lie right of x = ${Math.round(W * 0.53)}px between y = ${Math.round(H * 0.18)}px and y = ${Math.round(H * 0.84)}px (the title may run across the top above that). Put the text in the left part, in readable sizes, shortened only if it cannot fit.` }
     }
-    if (sources.length) args = { ...args, whole_deck_option: '', instruction: `${args.instruction}\n\n${sources.map((id: string) => `Text of page ${pos(id) + 1} (the source to use):\n${readingOrder(slides.value[pos(id)]).map(elText).filter(Boolean).join('\n')}`).join('\n\n').slice(0, 4000)}` }
+    // every source page: cut at 4000 characters, a contents page built from pages 3-29 saw pages 3-14 and refused, five
+    // messages in a row (production, 2026-12-05). Past 12000, each page's first lines (its title)
+    const sourceText = (lines: number) => sources.map((id: string) => `Text of page ${pos(id) + 1} (the source to use):\n${readingOrder(slides.value[pos(id)]).map(elText).filter(Boolean).slice(0, lines).map((x: string) => x.slice(0, lines < 99 ? 160 : 4000)).join('\n')}`).join('\n\n')
+    const full = sourceText(99)
+    if (sources.length) args = { ...args, whole_deck_option: '', instruction: `${args.instruction}\n\n${(full.length <= 12000 ? full : sourceText(3)).slice(0, 12000)}` }
     // a named page is not a whole-deck question: the offer also ends the turn, which cut off "and insert pictures"
     // after "slide 5: <text>" (2026-11-11)
     if (args.new_content && !args.page_named) return runCall(text, 'add_page', { instruction: args.instruction, count: 1, after: slideIndex.value + 1, layout_from: slideIndex.value + 1, after_named: false, message_new_pages: 1, topics: [], hard: args.hard }, ids)
