@@ -4124,13 +4124,17 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     let img = 0
     const r = await fetch('/api/tools/ask_json', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ instruction: `Which element is "${args.element}"? Elements: ${JSON.stringify(list.map((e: any, k) => ({ k, type: e.type === 'image' ? `image ${++img}` : e.type, text: elText(e).slice(0, 60), left: Math.round(e.left), top: Math.round(e.top), width: Math.round(e.width), height: Math.round(e.height || 0) })))}. "The picture" is the largest image. Return JSON {"k": <index>} or {"k": -1}.` }),
+      // several at once: "move the content of slides 3 and 4 to slide 1" as "all text and the image" moved one text box
+      // from page 3 and found nothing on page 4 (prod 2026-12-07)
+      body: JSON.stringify({ instruction: `Which elements are "${args.element}"? Elements: ${JSON.stringify(list.map((e: any, k) => ({ k, type: e.type === 'image' ? `image ${++img}${isBackdrop(e) ? ' (full-slide background)' : ''}` : e.type, text: elText(e).slice(0, 60), left: Math.round(e.left), top: Math.round(e.top), width: Math.round(e.width), height: Math.round(e.height || 0) })))}. "The picture" is the largest image that is not the full-slide background. "All", "everything", "the content", "all text and the image" = every element the words cover, never the full-slide background. Return JSON {"ks": [<index>, ...]}, [] when none fits.` }),
     })
-    const el = list[(await r.json()).k]
-    if (!el) fail(t('Could not find that element.'))
-    if (!args.copy) slidesStore.updateSlide({ elements: from.elements.filter(e => e.id !== el.id) }, from.id)
+    const ks = (await r.json()).ks
+    const els = (Array.isArray(ks) ? ks : []).map((k: number) => list[k]).filter(Boolean)
+    if (!els.length) fail(t('Could not find that element.'))
+    const ids = new Set(els.map((e: any) => e.id))
+    if (!args.copy) slidesStore.updateSlide({ elements: from.elements.filter(e => !ids.has(e.id)) }, from.id)
     const target = slides.value[pos(to)]
-    slidesStore.updateSlide({ elements: [...target.elements, { ...JSON.parse(JSON.stringify(el)), id: nanoid(10) }] }, to)
+    slidesStore.updateSlide({ elements: [...target.elements, ...els.map((e: any) => ({ ...JSON.parse(JSON.stringify(e)), id: nanoid(10) }))] }, to)
     slidesStore.updateSlideIndex(pos(to))
     return args.copy ? (t('Copied.')) : (t('Moved.'))
   }

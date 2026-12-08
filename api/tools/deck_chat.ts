@@ -225,9 +225,9 @@ const TOOLS = [
     user_asked_to_remove: { type: 'boolean', description: 'true when the user\'s latest message (or the question it answers) asks to remove, delete, clear or take away pictures (including "remove pictures that are not mine"); false ONLY for indirect messages that do not ask to delete pictures ("make it like page 6", "...", a complaint)' },
     keep_own: { type: 'boolean', description: 'true ONLY when the user wants the pictures from their own files kept and the other pictures (stock, AI) removed ("rimuovi le immagini che non vengono dalle risorse caricate", "remove the images that are not from my documents", "remove pictures that are not mine", "keep only my own pictures"): the editor knows which are theirs; false otherwise, also when an EARLIER message asked that and the latest one just says to remove pictures ("remove the images from all slides" -> false)' },
   }, ['pages', 'images', 'no_pictures_at_all', 'user_asked_to_remove', 'keep_own']),
-  fn('move_element_to_page', 'Move or copy an image or text box from one page to another page (when moving with copy: false, do NOT run edit_page to delete that element from the source page first — move_element_to_page removes it from `from` and adds it to `to`; adjust position on `to` afterward with edit_page only if needed).', {
+  fn('move_element_to_page', 'Move or copy pictures or text boxes from one page to another page: one element or several the user names ("the title and the photo") (when moving with copy: false, do NOT run edit_page to delete that element from the source page first — move_element_to_page removes it from `from` and adds it to `to`; adjust position on `to` afterward with edit_page only if needed).', {
     from: page, to: page,
-    element: { type: 'string', description: 'Which element, as the user described it (e.g. "the photo", "image 2", "the title")' },
+    element: { type: 'string', description: 'Which element or elements, as the user described them (e.g. "the photo", "image 2", "the title and the photo")' },
     copy: { type: 'boolean', description: 'true = keep the original too (copy), false = move' },
   }, ['from', 'to', 'element', 'copy']),
   fn('add_image', 'Insert a NEW additional picture on a page without removing existing ones (for replacing/swapping existing pictures on a page that already has pictures, use change_image instead). Accepts a stock photo, a real picture from Wikimedia for medical subjects and real named things, or AI-generated, at a given place.', {
@@ -445,6 +445,9 @@ Rules:
    image 1, picture_named false: the editor asks the user which. "The pictures"/"all the images"/"All of them" -> ONE
    change_image on that page with all_pictures true (it replaces each picture), picture_named true. A page that is one
    flat picture cannot have a picture in it changed: the editor says so. Moving a picture/text to another page -> move_element_to_page.
+   The CONTENT of whole pages onto another page ("把第3頁跟第4頁的內容移到第一頁", "put what is on slides 3 and 4 on
+   slide 1") -> ONE merge_pages with that page first ([1, 3, 4]): it lays all of it out on that page. Never
+   move_element_to_page for it: dropped on page 1 as they were, the boxes covered its own text (2026-12-07).
    Merging/combining pages -> merge_pages (one call for all of them).
    Attached files are listed after the deck. Anything that refers to them ("my PDF", "page 2 of the article", "the table
    in the file", "the data I uploaded") -> read_file first (the pages named, else the whole file), then act on what it
