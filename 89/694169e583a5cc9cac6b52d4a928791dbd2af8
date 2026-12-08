@@ -1,0 +1,6 @@
+Codex-Review: passed
+Reviewer: OpenAI Codex CLI
+Reviewed-At: 2026-12-08T12:08:41Z
+Fixed: HIGH merge_pages dropped the folded pages' pictures (fixed in 67ee6776)
+Fixed: MEDIUM a page's only full-slide picture could not be moved (fixed in 67ee6776)
+Fixed: MEDIUM moved elements lost their layer order (fixed in 67ee6776)
