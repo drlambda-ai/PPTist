@@ -3150,7 +3150,11 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const [keep, ...rest] = ids
     // the router sees each page in one short line; the merge gets every word of the pages being folded in
     const extra = rest.map(id => readingOrder(slides.value[pos(id)]).map(elText).filter(Boolean).join('\n')).join('\n\n')
-    await editSlide(pos(keep), `Combine the content below into this page: keep this page's title, add the points of the other page(s) condensed so everything fits without overflow, and rearrange the layout if needed. ${args.instruction || ''}\n\nContent of the other page(s):\n${extra}`)
+    // their pictures come along (the pages are deleted after), never a backdrop or a logo
+    const logos = logoSpots()
+    const pics = rest.flatMap(id => pictures(slides.value[pos(id)]).filter(e => !isBackdrop(e) && !logos.has(imgSpot(e))))
+    if (pics.length) slidesStore.updateSlide({ elements: [...slides.value[pos(keep)].elements, ...pics.map(e => ({ ...JSON.parse(JSON.stringify(e)), id: nanoid(10) }))] }, keep)
+    await editSlide(pos(keep), `Combine the content below into this page: keep this page's title, add the points of the other page(s) condensed so everything fits without overflow, and rearrange the layout if needed.${pics.length ? ` The last ${pics.length} picture(s) on this page come from those pages: keep every one, placed so nothing overlaps.` : ''} ${args.instruction || ''}\n\nContent of the other page(s):\n${extra}`)
     slidesStore.deleteSlide(rest)
     return t('Combined {p0} pages into page {p1}; {p2} remain.', { p0: ids.length, p1: pos(keep) + 1, p2: slides.value.length })
   }
@@ -4126,7 +4130,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       // several at once: "move the content of slides 3 and 4 to slide 1" as "all text and the image" moved one text box
       // from page 3 and found nothing on page 4 (prod 2026-12-07)
-      body: JSON.stringify({ instruction: `Which elements are "${args.element}"? Elements: ${JSON.stringify(list.map((e: any, k) => ({ k, type: e.type === 'image' ? `image ${++img}${isBackdrop(e) ? ' (full-slide background)' : ''}` : e.type, text: elText(e).slice(0, 60), left: Math.round(e.left), top: Math.round(e.top), width: Math.round(e.width), height: Math.round(e.height || 0) })))}. "The picture" is the largest image that is not the full-slide background. "All", "everything", "the content", "all text and the image" = every element the words cover, never the full-slide background. Return JSON {"ks": [<index>, ...]}, [] when none fits.` }),
+      body: JSON.stringify({ instruction: `Which elements are "${args.element}"? Elements: ${JSON.stringify(list.map((e: any, k) => ({ k, type: e.type === 'image' ? `image ${++img}${isBackdrop(e) ? ' (full-slide background)' : ''}` : e.type, text: elText(e).slice(0, 60), left: Math.round(e.left), top: Math.round(e.top), width: Math.round(e.width), height: Math.round(e.height || 0) })))}. "The picture" is the largest image that is not the full-slide background, or that background when it is the only image. "All", "everything", "the content", "all text and the image" = every element the words cover, never the full-slide background. Return JSON {"ks": [<index>, ...]}, [] when none fits.` }),
     })
     const ks = (await r.json()).ks
     const els = (Array.isArray(ks) ? ks : []).map((k: number) => list[k]).filter(Boolean)
@@ -4134,7 +4138,9 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const ids = new Set(els.map((e: any) => e.id))
     if (!args.copy) slidesStore.updateSlide({ elements: from.elements.filter(e => !ids.has(e.id)) }, from.id)
     const target = slides.value[pos(to)]
-    slidesStore.updateSlide({ elements: [...target.elements, ...els.map((e: any) => ({ ...JSON.parse(JSON.stringify(e)), id: nanoid(10) }))] }, to)
+    // in their layer order, so a picture under a text stays under it
+    const moved = from.elements.filter(e => ids.has(e.id)).map(e => ({ ...JSON.parse(JSON.stringify(e)), id: nanoid(10) }))
+    slidesStore.updateSlide({ elements: [...target.elements, ...moved] }, to)
     slidesStore.updateSlideIndex(pos(to))
     return args.copy ? (t('Copied.')) : (t('Moved.'))
   }
