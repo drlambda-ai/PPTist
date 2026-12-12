@@ -169,6 +169,46 @@ export const extractSourcePageStyle = (src: Slide, deps: StyleHelperDeps): Sourc
   }
 }
 
+/** Summarise a reference page's concrete palette and typography tokens for deck-wide redesign instructions. */
+export const describeReferencePageStyle = (src: Slide, deps: StyleHelperDeps): string => {
+  const style = extractSourcePageStyle(src, deps)
+  const parts: string[] = []
+  const canvasFill = style.bgOverlay && isVisibleColor(style.bgOverlay.fill, 0.5) ? String(style.bgOverlay.fill) : style.bgColor
+  if (canvasFill) parts.push(`canvas ${canvasFill}`)
+  if (style.boxFill) parts.push(`card fill ${style.boxFill}`)
+
+  const seen = new Set<string>([canvasFill, style.boxFill].filter(Boolean).map(c => tinycolor(c).toRgbString()))
+  const accents: string[] = []
+  for (const el of (src.elements || []) as any[]) {
+    if (el.type !== 'shape' || deps.isBackdrop(el) || deps.isBand(el) || isFullSlideLayer(el, deps.width, deps.height)) continue
+    if (!isVisibleColor(el.fill, 0.4)) continue
+    const key = tinycolor(el.fill).toRgbString()
+    if (seen.has(key)) continue
+    seen.add(key)
+    accents.push(String(el.fill))
+    if (accents.length >= 4) break
+  }
+  if (accents.length) parts.push(`accents ${accents.join(', ')}`)
+
+  const bodySurface = style.boxFill || canvasFill
+  const orderedTexts = deps.readingOrder(src).filter((e: any) => (e.type === 'text' || (e.type === 'shape' && e.text)) && deps.elText(e))
+  const readableBody = orderedTexts
+    .slice(1)
+    .filter(e => deps.elText(e).length > 8)
+    .map(e => ({ el: e, color: extractTextStyle(e).color, surface: surfaceBehindElement(e, src.elements as any[], canvasFill, deps.isBand) }))
+    .find(x => x.color && (!bodySurface || tinycolor.readability(x.color, bodySurface) >= 3))
+  const titleColor = style.titleColor ? pickReadableColor(style.titleColor, canvasFill) : ''
+  const bodyColor = readableBody?.color || (style.cardTextColor || style.bodyColor ? pickReadableColor(style.cardTextColor || style.bodyColor, bodySurface) : '')
+
+  if (titleColor || style.titleFont) {
+    parts.push(`title ${[titleColor, style.titleFont ? `(${style.titleFont})` : ''].filter(Boolean).join(' ')}`)
+  }
+  if (bodyColor || style.bodyFont) {
+    parts.push(`body ${[bodyColor, style.bodyFont ? `(${style.bodyFont})` : ''].filter(Boolean).join(' ')}`)
+  }
+  return parts.join('; ')
+}
+
 /** Build the updated `background` and `elements` for a target slide matching `src`'s look. */
 export const applyCopiedPageStyle = (src: Slide, target: Slide, deps: StyleHelperDeps) => {
   const style = extractSourcePageStyle(src, deps)
