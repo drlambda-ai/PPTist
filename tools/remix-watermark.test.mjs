@@ -275,6 +275,7 @@ test('extractSlideOutline does not treat CJK status labels or upper-slide shape 
         width: 260,
         height: 60,
         rotate: 0,
+        fill: '#f1f5f9',
         text: {
           content: '<p><span style="font-size: 16px;">Created by local artisans</span></p>',
         },
@@ -297,4 +298,64 @@ test('extractSlideOutline does not treat CJK status labels or upper-slide shape 
   assert.ok(outline.items.some(i => i.heading.includes('订单创建')))
   assert.ok(outline.items.some(i => i.heading.includes('Created by local artisans')))
   assert.ok(outline.items.some(i => i.heading.includes('Created by design team')))
+})
+
+test('extractSlideOutline and reflowSlideToLayout preserve PPTX-imported borderless transparent shape bylines (Paper Planes cover)', () => {
+  const { extractSlideOutline, reflowSlideToLayout } = loadTsModule('src/configs/layouts.ts')
+  const slide = {
+    id: 'wz8feEZ7zO',
+    elements: [
+      {
+        id: 'z1V258stWs',
+        type: 'shape',
+        left: 200,
+        top: 170,
+        width: 700,
+        height: 200,
+        rotate: 0,
+        fill: '',
+        outline: { color: '#000000', width: 0, style: 'solid' },
+        text: {
+          content: '<p style="text-align: left;"><span style="color: #0F172A;font-size: 58px;font-family: Inter;font-weight: bold;">Mastering Paper Plane Design and Flight Mechanics</span></p>',
+        },
+      },
+      {
+        id: 'ObKi4X7Ry5',
+        type: 'shape',
+        left: 690,
+        top: 420,
+        width: 231.8,
+        height: 28.2,
+        rotate: 0,
+        fill: '',
+        outline: { color: '#000000', width: 0, style: 'solid' },
+        text: {
+          content: '<p style="text-align: left;"><span style="color: #475569;font-size: 16px;font-family: Inter;">Created by Theo Marlow</span></p>',
+        },
+      },
+    ],
+  }
+
+  const outline = extractSlideOutline(slide, { viewportHeight: 562.5 })
+  assert.equal(outline.title, 'Mastering Paper Plane Design and Flight Mechanics')
+  assert.equal(outline.watermarks?.length, 1, 'borderless transparent shape byline is preserved as attribution')
+  assert.equal(outline.items.length, 0, 'byline must not become a slide content item')
+
+  const theme = {
+    themeColors: ['#8b5cf6', '#f97316', '#10b981', '#0ea5e9', '#ec4899', '#eab308'],
+    fontColor: '#1e293b',
+    fontName: 'Inter',
+    backgroundColor: '#ffffff',
+    shadow: { h: 0, v: 0, blur: 0, color: '#000000' },
+    outline: { width: 1, color: '#e2e8f0', style: 'solid' },
+  }
+  const remixed = reflowSlideToLayout(slide, 'title-content', theme)
+  const nonFooterTexts = remixed.elements
+    .filter(el => (el.type === 'text' && el.textType !== 'footer') || (el.type === 'shape' && el.text?.type !== 'footer' && el.text?.content))
+    .map(el => el.type === 'text' ? el.content : el.text.content)
+    .join('\n')
+  assert.ok(!nonFooterTexts.includes('Theo Marlow'), 'remixed body must not turn PPTX shape byline into a bullet')
+  const footerShapes = remixed.elements.filter(el => el.type === 'shape' && el.text?.type === 'footer')
+  assert.equal(footerShapes.length, 1)
+  assert.ok(footerShapes[0].text.content.includes('Created by Theo Marlow'))
 })

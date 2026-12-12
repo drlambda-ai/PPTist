@@ -1354,6 +1354,18 @@ const isShortAuthorByline = (rawLine: string, maxFont: number): boolean => {
   return tokens.length >= 1 && tokens.length <= 4
 }
 
+const isPlainTextBoxElement = (el: PPTElement): boolean => {
+  if (el.type === 'text') return true
+  if (el.type !== 'shape') return false
+  const fill = typeof el.fill === 'string' ? el.fill.trim() : ''
+  const hasVisibleFill = Boolean(fill) && (!tinycolor(fill).isValid() || tinycolor(fill).getAlpha() > 0)
+  if (hasVisibleFill || el.gradient || el.pattern) return false
+  const outlineWidth = el.outline?.width ?? 0
+  const outlineColor = typeof el.outline?.color === 'string' ? el.outline.color.trim() : ''
+  const hasVisibleOutline = outlineWidth > 0 && (!outlineColor || !tinycolor(outlineColor).isValid() || tinycolor(outlineColor).getAlpha() > 0)
+  return !hasVisibleOutline
+}
+
 const isWatermarkOrAttribution = (
   lines: string[],
   el: PPTElement,
@@ -1371,9 +1383,9 @@ const isWatermarkOrAttribution = (
   ) {
     return true
   }
-  // Author-attribution bylines emitted on cover slides (plain text in lower half, e.g. "Created by Theo Marlow")
+  // Author-attribution bylines emitted on cover slides (plain text or borderless transparent PPTX text-box shape in lower half)
   if (
-    el.type === 'text'
+    isPlainTextBoxElement(el)
     && el.top >= viewportHeight * 0.5
     && lines.length === 1
     && isShortAuthorByline(lines[0], maxFont)
@@ -2373,6 +2385,7 @@ export function reflowSlideToLayout(
     const cloned = JSON.parse(JSON.stringify(el)) as PPTElement
     cloned.id = nextId('watermark')
     if (cloned.type === 'text') cloned.textType = 'footer'
+    else if (cloned.type === 'shape' && cloned.text) cloned.text.type = 'footer'
     return cloned
   })
 
