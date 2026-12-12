@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: OpenAI Codex CLI (gpt-6-luna)
+Reviewed-At: 2026-12-12T11:23:19Z
+Fixed: MEDIUM always exclude valid reference_page from todo even on a 1-slide deck and require integer index
