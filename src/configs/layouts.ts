@@ -1354,15 +1354,42 @@ const isShortAuthorByline = (rawLine: string, maxFont: number): boolean => {
   return tokens.length >= 1 && tokens.length <= 4
 }
 
+const ensureHtmlContrastOnBg = (html: string, bgHex: string, fallbackColor: string): string => {
+  const parts = html.split('style="')
+  if (parts.length <= 1) return html
+  for (let i = 1; i < parts.length; i++) {
+    const closeIdx = parts[i].indexOf('"')
+    if (closeIdx < 0) continue
+    const styleBody = parts[i].slice(0, closeIdx)
+    const rest = parts[i].slice(closeIdx)
+    const decls = styleBody.split(';').map(decl => {
+      const colonIdx = decl.indexOf(':')
+      if (colonIdx < 0) return decl
+      const prop = decl.slice(0, colonIdx).trim().toLowerCase()
+      if (prop !== 'color') return decl
+      const val = decl.slice(colonIdx + 1).trim()
+      const tc = tinycolor(val)
+      if (tc.isValid() && tinycolor.readability(tc, bgHex) >= 4.5) return decl
+      return `color: ${fallbackColor}`
+    })
+    parts[i] = `${decls.join(';')}${rest}`
+  }
+  return parts.join('style="')
+}
+
+const isTransparentColorValue = (raw?: string): boolean => {
+  const trimmed = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+  if (!trimmed || trimmed === 'none' || trimmed === 'transparent') return true
+  const tc = tinycolor(trimmed)
+  return tc.isValid() && tc.getAlpha() === 0
+}
+
 const isPlainTextBoxElement = (el: PPTElement): boolean => {
-  if (el.type === 'text') return true
-  if (el.type !== 'shape') return false
-  const fill = typeof el.fill === 'string' ? el.fill.trim() : ''
-  const hasVisibleFill = Boolean(fill) && (!tinycolor(fill).isValid() || tinycolor(fill).getAlpha() > 0)
-  if (hasVisibleFill || el.gradient || el.pattern) return false
+  if (el.type !== 'text' && el.type !== 'shape') return false
+  if (!isTransparentColorValue(el.fill)) return false
+  if (el.type === 'shape' && (el.gradient || el.pattern)) return false
   const outlineWidth = el.outline?.width ?? 0
-  const outlineColor = typeof el.outline?.color === 'string' ? el.outline.color.trim() : ''
-  const hasVisibleOutline = outlineWidth > 0 && (!outlineColor || !tinycolor(outlineColor).isValid() || tinycolor(outlineColor).getAlpha() > 0)
+  const hasVisibleOutline = outlineWidth > 0 && (!el.outline?.color?.trim() || !isTransparentColorValue(el.outline.color))
   return !hasVisibleOutline
 }
 
@@ -2384,8 +2411,20 @@ export function reflowSlideToLayout(
   const preservedWatermarks: PPTElement[] = (outline.watermarks || []).map(el => {
     const cloned = JSON.parse(JSON.stringify(el)) as PPTElement
     cloned.id = nextId('watermark')
-    if (cloned.type === 'text') cloned.textType = 'footer'
-    else if (cloned.type === 'shape' && cloned.text) cloned.text.type = 'footer'
+    delete cloned.groupId
+    if (cloned.top < sy(510)) {
+      cloned.top = sy(518)
+    }
+    if (cloned.type === 'text') {
+      cloned.textType = 'footer'
+      cloned.defaultColor = ensureContrast(cloned.defaultColor || tokens.mutedOnBg, tokens.bgHex, 4.5, tokens.mutedOnBg)
+      cloned.content = ensureHtmlContrastOnBg(cloned.content, tokens.bgHex, tokens.mutedOnBg)
+    }
+    else if (cloned.type === 'shape' && cloned.text) {
+      cloned.text.type = 'footer'
+      cloned.text.defaultColor = ensureContrast(cloned.text.defaultColor || tokens.mutedOnBg, tokens.bgHex, 4.5, tokens.mutedOnBg)
+      cloned.text.content = ensureHtmlContrastOnBg(cloned.text.content, tokens.bgHex, tokens.mutedOnBg)
+    }
     return cloned
   })
 

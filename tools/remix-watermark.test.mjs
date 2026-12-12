@@ -358,4 +358,108 @@ test('extractSlideOutline and reflowSlideToLayout preserve PPTX-imported borderl
   const footerShapes = remixed.elements.filter(el => el.type === 'shape' && el.text?.type === 'footer')
   assert.equal(footerShapes.length, 1)
   assert.ok(footerShapes[0].text.content.includes('Created by Theo Marlow'))
+  assert.ok(footerShapes[0].top >= 510, 'mid-lower cover byline moves into bottom footer margin to avoid card overlap')
+
+  // Uncached second-pass remix stays idempotent (still 1 watermark, 0 content items)
+  const secondOutline = extractSlideOutline(remixed, { viewportHeight: 562.5 })
+  assert.equal(secondOutline.watermarks?.length, 1)
+  assert.ok(
+    secondOutline.items.every(item => !`${item.heading} ${item.body}`.includes('Theo Marlow')),
+    'second-pass remix never turns preserved footer shape into content',
+  )
+})
+
+test('isPlainTextBoxElement handles none/transparent colors, rejects styled text/shape cards, strips groupId, and fixes dark-cover contrast', () => {
+  const { extractSlideOutline, reflowSlideToLayout } = loadTsModule('src/configs/layouts.ts')
+  const slide = {
+    id: 'edge-cards',
+    elements: [
+      {
+        id: 't1',
+        type: 'text',
+        left: 60,
+        top: 40,
+        width: 800,
+        height: 60,
+        rotate: 0,
+        content: '<p><span style="font-size: 32px;">Design Showcase</span></p>',
+      },
+      {
+        id: 'byline-none',
+        type: 'shape',
+        left: 650,
+        top: 410,
+        width: 240,
+        height: 30,
+        rotate: 0,
+        groupId: 'orphan-group-1',
+        fill: 'none',
+        outline: { color: 'none', width: 1, style: 'solid' },
+        text: {
+          defaultColor: '#ffffff',
+          content: '<p><span style="color: #ffffff;font-size: 16px;">Created by Theo Marlow</span></p>',
+        },
+      },
+      {
+        id: 'card-text-filled',
+        type: 'text',
+        left: 60,
+        top: 340,
+        width: 260,
+        height: 44,
+        rotate: 0,
+        fill: '#f1f5f9',
+        content: '<p><span style="font-size: 16px;">Created by local artisans</span></p>',
+      },
+      {
+        id: 'card-shape-outlined',
+        type: 'shape',
+        left: 340,
+        top: 340,
+        width: 260,
+        height: 44,
+        rotate: 0,
+        fill: '',
+        outline: { width: 1, style: 'solid' },
+        text: {
+          content: '<p><span style="font-size: 16px;">Prepared by design ops</span></p>',
+        },
+      },
+      {
+        id: 'card-shape-gradient',
+        type: 'shape',
+        left: 60,
+        top: 400,
+        width: 260,
+        height: 44,
+        rotate: 0,
+        fill: '',
+        gradient: { type: 'linear', colors: [{ pos: 0, color: '#e2e8f0' }, { pos: 100, color: '#cbd5e1' }], rotate: 0 },
+        text: {
+          content: '<p><span style="font-size: 16px;">Authored by studio lead</span></p>',
+        },
+      },
+    ],
+  }
+
+  const outline = extractSlideOutline(slide, { viewportHeight: 562.5 })
+  assert.equal(outline.watermarks?.length, 1, 'only fill=none + outline=none byline is extracted as watermark')
+  assert.ok(outline.items.some(i => i.heading.includes('Created by local artisans')), 'filled text card stays content')
+  assert.ok(outline.items.some(i => i.heading.includes('Prepared by design ops')), 'outlined shape card stays content')
+  assert.ok(outline.items.some(i => i.heading.includes('Authored by studio lead')), 'gradient shape card stays content')
+
+  const lightTheme = {
+    themeColors: ['#8b5cf6', '#f97316', '#10b981', '#0ea5e9', '#ec4899', '#eab308'],
+    fontColor: '#1e293b',
+    fontName: 'Inter',
+    backgroundColor: '#ffffff',
+    shadow: { h: 0, v: 0, blur: 0, color: '#000000' },
+    outline: { width: 1, color: '#e2e8f0', style: 'solid' },
+  }
+  const remixed = reflowSlideToLayout(slide, 'title-content', lightTheme)
+  const footer = remixed.elements.find(el => el.type === 'shape' && el.text?.type === 'footer')
+  assert.ok(footer, 'byline preserved as footer')
+  assert.equal(footer.groupId, undefined, 'orphaned groupId is removed on preserved watermark')
+  assert.ok(footer.top >= 510, 'preserved byline moved out of card band into footer margin')
+  assert.ok(!footer.text.content.toLowerCase().includes('#ffffff'), 'white text on light remixed background gets contrast-safe color')
 })
