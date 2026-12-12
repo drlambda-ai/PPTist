@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: Antigravity research subagent
+Reviewed-At: 2026-12-12T10:49:55Z
+Fixed: isPlainTextBoxElement handles none/transparent and applies fill/outline checks to text elements; preserved watermarks strip orphaned groupId, move out of card band, and enforce contrast against remixed bg; added branch/idempotency tests
