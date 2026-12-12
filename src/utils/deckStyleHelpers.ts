@@ -209,6 +209,27 @@ export const describeReferencePageStyle = (src: Slide, deps: StyleHelperDeps): s
   return parts.join('; ')
 }
 
+const VARIED_LAYOUT_ARCHETYPES = [
+  'Hero callout panel on the left (strong accent or contrasting block) paired with stacked horizontal insight cards on the right.',
+  'Horizontal multi-column numbered step or pillar flow across the slide with top accent bars or crisp circular step badges.',
+  'Two-column structured comparison layout with contrasting header bars and clean vertical visual separation.',
+  'Top executive takeaway banner spanning the slide width with a structured 2x2 modular grid of concise cards below.',
+  'Vertical numbered timeline or milestone rail along the left connected to aligned detail callouts on the right.',
+  'Asymmetric spotlight layout: one prominent focal insight card occupying roughly half the canvas beside compact supporting callout strips.',
+  'Split narrative column on one side paired with a bold highlight or key-takeaways sidebar framed by a vertical accent strip.',
+  'Banded horizontal rows with left-aligned number badges, generous spacing, and crisp left-to-right scanning.',
+]
+
+/** Pick a deterministic per-page visual layout archetype so parallel edit_all_pages workers do not repeat layouts. */
+export const variedLayoutHint = (pageIndex: number, totalPages: number): string => {
+  const safeIndex = Math.max(0, Math.floor(pageIndex))
+  if (safeIndex === 0 && totalPages > 1) {
+    return 'Layout archetype for this cover slide (page 1): create a distinct editorial cover composition — visibly restructure the title block with strong visual hierarchy, add a crisp accent bar or structured focal panel, align any subtitle or byline cleanly away from the title, and avoid leaving the existing boxes at the same positions.'
+  }
+  const idx = (totalPages > 1 ? safeIndex - 1 : safeIndex) % VARIED_LAYOUT_ARCHETYPES.length
+  return `Layout archetype for page ${safeIndex + 1} (so adjacent slides do not repeat the same layout): ${VARIED_LAYOUT_ARCHETYPES[idx]} Adapt cleanly to this slide's actual elements and existing images without inventing data or dropping content.`
+}
+
 /** Build the updated `background` and `elements` for a target slide matching `src`'s look. */
 export const applyCopiedPageStyle = (src: Slide, target: Slide, deps: StyleHelperDeps) => {
   const style = extractSourcePageStyle(src, deps)

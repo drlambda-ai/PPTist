@@ -112,3 +112,17 @@ test('describeReferencePageStyle falls back to readable body color when only lig
   const summary = describeReferencePageStyle(slide, deps)
   assert.doesNotMatch(summary, /body #FFFFFF/i)
 })
+
+test('variedLayoutHint gives page 1 a cover directive and assigns 8 distinct archetypes to adjacent interior slides', () => {
+  const { variedLayoutHint } = loadTsModule('src/utils/deckStyleHelpers.ts')
+  const cover = variedLayoutHint(0, 10)
+  assert.match(cover, /cover slide/i)
+  const interior = Array.from({ length: 8 }, (_, i) => variedLayoutHint(i + 1, 10))
+  const uniqueBodies = new Set(interior.map(h => h.slice(h.indexOf('): ') + 3)))
+  assert.equal(uniqueBodies.size, 8)
+  for (let i = 1; i < interior.length; i++) {
+    assert.notEqual(interior[i], interior[i - 1])
+  }
+  const single = variedLayoutHint(0, 1)
+  assert.match(single, /Layout archetype for page 1/)
+})
