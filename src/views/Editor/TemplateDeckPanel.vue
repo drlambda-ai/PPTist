@@ -3877,9 +3877,10 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
   }
   if (action === 'edit_all_pages') { // 5 pages in flight, the next starts as soon as one ends; merged by slide id
     const all = slides.value.map(x => x.id)
-    const refPage = Number(args.reference_page) || 0
-    const refId = refPage >= 1 && refPage <= all.length ? all[refPage - 1] : ''
-    const todo: string[] = args.pages?.length ? nums(args.pages) : (refId && all.length > 1 ? all.filter(id => id !== refId) : all) // a whole-presentation page edit leaves out the cover and the closing page
+    const rawRef = Number(args.reference_page)
+    const refPage = Number.isInteger(rawRef) && rawRef >= 1 && rawRef <= all.length ? rawRef : 0
+    const refId = refPage ? all[refPage - 1] : ''
+    const todo: string[] = args.pages?.length ? nums(args.pages) : (refId ? all.filter(id => id !== refId) : all) // a whole-presentation page edit leaves out the cover and the closing page
     const { width, height } = slideSize()
     const refSummary = refId ? describeReferencePageStyle(slides.value[pos(refId)], { width, height, isBackdrop, isBand, elText, readingOrder, copiedBackground }) : ''
     const refNote = refId
