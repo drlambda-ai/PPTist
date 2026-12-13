@@ -1905,8 +1905,15 @@ const insertPage = (at: number, heading: string, note: string, main: any) => {
   if (body.type === 'table') body.theme = { ...body.theme, color: lead }
   const backdropLayers: any[] = []
   if (!isFlat(base)) {
-    if (insertStyle.bgOverlay) backdropLayers.push({ ...JSON.parse(JSON.stringify(insertStyle.bgOverlay)), id: nanoid(10) })
-    if (insertStyle.backdrop) backdropLayers.push({ ...JSON.parse(JSON.stringify(insertStyle.backdrop)), id: nanoid(10) })
+    const rawLayers = [insertStyle.backdrop, insertStyle.bgOverlay].filter(Boolean)
+    rawLayers.sort((a, b) => {
+      const ia = base.elements.indexOf(a)
+      const ib = base.elements.indexOf(b)
+      if (ia >= 0 && ib >= 0) return ia - ib
+      // Default stacking when inherited from different slides: backdrop image underneath translucent overlay.
+      return a === insertStyle.backdrop ? -1 : 1
+    })
+    for (const layer of rawLayers) backdropLayers.push({ ...JSON.parse(JSON.stringify(layer)), id: nanoid(10) })
   }
   const slide: Slide = {
     ...JSON.parse(JSON.stringify(base)), id: nanoid(10), animations: [],
@@ -4436,6 +4443,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     // on slide 5 copied slide 5 onto itself ("applied to 0 slides") and the router fell back to a stock photo (2026-11-11)
     const here = slideIndex.value + 1
     const targetsAsked = (args.pages || []).map(Number)
+    const unspecifiedSource = args.page_named === false && targetsAsked.includes(here)
     let src = args.page_named === false && !targetsAsked.includes(here) ? slides.value[slideIndex.value] : slides.value[pos(idOf(args.from))]
     if (targetsAsked.includes(pos(src.id) + 1)) { // the source is one of the pages being changed: the nearest page that is not
       const k = slides.value.map((_, j) => j + 1).filter(j => !targetsAsked.includes(j)).sort((x, y) => Math.abs(x - here) - Math.abs(y - here))[0]
@@ -4443,9 +4451,9 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     }
     const { width, height } = slideSize()
     const deps = { width, height, isBackdrop, isBand, elText, readingOrder, copiedBackground }
-    // When matching specific pages to "the other slides" (page_named false), avoid copying an unstyled/empty-card slide
-    // (e.g. a photo-only slide) if nearby content slides carry the deck's actual card fills and backdrop.
-    if (args.page_named === false && targetsAsked.length > 0 && !extractSourcePageStyle(src, deps).boxFill) {
+    // Only when the user stood on a target slide and gave no specific source ("match the other slides") do we skip an
+    // unstyled/cardless fallback slide in favor of a nearby styled content slide; an explicit "this slide" source stays.
+    if (unspecifiedSource && targetsAsked.length > 0 && !extractSourcePageStyle(src, deps).boxFill) {
       const anchor = targetsAsked[0] || here
       const candidates = slides.value
         .map((sl, j) => ({ sl, num: j + 1, st: extractSourcePageStyle(sl, deps) }))
@@ -4788,13 +4796,16 @@ const deckTurn = async (text: string): Promise<void> => {
   const singleEditRepeat = pendingAtStart?.repeat?.length === 1 && pendingAtStart.repeat[0].action === 'edit_page'
     && (pendingAtStart.pages?.length || 0) > 1
     && !pendingAtStart.like
+    && !pendingAtStart.repeat[0].args?.hard
+    && !pendingAtStart.repeat[0].args?.redesign
     && !pendingAtStart.repeat[0].args?.overlap
     && !(Number(pendingAtStart.repeat[0].args?.pictures_next) > 0)
     && !pendingAtStart.repeat[0].args?.from_users_file
     && !pendingAtStart.repeat[0].args?.source_pages?.length
   const repeat: any[] = pendingAtStart?.repeat && (resent || pendingAtStart.options?.[0]?.trim() === text.trim())
-    // a single whole-deck edit_page offer runs in parallel via edit_all_pages instead of N sequential edit_page steps
-    // (36 sequential edit_page calls dumped 36 lines and contradicted unchanged page 1, prod 2026-12-12)
+    // a single standard whole-deck edit_page offer runs in parallel via edit_all_pages instead of N sequential edit_page steps
+    // (36 sequential edit_page calls dumped 36 lines and contradicted unchanged page 1, prod 2026-12-12); hard/redesign
+    // offers stay per-page edit_page so paid users keep advanced-model execution
     ? (singleEditRepeat
         ? [{
             action: 'edit_all_pages',
@@ -4807,8 +4818,8 @@ const deckTurn = async (text: string): Promise<void> => {
               users_text: false,
               style_only: false,
               across_pages: false,
-              reference_page: pendingAtStart.repeat[0].args?.redesign && pendingAtStart.from && !(pendingAtStart.pages || []).includes(Number(pendingAtStart.from)) ? Number(pendingAtStart.from) : 0,
-              varied_layouts: !!pendingAtStart.repeat[0].args?.redesign,
+              reference_page: 0,
+              varied_layouts: false,
             },
           }, { action: 'finish', args: { not_done: '' } }]
         : [...(pendingAtStart.like ? [{ action: 'match_look', args: { from: pendingAtStart.like, pages: pendingAtStart.pages || [], more: pendingAtStart.repeat.some(c => c.action !== 'set_font_size') } }] : []),
