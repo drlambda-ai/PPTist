@@ -1484,9 +1484,12 @@ const editSlideWith = async (index: number, instruction: string, advanced: boole
   })
   const ret = await r.json()
   if (!ret.patch) fail(ret.reply || ret.error || t('That edit could not be applied.'))
-  const unchanged = () => Object.assign(new NoChange(editedThisTurn.has(slide.id)
-    ? (t('No further change on page {p0}.', { p0: index + 1 }))
-    : (t('Page {p0} was not changed.', { p0: index + 1 })) + (ret.reply ? ` ${ret.reply}` : '')), { tooHard: ret.too_hard === true })
+  const unchanged = () => {
+    const why = String(ret.reply || '').trim()
+    return Object.assign(new NoChange(editedThisTurn.has(slide.id)
+      ? (t('No further change on page {p0}.', { p0: index + 1 }))
+      : (t('Page {p0} was not changed.', { p0: index + 1 })) + (why && why !== 'Done.' ? ` ${why}` : '')), { tooHard: ret.too_hard === true })
+  }
   if (!ret.patch.changes?.length && !ret.patch.added?.length && !ret.patch.removed?.length) throw unchanged() // say so, don't echo the request
   const live = slides.value.find(x => x.id === slide.id) || slide // merged onto the slide as it is now
   const changes: Record<string, any> = Object.fromEntries((ret.patch.changes || []).filter((c: any) => c?.id).map((c: any) => [c.id, c]))
@@ -4782,18 +4785,42 @@ const deckTurn = async (text: string): Promise<void> => {
   // a font change takes every page in one step: page by page, identical lines merged and the reply listed 4 changes
   // for 9 pages, and the user asked again (2026-11-17)
   const allAtOnce = ['set_font_size', 'set_font', 'set_text_style']
+  const singleEditRepeat = pendingAtStart?.repeat?.length === 1 && pendingAtStart.repeat[0].action === 'edit_page'
+    && (pendingAtStart.pages?.length || 0) > 1
+    && !pendingAtStart.like
+    && !pendingAtStart.repeat[0].args?.overlap
+    && !(Number(pendingAtStart.repeat[0].args?.pictures_next) > 0)
+    && !pendingAtStart.repeat[0].args?.from_users_file
+    && !pendingAtStart.repeat[0].args?.source_pages?.length
   const repeat: any[] = pendingAtStart?.repeat && (resent || pendingAtStart.options?.[0]?.trim() === text.trim())
-    // from a page shaped over earlier messages (like): its look as it is now, in place of the last size step again
-    ? [...(pendingAtStart.like ? [{ action: 'match_look', args: { from: pendingAtStart.like, pages: pendingAtStart.pages || [], more: pendingAtStart.repeat.some(c => c.action !== 'set_font_size') } }] : []),
-      ...pendingAtStart.repeat.filter(c => allAtOnce.includes(c.action) && !(pendingAtStart.like && c.action === 'set_font_size')).map(c => ({ action: c.action,
-        args: { ...c.args, pages: pendingAtStart.pages || [], page_named: true, whole_deck_option: '' } })),
-      ...(pendingAtStart.pages || []).flatMap(pg => pendingAtStart.repeat!.filter(c => !allAtOnce.includes(c.action)).map(c => ({ action: c.action,
-        args: { ...c.args, index: pg, pages: [pg], page_named: true, whole_deck_option: '' } }))), { action: 'finish', args: { not_done: '' } }]
+    // a single whole-deck edit_page offer runs in parallel via edit_all_pages instead of N sequential edit_page steps
+    // (36 sequential edit_page calls dumped 36 lines and contradicted unchanged page 1, prod 2026-12-12)
+    ? (singleEditRepeat
+        ? [{
+            action: 'edit_all_pages',
+            args: {
+              instruction: String(pendingAtStart.repeat[0].args?.instruction || ''),
+              every_page: !!pendingAtStart.repeat[0].args?.translate_to,
+              language: String(pendingAtStart.repeat[0].args?.translate_to || pendingAtStart.repeat[0].args?.language || ''),
+              cite_files: false,
+              pages: pendingAtStart.pages || [],
+              users_text: false,
+              style_only: false,
+              across_pages: false,
+              reference_page: pendingAtStart.repeat[0].args?.redesign && pendingAtStart.from && !(pendingAtStart.pages || []).includes(Number(pendingAtStart.from)) ? Number(pendingAtStart.from) : 0,
+              varied_layouts: !!pendingAtStart.repeat[0].args?.redesign,
+            },
+          }, { action: 'finish', args: { not_done: '' } }]
+        : [...(pendingAtStart.like ? [{ action: 'match_look', args: { from: pendingAtStart.like, pages: pendingAtStart.pages || [], more: pendingAtStart.repeat.some(c => c.action !== 'set_font_size') } }] : []),
+            ...pendingAtStart.repeat.filter(c => allAtOnce.includes(c.action) && !(pendingAtStart.like && c.action === 'set_font_size')).map(c => ({ action: c.action,
+              args: { ...c.args, pages: pendingAtStart.pages || [], page_named: true, whole_deck_option: '' } })),
+            ...(pendingAtStart.pages || []).flatMap(pg => pendingAtStart.repeat!.filter(c => !allAtOnce.includes(c.action)).map(c => ({ action: c.action,
+              args: { ...c.args, index: pg, pages: [pg], page_named: true, whole_deck_option: '' } }))), { action: 'finish', args: { not_done: '' } }])
     : []
   const repeating = repeat.length > 0
   if (repeating && pendingAtStart?.from) {
     const general = await forAnyPage(String(pendingAtStart.repeat![0].args?.instruction || ''))
-    for (const c of repeat) if (c.action === 'edit_page') c.args.instruction = general
+    for (const c of repeat) if (c.action === 'edit_page' || c.action === 'edit_all_pages') c.args.instruction = general
   }
   tappedRestore = repeat.some((c: any) => c.action === 'restore_original')
   // a pasted slide-by-slide text ("Slide 1 ... Slide 2 ..."): its parts go on the pages with those numbers in one step,

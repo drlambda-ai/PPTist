@@ -84,7 +84,7 @@ async function handler(req: any, res: any) {
 
     // patch mode (AI panel): the model writes only what changes, a fraction of the tokens of the whole slide
     const sys = SYSTEM.replaceAll('{W}', String(W)).replaceAll('{H}', String(H)).replace(/Respond ONLY with JSON:[\s\S]*$/, patch
-      ? 'Respond ONLY with JSON: {"reply": "<one short sentence to the user>", "changes": [{"id": "<existing id>", <only the fields you change, each with its full new value>}], "added": [<new text/shape elements, complete>], "removed": ["<id>", ...]}. To stack an element above or below the others ("put the text on top of the box", "a box behind the title"), give its change or the added element "layer": "front" or "back"; an added box with no text goes behind the text unless you say "front". Never repeat an unchanged element or field.'
+      ? 'Respond ONLY with JSON: {"reply": "<one short sentence to the user>", "changes": [{"id": "<existing id>", <only the fields you change, each with its full new value>}], "added": [<new text/shape elements, complete>], "removed": ["<id>", ...]}. To stack an element above or below the others ("put the text on top of the box", "a box behind the title"), give its change or the added element "layer": "front" or "back"; an added box with no text goes behind the text unless you say "front". Never repeat an unchanged element or field. If changes, added and removed are all empty, "reply" MUST state only why nothing changed on this slide (never claim you updated or changed the slide).'
       : 'Respond ONLY with JSON: {"reply": "<one short sentence to the user, in the language of the instruction>", "elements": [ ...full updated array... ]}.')
     const messages = [
       { role: 'system', content: sys },
@@ -105,7 +105,8 @@ async function handler(req: any, res: any) {
       const ok = Array.isArray(parsed.changes) || Array.isArray(parsed.added) || Array.isArray(parsed.removed)
       const arr = (v: any) => (Array.isArray(v) ? v : []) // a malformed field becomes empty, never a crash downstream
       const empty = !ok || !(arr(parsed.changes).length || arr(parsed.added).length || arr(parsed.removed).length)
-      res.status(advanced === true && empty ? 422 : 200).json({ reply: parsed.reply || 'Done.', too_hard: parsed.too_hard === true, patch: ok ? { changes: arr(parsed.changes), added: arr(parsed.added), removed: arr(parsed.removed) } : null })
+      const cleanReply = typeof parsed.reply === 'string' ? parsed.reply.trim() : ''
+      res.status(advanced === true && empty ? 422 : 200).json({ reply: empty ? (cleanReply === 'Done.' ? '' : cleanReply) : (cleanReply || 'Done.'), too_hard: parsed.too_hard === true, patch: ok ? { changes: arr(parsed.changes), added: arr(parsed.added), removed: arr(parsed.removed) } : null })
       return
     }
     res.status(200).json({
