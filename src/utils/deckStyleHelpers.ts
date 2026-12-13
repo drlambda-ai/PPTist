@@ -372,12 +372,19 @@ export const applyCopiedPageStyle = (src: Slide, target: Slide, deps: StyleHelpe
       && !(e.type === 'shape' && !deps.elText(e) && isFullSlideLayer(e, deps.width, deps.height)),
   )
 
-  // First pass: copy card/textbox fills onto matching content boxes before evaluating text contrast.
+  // First pass: copy card/textbox fills and small decorative accent fills before evaluating text contrast.
   const withBoxFills = withoutBackdrop.map((e: any) => {
-    if (!style.boxFill || deps.isBand(e) || isFullSlideLayer(e, deps.width, deps.height)) return e
+    if ((!style.boxFill && !style.accentFill) || deps.isBand(e) || isFullSlideLayer(e, deps.width, deps.height)) return e
     const isContentArea = Number(e.width || 0) * Number(e.height || 0) >= 0.015 * deps.width * deps.height
     const isTextBox = e.type === 'text' || (e.type === 'shape' && e.text)
     const hasOwnFill = isVisibleColor(e.fill, 0.15)
+    if (e.type === 'shape' && !deps.elText(e) && !isContentArea && isVisibleColor(e.fill, 0.4) && style.accentFill) {
+      return {
+        ...e,
+        fill: style.accentFill,
+      }
+    }
+    if (!style.boxFill) return e
     if (e.type === 'shape' && !deps.elText(e) && isContentArea && hasOwnFill) {
       return {
         ...e,

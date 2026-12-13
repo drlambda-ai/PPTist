@@ -178,7 +178,7 @@ import useSlideTheme from '@/hooks/useSlideTheme'
 import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
 import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
-import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, extractDeckInsertStyle, fixSlideThemeContrast, matchesTextScope, pickDominantFont, resolveUnkeptContentImage, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
+import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, fixSlideThemeContrast, matchesTextScope, pickDominantFont, resolveUnkeptContentImage, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
 import { applyBrandKitToDeck, buildNativeVectorDeck, resolveBrandKitFonts, type BrandKitConfig } from '@/utils/nativeVectorDeck'
 import { loadGoogleFonts } from '@/utils/font'
 import { fileLook } from '@/utils/fileLook'
@@ -4439,8 +4439,18 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       if (k) src = slides.value[k - 1]
     }
     const { width, height } = slideSize()
-    const targets = (args.pages?.length ? nums(args.pages) : slides.value.map(x => x.id)).filter((id: string) => id !== src.id)
     const deps = { width, height, isBackdrop, isBand, elText, readingOrder, copiedBackground }
+    // When matching specific pages to "the other slides" (page_named false), avoid copying an unstyled/empty-card slide
+    // (e.g. a photo-only slide) if nearby content slides carry the deck's actual card fills and backdrop.
+    if (args.page_named === false && targetsAsked.length > 0 && !extractSourcePageStyle(src, deps).boxFill) {
+      const anchor = targetsAsked[0] || here
+      const candidates = slides.value
+        .map((sl, j) => ({ sl, num: j + 1, st: extractSourcePageStyle(sl, deps) }))
+        .filter(({ num, st }) => !targetsAsked.includes(num) && (slides.value.length <= 2 || num > 1) && !!st.boxFill)
+        .sort((a, b) => Number(!!b.st.backdrop) - Number(!!a.st.backdrop) || Math.abs(a.num - anchor) - Math.abs(b.num - anchor))
+      if (candidates[0]) src = candidates[0].sl
+    }
+    const targets = (args.pages?.length ? nums(args.pages) : slides.value.map(x => x.id)).filter((id: string) => id !== src.id)
     for (const id of targets) {
       const sl = slides.value[pos(id)]
       slidesStore.updateSlide(applyCopiedPageStyle(src, sl, deps), id)

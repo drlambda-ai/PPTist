@@ -165,3 +165,32 @@ test('extractDeckInsertStyle inherits shared template backdrop, card fill, and a
   const uStyle = extractDeckInsertStyle(uniquePhotoSlides, 1, () => false, deps)
   assert.equal(uStyle.backdrop, null)
 })
+
+test('applyCopiedPageStyle recolors small decorative accent stripes alongside card fills and backdrop', () => {
+  const { applyCopiedPageStyle } = loadTsModule('src/utils/deckStyleHelpers.ts')
+  const src = {
+    id: 'src',
+    background: { type: 'solid', color: '#ffffff' },
+    elements: [
+      { id: 'bg', type: 'image', left: 0, top: 0, width: 960, height: 540, src: 'https://example.com/bg.png' },
+      { id: 'card', type: 'shape', left: 100, top: 170, width: 330, height: 350, fill: 'rgb(242, 239, 219)' },
+      { id: 'badge', type: 'shape', left: 130, top: 140, width: 55, height: 55, fill: '#f9974c' },
+      { id: 'title', type: 'shape', left: 50, top: 60, width: 700, height: 36, fill: '', text: { defaultColor: '#222222', defaultFontName: 'Inter', content: '<p><span style="color: #222222;">Title</span></p>' } },
+    ],
+  }
+  const target = {
+    id: 'dst',
+    background: { type: 'solid', color: '#ffffff' },
+    elements: [
+      { id: 't-title', type: 'shape', left: 60, top: 60, width: 700, height: 40, fill: '', text: { defaultColor: '#000000', content: '<p>MINI</p>' } },
+      { id: 't-card', type: 'shape', left: 57, top: 123, width: 412, height: 160, fill: '#f4f5f8' },
+      { id: 't-stripe', type: 'shape', left: 57, top: 123, width: 5.76, height: 160, fill: '#4472C4' },
+      { id: 't-body', type: 'text', left: 76, top: 134, width: 379, height: 140, defaultColor: '#000000', content: '<p><span style="color: #4472C4;"><strong>Module A</strong></span></p>' },
+    ],
+  }
+  const res = applyCopiedPageStyle(src, target, deps)
+  assert.equal(res.elements.some(e => e.type === 'image' && e.src === 'https://example.com/bg.png'), true)
+  assert.equal(res.elements.find(e => e.id === 't-card')?.fill, 'rgb(242, 239, 219)')
+  assert.equal(res.elements.find(e => e.id === 't-stripe')?.fill, '#f9974c')
+  assert.doesNotMatch(res.elements.find(e => e.id === 't-body')?.content || '', /#4472C4/i)
+})
