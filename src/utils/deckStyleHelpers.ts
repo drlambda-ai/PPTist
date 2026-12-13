@@ -35,6 +35,25 @@ export interface SourcePageStyle {
   boxOutline: any | null
   bodyHasBoxFill: boolean
   cardTextColor: string
+  accentFill: string
+}
+
+export interface DeckInsertStyle {
+  backdrop: any | null
+  bgOverlay: any | null
+  boxFill: string
+  boxOutline: any | null
+  accentFill: string
+  cardTextColor: string
+  bodyFont: string
+}
+
+const isNeutralGrey = (c: any) => {
+  if (!c) return true
+  const tc = tinycolor(c)
+  if (!tc.isValid()) return true
+  const { r, g, b } = tc.toRgb()
+  return Math.max(r, g, b) - Math.min(r, g, b) < 24
 }
 
 const cleanFontName = (raw: string) =>
@@ -154,18 +173,128 @@ export const extractSourcePageStyle = (src: Slide, deps: StyleHelperDeps): Sourc
 
   const backdrop = (src.elements as any[]).find((e: any) => e.type === 'image' && deps.isBackdrop(e)) || null
   const bgOverlay = (src.elements as any[]).find((e: any) => e.type === 'shape' && !deps.elText(e) && isFullSlideLayer(e, deps.width, deps.height)) || null
+  const bgColor = solidOrGradientColor(src.background)
+  const boxFill = bestCard?.fill || ''
+  const excludedAccentKeys = new Set([bgColor, boxFill].filter(Boolean).map(c => tinycolor(c).toRgbString()))
+  const accentCandidates = (src.elements as any[]).filter((e: any) =>
+    e.type === 'shape'
+    && !deps.isBackdrop(e)
+    && !deps.isBand(e)
+    && !isFullSlideLayer(e, deps.width, deps.height)
+    && isVisibleColor(e.fill, 0.4)
+    && !isNeutralGrey(e.fill)
+    && !excludedAccentKeys.has(tinycolor(e.fill).toRgbString()),
+  )
+  const smallAccent = accentCandidates.find((e: any) => Number(e.width || 0) * Number(e.height || 0) < 0.05 * deps.width * deps.height)
+  const accentFill = String((smallAccent || accentCandidates[0])?.fill || '')
   return {
-    bgColor: solidOrGradientColor(src.background),
+    bgColor,
     backdrop,
     bgOverlay,
     titleColor: tStyle.color || bStyle.color,
     bodyColor: bStyle.color || tStyle.color,
     titleFont: tStyle.font || bStyle.font,
     bodyFont: bStyle.font || tStyle.font,
-    boxFill: bestCard?.fill || '',
+    boxFill,
     boxOutline: bestCard?.outline || null,
     bodyHasBoxFill: filledBody.length > 0,
     cardTextColor,
+    accentFill,
+  }
+}
+
+/** Extract shared template backdrop, card fill, and accent color for newly inserted/expanded slides. */
+export const extractDeckInsertStyle = (
+  slides: Slide[],
+  baseIndex: number,
+  isFlat: (sl: Slide) => boolean,
+  deps: StyleHelperDeps,
+): DeckInsertStyle => {
+  const safeBaseIdx = Math.min(Math.max(0, baseIndex), Math.max(0, slides.length - 1))
+  const base = slides[safeBaseIdx]
+  if (!base) {
+    return { backdrop: null, bgOverlay: null, boxFill: '', boxOutline: null, accentFill: '', cardTextColor: '', bodyFont: '' }
+  }
+
+  // Only inherit a full-slide backdrop image when it is a shared deck template backdrop (>= 2 non-flat slides share src).
+  const backdropCounts = new Map<string, { count: number; el: any }>()
+  for (const sl of slides) {
+    if (isFlat(sl)) continue
+    const bd = (sl.elements as any[]).find((e: any) => e.type === 'image' && deps.isBackdrop(e) && e.src)
+    if (!bd) continue
+    const prev = backdropCounts.get(bd.src)
+    backdropCounts.set(bd.src, { count: (prev?.count || 0) + 1, el: prev?.el || bd })
+  }
+  const baseStyle = extractSourcePageStyle(base, deps)
+  let backdrop: any | null = null
+  if (!isFlat(base)) {
+    if (baseStyle.backdrop?.src && (backdropCounts.get(baseStyle.backdrop.src)?.count || 0) >= 2) {
+      backdrop = baseStyle.backdrop
+    }
+    else {
+      const topShared = [...backdropCounts.values()].filter(x => x.count >= 2).sort((a, b) => b.count - a.count)[0]
+      if (topShared) backdrop = topShared.el
+    }
+  }
+
+  let boxFill = baseStyle.boxFill
+  let boxOutline = baseStyle.boxOutline
+  let accentFill = baseStyle.accentFill
+  let cardTextColor = baseStyle.cardTextColor
+  let bodyFont = baseStyle.bodyFont
+
+  if (!boxFill || !accentFill || !bodyFont) {
+    const others = slides
+      .map((sl, idx) => ({ sl, idx }))
+      .filter(({ sl, idx }) => idx !== safeBaseIdx && idx > 0 && !isFlat(sl))
+      .sort((a, b) => Math.abs(a.idx - safeBaseIdx) - Math.abs(b.idx - safeBaseIdx))
+    const boxMap = new Map<string, { fill: string; outline: any; textColor: string; count: number; dist: number }>()
+    const accentMap = new Map<string, { fill: string; count: number; dist: number }>()
+    for (const { sl, idx } of others) {
+      const st = extractSourcePageStyle(sl, deps)
+      const dist = Math.abs(idx - safeBaseIdx)
+      if (!bodyFont && st.bodyFont) bodyFont = st.bodyFont
+      if (st.boxFill) {
+        const key = tinycolor(st.boxFill).toRgbString()
+        const prev = boxMap.get(key)
+        boxMap.set(key, {
+          fill: prev?.fill || st.boxFill,
+          outline: prev?.outline || st.boxOutline,
+          textColor: prev?.textColor || st.cardTextColor,
+          count: (prev?.count || 0) + 1,
+          dist: prev ? Math.min(prev.dist, dist) : dist,
+        })
+      }
+      if (st.accentFill) {
+        const key = tinycolor(st.accentFill).toRgbString()
+        const prev = accentMap.get(key)
+        accentMap.set(key, {
+          fill: prev?.fill || st.accentFill,
+          count: (prev?.count || 0) + 1,
+          dist: prev ? Math.min(prev.dist, dist) : dist,
+        })
+      }
+    }
+    if (!boxFill && boxMap.size) {
+      const best = [...boxMap.values()].sort((a, b) => b.count - a.count || a.dist - b.dist)[0]
+      boxFill = best.fill
+      boxOutline = best.outline
+      if (!cardTextColor) cardTextColor = best.textColor
+    }
+    if (!accentFill && accentMap.size) {
+      const best = [...accentMap.values()].sort((a, b) => b.count - a.count || a.dist - b.dist)[0]
+      accentFill = best.fill
+    }
+  }
+
+  return {
+    backdrop,
+    bgOverlay: !isFlat(base) ? baseStyle.bgOverlay : null,
+    boxFill,
+    boxOutline,
+    accentFill,
+    cardTextColor,
+    bodyFont,
   }
 }
 

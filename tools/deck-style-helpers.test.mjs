@@ -126,3 +126,42 @@ test('variedLayoutHint gives page 1 a cover directive and assigns 8 distinct arc
   const single = variedLayoutHint(0, 1)
   assert.match(single, /Layout archetype for page 1/)
 })
+
+test('extractDeckInsertStyle inherits shared template backdrop, card fill, and accent even when base slide has no cards', () => {
+  const { extractDeckInsertStyle } = loadTsModule('src/utils/deckStyleHelpers.ts')
+  const sharedBg = { id: 'bg', type: 'image', left: 0, top: 0, width: 960, height: 540, src: 'https://example.com/template-bg.png' }
+  const slides = [
+    { id: 's1', background: { type: 'solid', color: '#ffffff' }, elements: [{ ...sharedBg, id: 'bg1' }] },
+    {
+      id: 's2',
+      background: { type: 'solid', color: '#ffffff' },
+      elements: [
+        { ...sharedBg, id: 'bg2' },
+        { id: 'c1', type: 'shape', left: 60, top: 160, width: 330, height: 320, fill: 'rgb(242, 239, 219)' },
+        { id: 'a1', type: 'shape', left: 80, top: 130, width: 55, height: 55, fill: '#f9974c' },
+        { id: 't1', type: 'shape', left: 80, top: 200, width: 280, height: 100, fill: '', text: { defaultColor: '#222222', defaultFontName: 'Inter', content: '<p><span style="color: #222222; font-family: Inter;">Body</span></p>' } },
+      ],
+    },
+    {
+      id: 's3-no-cards',
+      background: { type: 'solid', color: '#ffffff' },
+      elements: [
+        { ...sharedBg, id: 'bg3' },
+        { id: 't3', type: 'shape', left: 60, top: 60, width: 700, height: 40, fill: '', text: { defaultColor: '#111111', content: '<p>MINI</p>' } },
+      ],
+    },
+  ]
+  const style = extractDeckInsertStyle(slides, 2, () => false, deps)
+  assert.equal(style.backdrop?.src, 'https://example.com/template-bg.png')
+  assert.equal(style.boxFill, 'rgb(242, 239, 219)')
+  assert.equal(style.accentFill, '#f9974c')
+  assert.equal(style.bodyFont, 'Inter')
+
+  // Unique one-off full-slide photo on only one slide is NOT inherited as a template backdrop
+  const uniquePhotoSlides = [
+    { id: 'u1', background: { type: 'solid', color: '#ffffff' }, elements: [] },
+    { id: 'u2', background: { type: 'solid', color: '#ffffff' }, elements: [{ id: 'p1', type: 'image', left: 0, top: 0, width: 960, height: 540, src: 'https://example.com/unique-photo.jpg' }] },
+  ]
+  const uStyle = extractDeckInsertStyle(uniquePhotoSlides, 1, () => false, deps)
+  assert.equal(uStyle.backdrop, null)
+})

@@ -178,7 +178,7 @@ import useSlideTheme from '@/hooks/useSlideTheme'
 import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
 import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
-import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, fixSlideThemeContrast, matchesTextScope, pickDominantFont, resolveUnkeptContentImage, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
+import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, extractDeckInsertStyle, fixSlideThemeContrast, matchesTextScope, pickDominantFont, resolveUnkeptContentImage, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
 import { applyBrandKitToDeck, buildNativeVectorDeck, resolveBrandKitFonts, type BrandKitConfig } from '@/utils/nativeVectorDeck'
 import { loadGoogleFonts } from '@/utils/font'
 import { fileLook } from '@/utils/fileLook'
@@ -1853,7 +1853,9 @@ const addChartPage = async (text: string, instruction: string, chartType: string
 // one main element (chart, table). Footer = elements in the bottom 12% or repeated on most pages.
 const insertPage = (at: number, heading: string, note: string, main: any) => {
   const { width: W, height: H } = slideSize()
-  const base = slides.value[Math.min(Math.max(1, at - 1), slides.value.length - 1)] // a content page, not the cover
+  const baseIdx = Math.min(Math.max(1, at - 1), slides.value.length - 1)
+  const base = slides.value[baseIdx] // a content page, not the cover
+  const insertStyle = extractDeckInsertStyle(slides.value, baseIdx, isFlat, { width: W, height: H, isBackdrop, isBand, elText, readingOrder, copiedBackground })
   const count: Record<string, number> = {}
   for (const sl of slides.value) for (const t of new Set(sl.elements.map(elText))) if (t) count[t] = (count[t] || 0) + 1
   // footer = what repeats across pages (same text, or the same spot on most pages: logo, page number), never a page's own data
@@ -1891,15 +1893,25 @@ const insertPage = (at: number, heading: string, note: string, main: any) => {
       : numbersIn(c).slice(0, 3)
     return v.length === 3 && Math.max(...v) - Math.min(...v) < 24
   }
-  const lead = accent && !isGrey(accent) ? accent : (theme.value.themeColors.find(c => !isGrey(c)) || theme.value.themeColors[0])
+  const lead = accent && !isGrey(accent)
+    ? accent
+    : (insertStyle.accentFill && !isGrey(insertStyle.accentFill)
+        ? insertStyle.accentFill
+        : (theme.value.themeColors.find(c => !isGrey(c)) || theme.value.themeColors[0]))
   if (body.type === 'chart') body.themeColors = [lead, ...theme.value.themeColors.filter(c => c !== lead)]
   if (body.type === 'table') body.theme = { ...body.theme, color: lead }
+  const backdropLayers: any[] = []
+  if (!isFlat(base)) {
+    if (insertStyle.bgOverlay) backdropLayers.push({ ...JSON.parse(JSON.stringify(insertStyle.bgOverlay)), id: nanoid(10) })
+    if (insertStyle.backdrop) backdropLayers.push({ ...JSON.parse(JSON.stringify(insertStyle.backdrop)), id: nanoid(10) })
+  }
   const slide: Slide = {
     ...JSON.parse(JSON.stringify(base)), id: nanoid(10), animations: [],
     // a page that is one flat picture: its picture holds its words, which would show under the new page's own
     // (a continuation page written over "Hak Individu dan Hak Kelompok", replay 2026-11-23)
     ...(isFlat(base) ? { background: { type: 'solid', color: theme.value.backgroundColor } } : {}),
     elements: [
+      ...backdropLayers,
       ...(t ? keep : [{
         type: 'text', id: nanoid(10), left: W * 0.06, top: H * 0.06, width: W * 0.88, height: H * 0.1, rotate: 0, textType: 'title',
         content: `<p style="font-size: 28px;"><strong>${esc(heading)}</strong></p>`, defaultFontName: theme.value.fontName, defaultColor: theme.value.fontColor,
@@ -1979,6 +1991,7 @@ Material: ${material().slice(0, 12000)}` }),
   const k = Math.min(d.points.length, 4)
   const cols = k === 4 ? 2 : k, rows = k === 4 ? 2 : 1
   const esc = (x: string) => String(x).split('**').join('').split('<').join('&lt;') // markdown bold markers never show
+  const deckStyle = extractDeckInsertStyle(slides.value, index, isFlat, { width: W, height: H, isBackdrop, isBand, elText, readingOrder, copiedBackground })
   const color = insertPage(index + 1, d.title, '', { type: '__cards' }) // the deck's accent colour
   const page = slides.value[index + 1]
   const body: any = page.elements.find((e: any) => e.type === '__cards')
@@ -1990,25 +2003,35 @@ Material: ${material().slice(0, 12000)}` }),
         : theme.value.backgroundColor)
   const bgTc = tinycolor(pageBgRaw)
   const isDarkBg = bgTc.isValid() && bgTc.isDark()
-  const cardFill = isDarkBg
-    ? (bgTc.getLuminance() < 0.01 ? '#1f242d' : bgTc.clone().lighten(8).toHexString())
-    : '#f4f5f8'
-  const cardTextColor = tinycolor.readability(theme.value.fontColor, cardFill) >= 4.5
-    ? theme.value.fontColor
-    : tinycolor.mostReadable(cardFill, ['#f8fafc', '#ffffff', '#333333']).toHexString()
-  const accent = color && tinycolor(color).isValid() ? color : (isDarkBg ? '#38bdf8' : '#4f46e5')
+  const cardFill = deckStyle.boxFill && tinycolor(deckStyle.boxFill).isValid()
+    ? deckStyle.boxFill
+    : (isDarkBg
+        ? (bgTc.getLuminance() < 0.01 ? '#1f242d' : bgTc.clone().lighten(8).toHexString())
+        : '#f4f5f8')
+  const preferredCardText = deckStyle.cardTextColor && tinycolor(deckStyle.cardTextColor).isValid()
+    ? deckStyle.cardTextColor
+    : theme.value.fontColor
+  const cardTextColor = tinycolor.readability(preferredCardText, cardFill) >= 4.5
+    ? preferredCardText
+    : tinycolor.mostReadable(cardFill, ['#f8fafc', '#ffffff', '#1f2937', '#333333']).toHexString()
+  const accent = deckStyle.accentFill && tinycolor(deckStyle.accentFill).isValid()
+    ? deckStyle.accentFill
+    : (color && tinycolor(color).isValid() ? color : (isDarkBg ? '#38bdf8' : '#4f46e5'))
+  const cardIsDark = tinycolor(cardFill).isDark()
   const headingColor = tinycolor.readability(accent, cardFill) >= 3
     ? accent
-    : (isDarkBg
+    : (cardIsDark
         ? tinycolor.mostReadable(cardFill, [tinycolor(accent).lighten(25).toHexString(), '#ffffff']).toHexString()
         : tinycolor.mostReadable(cardFill, [tinycolor(accent).darken(20).toHexString(), '#1f2937']).toHexString())
+  const cardFont = deckStyle.bodyFont || theme.value.fontName
+  const cardOutline = deckStyle.boxOutline ? JSON.parse(JSON.stringify(deckStyle.boxOutline)) : { width: 0 }
   const cards = d.points.slice(0, 4).flatMap((p: any, i: number) => {
     const left = body.left + (i % cols) * (cw + gap), top = body.top + Math.floor(i / cols) * (ch + gap)
     return [
-      { type: 'shape', id: nanoid(10), left, top, width: cw, height: ch, rotate: 0, viewBox: [200, 200], path: 'M 0 0 L 200 0 L 200 200 L 0 200 Z', fixedRatio: false, fill: cardFill, outline: { width: 0 } },
-      { type: 'shape', id: nanoid(10), left, top, width: W * 0.006, height: ch, rotate: 0, viewBox: [200, 200], path: 'M 0 0 L 200 0 L 200 200 L 0 200 Z', fixedRatio: false, fill: headingColor },
+      { type: 'shape', id: nanoid(10), left, top, width: cw, height: ch, rotate: 0, viewBox: [200, 200], path: 'M 0 0 L 200 0 L 200 200 L 0 200 Z', fixedRatio: false, fill: cardFill, outline: cardOutline },
+      { type: 'shape', id: nanoid(10), left, top, width: W * 0.006, height: ch, rotate: 0, viewBox: [200, 200], path: 'M 0 0 L 200 0 L 200 200 L 0 200 Z', fixedRatio: false, fill: accent },
       { type: 'text', id: nanoid(10), left: left + W * 0.02, top: top + H * 0.02, width: cw - W * 0.035, height: ch - H * 0.04, rotate: 0,
-        defaultFontName: theme.value.fontName, defaultColor: cardTextColor, lineHeight: 1.4, // an imported deck's default spacing kept shrunk text over its card
+        defaultFontName: cardFont, defaultColor: cardTextColor, lineHeight: 1.4, // an imported deck's default spacing kept shrunk text over its card
         content: `<p><span style="font-size: ${k > 2 ? 18 : 20}px; color: ${headingColor};"><strong>${esc(p.heading)}</strong></span></p><p><span style="font-size: ${k > 2 ? 14 : 16}px; color: ${cardTextColor};">${esc(p.text)}</span></p>` },
     ]
   })
