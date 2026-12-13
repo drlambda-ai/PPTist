@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: OpenAI Codex CLI
+Reviewed-At: 2026-12-13T11:02:13Z
+Fixed: Excluded hard/redesign edit_page offers from edit_all_pages bulk repeat so paid users keep advanced model; restricted copy_page_style unstyled-source fallback to unspecified sources; preserved backdrop/bgOverlay stacking order in insertPage.
