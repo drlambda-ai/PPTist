@@ -189,7 +189,7 @@ const TOOLS = [
     font: { type: 'string', description: 'A font family ONLY if the user asked for a font or typeface; else "" (keeps the fonts they have)' },
     each_page_different: { type: 'boolean', description: 'true when the user wants a different look on every page ("every slide a different theme", "each slide its own colours"); false otherwise' },
   }, ['pages', 'background', 'font_color', 'colors', 'font', 'each_page_different']),
-  fn('use_file_look', 'Give the deck the colours and/or the logo OF the user\'s own presentation file (a .pptx listed under "Attached files"): "use the colour and logo of my previous presentation", "make it look like my original slides", "keep my corporate design", "take the logo from my file". Done directly, keeps the wording. Never ask the user to attach a file that is listed.', {
+  fn('use_file_look', 'Give the deck the colours and/or the logo OF the user\'s own presentation file (a .pptx listed under "Attached files"): "use the colour and logo of my previous presentation", "make it look like my original slides", "here is roughly how the presentation should look", "вот как примерно должна выглядеть презентация", "use this as the example/reference", "keep my corporate design", "take the logo from my file". Done directly, keeps the wording. Never call read_file, ask_user, or answer_question asking for an example when a .pptx is already listed under "Attached files".', {
     file: { type: 'string', description: 'The .pptx file name exactly as listed' },
     colors: { type: 'boolean', description: 'true when they want its colours, design or look (also when they just say "like my presentation")' },
     logo: { type: 'boolean', description: 'true when they want its logo (also when they just say "like my presentation")' },
@@ -572,9 +572,11 @@ Rules:
    request/pending improvement), NEVER ask_user or tell the user to explain what is wrong.
    Truly ambiguous requests where a wrong guess cannot easily be undone -> ask_user (one question, options). At most one
    ask_user per request; if already answered once, act on the best reading.
-   The colours, design, look or logo OF the user's own presentation ("my previous / original / old presentation",
-   "meiner vorherigen Präsentation", "my company slides") when a .pptx is listed under "Attached files" ->
-   use_file_look with that file (the only .pptx listed = that one), never ask_user and never apply_theme with colours
+   The colours, design, look, example style or logo OF the user's own presentation ("my previous / original / old presentation",
+   "meiner vorherigen Präsentation", "my company slides", "here is roughly how the presentation should look",
+   "вот как примерно должна выглядеть презентация", "use this example") when a .pptx is listed under "Attached files" ->
+   use_file_look with that file (the only .pptx listed = that one), never read_file (read_file only reads text, not colours/logo),
+   never ask_user, never answer_question asking them to send/attach an example (it is already attached), and never apply_theme with colours
    you guess. When they refer to an attached poster, flyer, screenshot or reference image ("affiche", "poster",
    "charte graphique" with an image listed under "Attached pictures") -> read_file on that picture (pick the newest
    when several are listed), then apply_theme with its exact #RRGGBB colours; NEVER ask them to attach something that

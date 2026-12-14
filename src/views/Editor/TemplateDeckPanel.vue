@@ -3147,11 +3147,35 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const missing = want.filter(n => n < 1 || n > total)
     if (want.length && total && missing.length === want.length) fail(t('{p0} has only {p1} pages.', { p0: doc.name, p1: total }))
     const got = want.filter(n => !missing.includes(n))
-    const picked = want.length && total ? parts.filter(p => got.includes(p.n)).map(p => p.text).join('\n') : doc.text
+    // explicitly requested pages/parts (e.g. pages [2, 3, 4] of a 38k-char .docx) get up to 36k chars so later chunks
+    // holding tables/figures/appendices are not silently sliced off while the reply claims all pages were read (prod 2026-12-13)
+    const readCap = want.length ? Math.min(36000, Math.max(12000, want.length * 12000)) : 12000
+    let shownPages = got
+    const unreadPages: number[] = []
+    let picked = want.length && total ? parts.filter(p => got.includes(p.n)).map(p => p.text).join('\n') : doc.text
+    if (want.length && total && picked.length > readCap) {
+      const sel = parts.filter(p => got.includes(p.n))
+      let acc = 0
+      const fit: number[] = []
+      for (const p of sel) {
+        if (fit.length && acc + p.text.length + 1 > readCap) { unreadPages.push(p.n); continue }
+        fit.push(p.n)
+        acc += p.text.length + (fit.length > 1 ? 1 : 0)
+      }
+      if (unreadPages.length) {
+        shownPages = fit
+        picked = parts.filter(p => fit.includes(p.n)).map(p => p.text).join('\n')
+      }
+    }
     if (!picked.split('\n').map(dropPageMark).join('\n').trim()) fail(t('No text could be read from {p0}{p1} (it may be a scanned image).', { p0: doc.name, p1: want.length ? t(' page(s) {p0}', { p0: want.join(', ') }, listed(want)) : '' }))
-    memo = `<file-content name="${doc.name.split('').filter(ch => !'"<>'.includes(ch)).join('')}"${want.length ? ` pages="${want.join(',')}"` : ''}>\n${fence(picked.slice(0, 12000))}${picked.length > 12000 ? (chunked && !want.length ? `\n[…cut: this is part 1 of ${total}; the rest of the file is not shown here. Before anything that needs the whole file, read_file with pages [2]${total > 2 ? `, then [3] and so on to [${total}]` : ''}]` : '\n[…cut; read fewer pages for the rest]') : ''}\n</file-content>`
+    const cutNote = unreadPages.length
+      ? `\n[…cut: page(s)/part(s) ${unreadPages.join(', ')} did not fit in this read; call read_file with pages [${unreadPages.slice(0, 3).join(', ')}] next]`
+      : picked.length > readCap
+        ? (chunked && !want.length ? `\n[…cut: this is part 1 of ${total}; the rest of the file is not shown here. Before anything that needs the whole file, read_file with pages [2]${total > 2 ? `, then [3] and so on to [${total}]` : ''}]` : '\n[…cut; read fewer pages for the rest]')
+        : ''
+    memo = `<file-content name="${doc.name.split('').filter(ch => !'"<>'.includes(ch)).join('')}"${shownPages.length ? ` pages="${shownPages.join(',')}"` : ''}>\n${fence(picked.slice(0, readCap))}${cutNote}\n</file-content>`
     const skipped = missing.length && total ? (t(' (no page {p0}; it has {p1})', { p0: missing.join(', '), p1: total })) : ''
-    return (t('Read {p0}{p1}.', { p0: doc.name, p1: want.length ? t(', page(s) {p0}', { p0: got.join(', ') }, listed(got)) : '' })) + skipped
+    return (t('Read {p0}{p1}.', { p0: doc.name, p1: shownPages.length ? t(', page(s) {p0}', { p0: shownPages.join(', ') }, listed(shownPages)) : '' })) + skipped
   }
   if (action === 'find_papers') {
     busy.value = t('Finding papers…')
