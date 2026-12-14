@@ -2984,7 +2984,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       const q = withPictures.length === 1
         ? t('Remove {p0} picture(s) from page {p1}? Nothing is removed yet.', { p0: count, p1: pos(withPictures[0]) + 1 }, count)
         : t('Remove {p0} picture(s) from {p1} page(s)? Nothing is removed yet.', { p0: count, p1: withPictures.length }, count)
-      s.pending = { request: userText, question: q, options: [t('Yes, remove them'), t('No, keep them')], offer: true,
+      s.pending = { request: userText, question: q, options: [t('Yes, remove them'), t('No, keep them')], offer: true, localize: true,
         // the yes removes them in one step: page by page, the reply read "Removed 1 picture(s). Removed 3 picture(s)."
         // for 10 pictures on 6 pages (2026-11-16)
         repeat: [{ action: 'remove_images', args: { ...args, confirmed: true, only: withPictures.map(id => pos(id) + 1) } }], pages: [pos(withPictures[0]) + 1] }
@@ -3072,7 +3072,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       // the counts before and after, in words: "delete 27 slides" on a 28-page deck was confirmed and left 1 (2026-11-12)
       const q = t('Delete {p0} of your {p1} pages ({p2})? {p3} would remain. Nothing is deleted yet.', { p0: del.length, p1: n, p2: spans(del.map(id => pos(id) + 1)), p3: n - del.length })
       s.deleteAsked = del
-      s.pending = { request: userText, question: q, options: [t('Yes, delete them'), t('No, keep them')] }
+      s.pending = { request: userText, question: q, options: [t('Yes, delete them'), t('No, keep them')], localize: true }
       askedThisTurn = true
       save()
       return q
@@ -4525,7 +4525,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     // "everything back": the deck as opened, its deleted pages back and pages added since gone (Undo reverses it)
     if (args.whole_deck && Object.keys(openedSlides).length) {
       if (!ok) {
-        s.pending = { request: text, question: '', options: [t('Restore the whole deck')], offer: true,
+        s.pending = { request: text, question: '', options: [t('Restore the whole deck')], offer: true, localize: true,
           repeat: [{ action: 'restore_original', args: { whole_deck: true, confirmed: true } }], pages: [1] }
         askedThisTurn = true // the turn ends on the confirmation; nothing changed
         return t('This puts back the whole deck as it was when you opened the editor this time: {p0} pages (you have {p1} now). Every change since then is removed; Undo brings it back. Tap to restore.', { p0: Object.keys(openedSlides).length, p1: slides.value.length })
@@ -4540,7 +4540,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const back = targets.filter((id: string) => openedSlides[id])
     if (!back.length) fail(t('This page was added after the deck was opened, so there is no earlier version of it.'))
     if (back.length > 1 && !ok) { // several pages: the same confirmation, then each page in turn
-      s.pending = { request: text, question: '', options: [t('Restore these pages')], offer: true,
+      s.pending = { request: text, question: '', options: [t('Restore these pages')], offer: true, localize: true,
         repeat: [{ action: 'restore_original', args: { whole_deck: false, confirmed: true } }], pages: back.map((id: string) => pos(id) + 1) }
       askedThisTurn = true
       return t('This puts pages {p0} back as they were when you opened the editor this time. Every change on them since then is removed; Undo brings it back. Tap to restore.', { p0: back.map((id: string) => pos(id) + 1).join(', ') })
@@ -4695,9 +4695,10 @@ const deckTurn = async (text: string): Promise<void> => {
   // second No (production run, 2026-11-28)
   if ((s.pending?.options?.length === 2 && s.pending.options[1].trim() === text.trim() && (s.deleteAsked?.length || s.pending.repeat?.every(c => c.args?.confirmed)))
     || (s.pending?.offer && text.trim() === t('No, keep them').trim())) {
+    const req = s.pending?.request || text
     s.pending = null
     s.deleteAsked = undefined
-    const line = t('No page was changed. {p0}', { p0: '' }).trim()
+    const [line] = await finalize(req, t('No page was changed. {p0}', { p0: '' }).trim())
     say('assistant', line)
     recordTurn(text, line, ['kept'], true)
     return
@@ -5333,7 +5334,10 @@ const deckTurn = async (text: string): Promise<void> => {
   // as the reply holds them: its lines are joined without the blank ones, so an answer in paragraphs matched no part of
   // it, went untranslated, and an English user read a speech in Chinese (production run, 2026-11-27)
   const shown = free.map(f => f.split('\n').filter(Boolean).join('\n'))
-  const [said, feeSaid] = await finalize(text, reply, shown, s.pending !== pendingAtStart && s.pending?.localize ? s.pending : null, fee)
+  // a tapped confirmation/offer button may carry the app's UI language ("Yes, delete them" on a German request, prod
+  // 2026-12-13): localize the reply to the original request's language instead of the button's
+  const langSource = pendingAtStart?.request && pendingAtStart.options?.some(o => o.trim() === text.trim()) ? pendingAtStart.request : text
+  const [said, feeSaid] = await finalize(langSource, reply, shown, s.pending !== pendingAtStart && s.pending?.localize ? s.pending : null, fee)
   say('assistant', said + feeSaid)
   recordTurn(text, said, done, true)
 }
@@ -5378,10 +5382,13 @@ const forAnyPage = async (instruction: string) => {
 const finalize = async (instruction: string, reply: string, free: string[] = [], offer: NonNullable<typeof s.pending> | null = null, fee = ''): Promise<[string, string]> => {
   try {
     const options = offer?.options || []
+    // a slide's own title quoted in the reply ("Added 1 page...: 3 \"Title\".") stays verbatim as written on the slide;
+    // putting that placeholder into `inside` -> `free` previously stripped it from `keep` and translated German titles into English (prod 2026-12-13)
+    const keep = slides.value.map((_, k) => titleAt(k)).filter(v => v && reply.includes(`"${v}"`))
     // the words a model put inside the app's lines go out with the router's lines, each translated on its own
     const inside = new Set<string>()
-    for (const l of reply.split('\n')) sayIn(l, tApp, (v) => { if (!free.includes(v) && reply.includes(v)) inside.add(v); return v })
-    const r = await (await fetch('/api/tools/deck_chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ localize: reply, instruction, ui_language: lang, free: [...free, ...inside], keep: slides.value.map((_, k) => titleAt(k)).filter(v => v && reply.includes(`"${v}"`)), options, earlier: s.history.filter(h => h.role === 'user').slice(-4, -1).map(h => h.text) }) })).json()
+    for (const l of reply.split('\n')) sayIn(l, tApp, (v) => { if (!free.includes(v) && reply.includes(v) && !keep.some(k => v.includes(`"${k}"`))) inside.add(v); return v })
+    const r = await (await fetch('/api/tools/deck_chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ localize: reply, instruction, ui_language: lang, free: [...free, ...inside], keep, options, earlier: s.history.filter(h => h.role === 'user').slice(-4, -1).map(h => h.text) }) })).json()
     if (offer && s.pending === offer && Array.isArray(r.options) && r.options.length === options.length && r.options.every((o: unknown) => typeof o === 'string' && o.trim())) {
       offer.options = r.options.map((o: string) => o.trim())
       save()
