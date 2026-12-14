@@ -387,7 +387,9 @@ Rules:
    again with the updated deck. Do every part (including every explicitly numbered page in "improve slides 4 and 10"); never drop one and never call finish while any named page still has no step.
    Steps already applied for this request are listed under "Done so far"; the deck below already reflects them.
    Call the tool(s) for what remains, or finish when nothing remains.
-   Several new pages in one message -> ONE add_page with count (and every topic in its instruction), never one call each.
+   Several new pages at ONE place -> ONE add_page with count (and every topic in its instruction), never one call each.
+   Exception: section-divider / chapter-divider slides placed at DIFFERENT positions across the deck (e.g. "Zwischenfolien zur Gliederung einsetzen", "insert section dividers matching the agenda") -> ONE add_page (count 1, after_named true) per section position, placing each divider immediately before that section's first slide and setting message_new_pages to the EXACT total count of dividers across the deck (count every section item carefully). Never dump all section dividers back-to-back after the table of contents.
+   Reducing a multi-page table of contents / agenda to 1 slide ("Das Inhaltsverzeichnis auf 1 Folie reduzieren", "reduce the agenda to one slide") -> edit_page the first TOC slide AND delete_pages (user_asked_to_cut true) the extra TOC slides (never leave duplicate TOC slides behind). When a message explicitly asks to delete old agenda/divider slides AND insert new dividers ("Dafür die bisherigen Agendafolien 3-8 löschen"), call delete_pages FIRST so page numbers settle before insertions.
    "Extend/expand/展开/扩展/扩充 page N" -> expand_page (never add_page, never edit_page) unless the user asks to rewrite
    page N itself or to add a page about a NEW topic.
 3. Reordering ("move page 5 forward", "put 2 and 3 at the end", "swap 2 and 4") -> move_pages. Forward = earlier.

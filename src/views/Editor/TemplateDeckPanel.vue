@@ -4788,6 +4788,7 @@ const deckTurn = async (text: string): Promise<void> => {
     return a.effect !== 'none' && (!a.pages?.length || !pages?.length || pages.some((p: number) => a.pages.includes(p)))
   })
   let pagesWanted = -1 // declared by the first page-adding step (message_new_pages)
+  let pagesCapChecked = false // one check if the router miscounted a multi-page request (e.g. 6 instead of 7 dividers, prod 2026-12-13)
   // ponytail: one step per round; 16 lets a pasted 'Slide 1 … Slide 12' finish in one message (10 cut it off)
   // "Do the same on the other pages": the editor repeats the steps that ran on the first page, page by page, without
   // asking the router again (asked to re-plan it, the router redid page 1 and stopped, 2026-11-11)
@@ -5021,6 +5022,26 @@ const deckTurn = async (text: string): Promise<void> => {
     // (2026-11-20). Too long a list is cut in the step itself (the router miscounts long decks); too short is sent back.
     const leftWrong = (c: any) => c.action === 'delete_pages' && Number(c.args?.pages_left) > 0
       && slides.value.length - new Set((c.args?.pages || []).filter((p: number) => p >= 1 && p <= slides.value.length)).size > Number(c.args.pages_left)
+    // if the router under-counted message_new_pages on a multi-page insertion (e.g. declared 6 for 7 agenda section dividers
+    // and then tried to add divider #7, prod 2026-12-13), verify once against the request and agenda before blocking it
+    const cappedAdd = !pagesCapChecked && pagesWanted >= 0 && created() >= pagesWanted
+      ? work.find((c: any) => adds(c) && (Number(c.args?.message_new_pages) > pagesWanted || (c.action === 'add_page' && Array.isArray(c.args?.topics) && c.args.topics.length === 1 && created() >= 2)))
+      : null
+    if (cappedAdd) {
+      pagesCapChecked = true
+      const reqText = pendingAtStart?.request || text
+      const addedTitles = slides.value.filter(x => !idsAtStart.has(x.id) && !helperPages.has(x.id)).map((_, idx, arr) => titleAt(slides.value.indexOf(arr[idx]))).filter(Boolean)
+      const toc = deckLines().slice(0, 4).join('\n')
+      const r = await fetch('/api/tools/ask_json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ instruction:
+        `A user asked a slide editor: ${JSON.stringify(reqText.slice(0, 2000))}\n`
+        + `First slides of the deck (for agenda/TOC context):\n${toc.slice(0, 1500)}\n`
+        + `New pages already added in this turn (${created()}): ${JSON.stringify(addedTitles)}\n`
+        + `The editor now wants to add one more page: ${JSON.stringify({ topics: cappedAdd.args?.topics || [], instruction: String(cappedAdd.args?.instruction || '').slice(0, 300) })}\n`
+        + 'Does the user\'s request genuinely require this additional distinct page beyond the ones already added (e.g. a 7th agenda divider after 6 were added), or is it an unasked extra/repeat? '
+        + 'Return JSON {"needed": true|false, "total": <exact integer total new pages the user\'s request calls for>}.' }) }).catch(() => null)
+      const j = r?.ok ? await r.json().catch(() => null) : null
+      if (j?.needed === true) pagesWanted = Math.max(pagesWanted + 1, Math.min(30, Number(j.total) || Number(cappedAdd.args?.message_new_pages) || created() + 1))
+    }
     const extra = work.find((c: any) => c.action === 'edit_page' && c.args?.new_content && !c.args?.page_named && created() >= 1)
       || work.find(dropsNew)
       || work.find(leftWrong)
