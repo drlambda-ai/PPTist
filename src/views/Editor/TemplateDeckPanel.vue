@@ -3169,11 +3169,16 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       }
     }
     if (!picked.split('\n').map(dropPageMark).join('\n').trim()) fail(t('No text could be read from {p0}{p1} (it may be a scanned image).', { p0: doc.name, p1: want.length ? t(' page(s) {p0}', { p0: want.join(', ') }, listed(want)) : '' }))
-    const cutNote = unreadPages.length
-      ? `\n[…cut: page(s)/part(s) ${unreadPages.join(', ')} did not fit in this read; call read_file with pages [${unreadPages.slice(0, 3).join(', ')}] next]`
-      : picked.length > readCap
-        ? (chunked && !want.length ? `\n[…cut: this is part 1 of ${total}; the rest of the file is not shown here. Before anything that needs the whole file, read_file with pages [2]${total > 2 ? `, then [3] and so on to [${total}]` : ''}]` : '\n[…cut; read fewer pages for the rest]')
-        : ''
+    const cutNotes: string[] = []
+    if (picked.length > readCap) {
+      cutNotes.push(chunked && !want.length
+        ? `[…cut: this is part 1 of ${total}; the rest of the file is not shown here. Before anything that needs the whole file, read_file with pages [2]${total > 2 ? `, then [3] and so on to [${total}]` : ''}]`
+        : `[…cut: page/part ${shownPages[shownPages.length - 1] || 1} exceeded ${readCap} characters and was truncated]`)
+    }
+    if (unreadPages.length) {
+      cutNotes.push(`[…not shown: page(s)/part(s) ${unreadPages.join(', ')} did not fit in this read; call read_file with pages [${unreadPages.slice(0, 3).join(', ')}] next]`)
+    }
+    const cutNote = cutNotes.length ? `\n${cutNotes.join('\n')}` : ''
     memo = `<file-content name="${doc.name.split('').filter(ch => !'"<>'.includes(ch)).join('')}"${shownPages.length ? ` pages="${shownPages.join(',')}"` : ''}>\n${fence(picked.slice(0, readCap))}${cutNote}\n</file-content>`
     const skipped = missing.length && total ? (t(' (no page {p0}; it has {p1})', { p0: missing.join(', '), p1: total })) : ''
     return (t('Read {p0}{p1}.', { p0: doc.name, p1: shownPages.length ? t(', page(s) {p0}', { p0: shownPages.join(', ') }, listed(shownPages)) : '' })) + skipped
@@ -4720,7 +4725,8 @@ const deckTurn = async (text: string): Promise<void> => {
   // second No (production run, 2026-11-28)
   if ((s.pending?.options?.length === 2 && s.pending.options[1].trim() === text.trim() && (s.deleteAsked?.length || s.pending.repeat?.every(c => c.args?.confirmed)))
     || (s.pending?.offer && text.trim() === t('No, keep them').trim())) {
-    const req = s.pending?.request || text
+    const prevUser = [...s.history.slice(0, -1)].reverse().find(h => h.role === 'user')?.text
+    const req = prevUser || s.pending?.request || text
     s.pending = null
     s.deleteAsked = undefined
     const [line] = await finalize(req, t('No page was changed. {p0}', { p0: '' }).trim())
@@ -5054,7 +5060,9 @@ const deckTurn = async (text: string): Promise<void> => {
       : null
     if (cappedAdd) {
       pagesCapChecked = true
-      const reqText = pendingAtStart?.request || text
+      const reqText = pendingAtStart?.request && pendingAtStart.request !== text
+        ? `Earlier request: ${pendingAtStart.request}\nUser's latest message (takes precedence if it revises the count): ${text}`
+        : text
       const addedTitles = slides.value.filter(x => !idsAtStart.has(x.id) && !helperPages.has(x.id)).map((_, idx, arr) => titleAt(slides.value.indexOf(arr[idx]))).filter(Boolean)
       const toc = deckLines().slice(0, 4).join('\n')
       const r = await fetch('/api/tools/ask_json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ instruction:
@@ -5381,8 +5389,11 @@ const deckTurn = async (text: string): Promise<void> => {
   // it, went untranslated, and an English user read a speech in Chinese (production run, 2026-11-27)
   const shown = free.map(f => f.split('\n').filter(Boolean).join('\n'))
   // a tapped confirmation/offer button may carry the app's UI language ("Yes, delete them" on a German request, prod
-  // 2026-12-13): localize the reply to the original request's language instead of the button's
-  const langSource = pendingAtStart?.request && pendingAtStart.options?.some(o => o.trim() === text.trim()) ? pendingAtStart.request : text
+  // 2026-12-13); use the user's previous non-button message (not pendingAtStart.request, which holds English
+  // args.instruction for whole_deck_option offers) so the reply stays in the user's own language
+  const tappedOption = !!pendingAtStart?.options?.some(o => o.trim() === text.trim())
+  const prevUser = tappedOption ? [...s.history.slice(0, -1)].reverse().find(h => h.role === 'user')?.text : ''
+  const langSource = prevUser || text
   const [said, feeSaid] = await finalize(langSource, reply, shown, s.pending !== pendingAtStart && s.pending?.localize ? s.pending : null, fee)
   say('assistant', said + feeSaid)
   recordTurn(text, said, done, true)
