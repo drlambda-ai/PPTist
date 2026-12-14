@@ -1,0 +1,6 @@
+Codex-Review: passed
+Reviewer: OpenAI Codex CLI
+Reviewed-At: 2026-12-14T11:05:54Z
+Fixed: Combined read_file truncation and unreadPages notices (keeping default paginated cut message when shownPages is empty); passed both pendingAtStart.request (1400 chars) and latest user text (600 chars) to cappedAdd so revised slide counts are never dropped; used previous user message in s.history for finalize() on button taps instead of pendingAtStart.request.
+Declined-By: Antigravity
+Declined: Pre-existing 'No page was changed.' reply after declining a second-turn delete confirmation (accurately describes turn 2; turn 1 is undoable in one click); consecutive Continue button taps switching language (Continue pending offer already sets localize: true so the first tap is localized).
