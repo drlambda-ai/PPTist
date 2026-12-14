@@ -3173,7 +3173,9 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     if (picked.length > readCap) {
       cutNotes.push(chunked && !want.length
         ? `[…cut: this is part 1 of ${total}; the rest of the file is not shown here. Before anything that needs the whole file, read_file with pages [2]${total > 2 ? `, then [3] and so on to [${total}]` : ''}]`
-        : `[…cut: page/part ${shownPages[shownPages.length - 1] || 1} exceeded ${readCap} characters and was truncated]`)
+        : shownPages.length
+          ? `[…cut: page/part ${shownPages[shownPages.length - 1]} exceeded ${readCap} characters and was truncated]`
+          : '[…cut; read fewer pages for the rest]')
     }
     if (unreadPages.length) {
       cutNotes.push(`[…not shown: page(s)/part(s) ${unreadPages.join(', ')} did not fit in this read; call read_file with pages [${unreadPages.slice(0, 3).join(', ')}] next]`)
@@ -5061,8 +5063,8 @@ const deckTurn = async (text: string): Promise<void> => {
     if (cappedAdd) {
       pagesCapChecked = true
       const reqText = pendingAtStart?.request && pendingAtStart.request !== text
-        ? `Earlier request: ${pendingAtStart.request}\nUser's latest message (takes precedence if it revises the count): ${text}`
-        : text
+        ? `Earlier request: ${pendingAtStart.request.slice(0, 1400)}\nUser's latest message (takes precedence if it revises the count): ${text.slice(0, 600)}`
+        : text.slice(0, 2000)
       const addedTitles = slides.value.filter(x => !idsAtStart.has(x.id) && !helperPages.has(x.id)).map((_, idx, arr) => titleAt(slides.value.indexOf(arr[idx]))).filter(Boolean)
       const toc = deckLines().slice(0, 4).join('\n')
       const r = await fetch('/api/tools/ask_json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ instruction:
