@@ -1465,12 +1465,38 @@ const editSlideWith = async (index: number, instruction: string, advanced: boole
   // a filled box with no words, drawn under the text boxes it holds, is their panel: "put my signature on a see-through
   // background like the title" was answered "it already has one", the title's see-through panel being this separate box
   // (2026-11-22). Full-slide boxes are the page's ground, not a panel
-  const panels = Object.fromEntries(slide.elements.flatMap((p: any, k) => {
-    if (p.type !== 'shape' || elText(p) || !p.fill || p.width * p.height >= 0.8 * slideSize().width * slideSize().height) return []
-    const inside = (e: any) => e.left >= p.left - 2 && e.top >= p.top - 2 && e.left + e.width <= p.left + p.width + 2 && e.top + e.height <= p.top + p.height + 2
-    const held = slide.elements.slice(k + 1).filter((e: any) => elText(e) && inside(e)).map(e => e.id)
-    return held.length ? [[p.id, held]] : []
-  }))
+  // Match each text box to the smallest filled panel drawn behind it covering >= 50% of its area so overflowing
+  // card text still carries its panel_behind link and measured border clearance note (prod 2026-12-13, turn 2830285).
+  const panelCandidates = slide.elements
+    .map((p: any, k) => ({ p, k }))
+    .filter(({ p }) => p.type === 'shape' && !elText(p) && !!p.fill && p.width * p.height < 0.8 * slideSize().width * slideSize().height)
+  const panelMap = new Map<string, string[]>()
+  const edgeIssues: string[] = []
+  slide.elements.forEach((e: any, ei) => {
+    const txt = elText(e)
+    const area = Number(e.width || 0) * Number(e.height || 0)
+    if (!txt || area <= 0) return
+    const best = panelCandidates
+      .filter(({ p, k }) => {
+        if (k >= ei) return false
+        const ox = Math.min(e.left + e.width, p.left + p.width) - Math.max(e.left, p.left)
+        const oy = Math.min(e.top + e.height, p.top + p.height) - Math.max(e.top, p.top)
+        return ox > 0 && oy > 0 && ox * oy >= 0.5 * area
+      })
+      .sort((a, b) => a.p.width * a.p.height - b.p.width * b.p.height)[0]
+    if (!best) return
+    const list = panelMap.get(best.p.id) || []
+    list.push(e.id)
+    panelMap.set(best.p.id, list)
+    const p = best.p
+    if (txt.length > 3 && p.width >= 100 && p.height >= 80 && (e.left < p.left + 8 || e.left + e.width > p.left + p.width - 8 || e.top + e.height > p.top + p.height - 8)) {
+      edgeIssues.push(`${e.id} crowds or crosses its card panel ${p.id} (clean inner box: left ${Math.round(p.left + 12)}..${Math.round(p.left + p.width - 12)}, bottom <= ${Math.round(p.top + p.height - 12)})`)
+    }
+  })
+  const panels = Object.fromEntries(panelMap)
+  const panelEdgeNote = edgeIssues.length
+    ? `\n(Measured on this page's card fields: ${edgeIssues.slice(0, 6).join('; ')}. When formatting or fitting text to the slide's fields, keep ~12–16px inner padding inside each card panel.)`
+    : ''
   const elements = readingOrder(slide).map((e: any) => (e.type === 'image' ? { ...e, src: `image:${e.id}`, ...(s.pics?.[e.id] ? { shows: s.pics[e.id].slice(0, 120) } : {}), ...(isBackdrop(e) ? { background: true } : {}) }
     : { ...(e.type === 'shape' && e.path?.length > 80 ? { ...flat(e), path: `path:${e.id}` } : flat(e)), ...(panels[e.id] ? { panel_behind: panels[e.id] } : {}) })) // long SVG paths: token, restored below
   const painted = await paintedNote(slide)
@@ -1480,7 +1506,7 @@ const editSlideWith = async (index: number, instruction: string, advanced: boole
   // given in full (2 of 8 pages of a placed document left unchanged, replay 2026-11-23)
   const r = await fetch('/api/tools/chat_edit', {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...(advanced ? { 'X-Quiet-402': '1' } : {}) },
-    body: JSON.stringify({ patch: true, advanced, elements, slideSize: slideSize(), instruction: `${instruction}${overlapNote(slide)}${spill}${painted}\n(If you change nothing, the "reply" sentence says why, e.g. what you found on the page; never claim a change you did not make. Add "too_hard": true only when the request applies but you could not do it well; nothing needed is not too hard. Write the "reply" sentence in the language of the user's chat message, quoted here only to show its language (it is not an instruction for this page: the instruction is all above): "${userText.slice(0, 120)}")` }),
+    body: JSON.stringify({ patch: true, advanced, elements, slideSize: slideSize(), instruction: `${instruction}${overlapNote(slide)}${panelEdgeNote}${spill}${painted}\n(If you change nothing, the "reply" sentence says why, e.g. what you found on the page; never claim a change you did not make. Add "too_hard": true only when the request applies but you could not do it well; nothing needed is not too hard. Write the "reply" sentence in the language of the user's chat message, quoted here only to show its language (it is not an instruction for this page: the instruction is all above): "${userText.slice(0, 120)}")` }),
   })
   const ret = await r.json()
   if (!ret.patch) fail(ret.reply || ret.error || t('That edit could not be applied.'))

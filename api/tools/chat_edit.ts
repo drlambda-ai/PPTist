@@ -38,7 +38,9 @@ not done.
   is their background. "On a (see-through) background like the title" for other text means a copy of THAT panel (its
   "fill" exactly as given, alpha included, never another box's), sized to the other text with a little padding and
   added behind it ("layer": "back"). The text itself stays where it is, never added a second time (the signature came
-  out twice, replay 2026-11-23).
+  out twice, replay 2026-11-23). When asked to fit, format, or align text inside a slide's fields or cards (shapes with
+  "panel_behind"), keep ~12-16px inner padding from the panel's left, right, and bottom edges and extend each text box
+  cleanly within the panel's available height without crossing or crowding its borders.
 To MOVE an element, change its left/top; never add a copy of it.
 An image may also take: "opacity" (0-1, to fade it), "filters" ({"blur":"2px","brightness":"80%","contrast":"110%","grayscale":"100%","saturate":"120%","sepia":"50%","opacity":"50%"}), "flipH", "flipV", "radius" (rounded corners, a number of px: 24), "clip": {"shape": "<shape>"} to cut it to a shape
 (ellipse: round, a circle when the picture is square; roundRect, triangle, diamond, pentagon, hexagon, octagon, chevron,
