@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: OpenAI Codex CLI
+Reviewed-At: 2026-12-15T11:17:30Z
+Fixed: Prevented bottom-edge height crushing in separateBadgeTextOverlaps(); gated overlap separation on moved/resized elements with newly introduced or materially worsened overlap (>1.5x); included separation-adjusted text boxes in fitText(); preserved ambiguous standalone single-word headings (Script/Narration/Notizen/备注) and non-empty fallback in stripScriptCueLines(); scoped exhaustive graphic recolouring in chat_edit.ts and TemplateDeckPanel.vue to whole-slide/deck colour asks; clarified numberedParts() and place_texts to keep paragraphs following standalone cue headers.
