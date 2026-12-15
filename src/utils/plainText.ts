@@ -174,6 +174,46 @@ export const dropPageMark = (line: string) => {
   }
   return line
 }
+const SCRIPT_CUE_LABELS = new Set([
+  'что говорить', 'текст для выступления', 'текст выступления', 'слова спикера', 'речь спикера',
+  'заметки докладчика', 'заметки спикера', 'що говорити', 'текст виступу',
+  'speaker notes', 'presenter notes', 'what to say', 'speaking notes', 'script', 'narration', 'notes for speaker',
+  '演讲稿', '口播稿', '备注', '讲稿', 'notizen', 'sprechtext', 'was man sagt',
+])
+const SLIDE_BRACKET_WORDS = ['slide ', 'слайд ', 'diapositiva ', 'folie ', 'snímek ', 'страница ', 'сторінка ']
+const stripBracketSlidePrefix = (line: string): string => {
+  const trimmed = line.trimStart()
+  if (!trimmed.startsWith('[')) return line
+  const close = trimmed.indexOf(']')
+  if (close <= 2 || close > 24) return line
+  const inside = trimmed.slice(1, close).trim().toLowerCase()
+  const hit = SLIDE_BRACKET_WORDS.find(w => inside.startsWith(w))
+  if (!hit) return line
+  const numPart = inside.slice(hit.length).trim()
+  if (!numPart || ![...numPart].every(isDigit)) return line
+  let rest = trimmed.slice(close + 1).trimStart()
+  if (rest.startsWith(':') || rest.startsWith('-') || rest.startsWith('—')) rest = rest.slice(1).trimStart()
+  return rest
+}
+const isScriptCueLine = (line: string): boolean => {
+  let s = line.trim().toLowerCase()
+  while (s.length && '*_[]()«»"\''.includes(s[0])) s = s.slice(1).trimStart()
+  while (s.length && '*_[]()«»"\':-–—'.includes(s[s.length - 1])) s = s.slice(0, -1).trimEnd()
+  return SCRIPT_CUE_LABELS.has(s)
+}
+/** Remove standalone presenter-script cue labels (e.g. "Что говорить:", "Speaker notes:") and bracketed "[Слайд N]" headers from slide text. */
+export const stripScriptCueLines = (text: string): string => {
+  const out: string[] = []
+  for (const raw of String(text || '').split('\n')) {
+    const line = stripBracketSlidePrefix(raw)
+    if (isScriptCueLine(line)) continue
+    if (!line.trim() && out.length && !out[out.length - 1].trim()) continue
+    out.push(line)
+  }
+  while (out.length && !out[0].trim()) out.shift()
+  while (out.length && !out[out.length - 1].trim()) out.pop()
+  return out.join('\n')
+}
 /** the words of a text, split at spaces, slashes and dashes, each with where it starts */
 export const wordsAt = (t: string) => {
   const out: { word: string, at: number }[] = []

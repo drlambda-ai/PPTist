@@ -177,7 +177,7 @@ import useHistorySnapshot from '@/hooks/useHistorySnapshot'
 import useSlideTheme from '@/hooks/useSlideTheme'
 import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
-import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
+import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, stripScriptCueLines, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
 import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, fixSlideThemeContrast, matchesTextScope, pickDominantFont, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
 import { applyBrandKitToDeck, buildNativeVectorDeck, resolveBrandKitFonts, type BrandKitConfig } from '@/utils/nativeVectorDeck'
 import { loadGoogleFonts } from '@/utils/font'
@@ -1618,7 +1618,7 @@ const numberedParts = async (src: string, request = ''): Promise<{ page: number,
     `A user wrote this for a slide editor:\n<message>\n${fence(src.slice(0, 20000))}\n</message>\n`
     + (request === src ? 'Only when this message asks for its text to go on the slides, or is just the text for the slides with nothing else asked, go on, and return only the slides it asks to place (all of them unless it names some); when it asks to review, check, explain or keep the slides as they are, return {"slides": []}. '
       : request ? `Their latest message is: ${JSON.stringify(request.slice(0, 600))}. Only when that message asks to put this text of theirs on the slides (insert it, use it, "the text I wrote"), go on, and return only the slides it asks for (all of them unless it names some); otherwise return {"slides": []}. ` : '')
-    + 'If it gives the text of several slides, each marked with its number ("Slide 1", "Слайд 2", "Diapositiva 3", "第4页"), copy each slide\'s text exactly as written, every word, its title first, without the "Slide N" label itself. '
+    + 'If it gives the text of several slides, each marked with its number ("Slide 1", "Слайд 2", "Diapositiva 3", "第4页"), copy each slide\'s text exactly as written, every word, its title first, without the "Slide N" label itself and without speaker-script cue labels ("Что говорить:", "What to say:", "Speaker notes:", "Script:"). '
     + 'labels_slides is true only when their text itself says which part goes on which slide ("Slide 1", "Слайд 2", "Diapositiva 3", "第4页"), or their latest message says its numbers are the slide numbers ("put each numbered part on that slide"); false for an essay, report or article whose own sections are numbered or headed ("1. Introduction", "Вступ", "2. ..."): those numbers are its sections, not slides. '
     + 'false too when what is written for each slide says what to put on it rather than being its text ("Na 2. napsat proč je to důležité", "on slide 3 explain the healthy plate", "слайд 4: додай роль білків"): those are instructions, not text to copy. '
     + 'Return JSON {"labels_slides": true|false, "slides": [{"number": <the number they wrote>, "text": "..."}]}, or {"labels_slides": false, "slides": []} when it is not text for numbered slides.' }) }).catch(() => null)
@@ -3803,7 +3803,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
   // The user's own text, page by page: each page gets only its part. Given the whole text, each page picked a part
   // itself and slide 3 took slide 2's (replayed 2026-11-18, 4 decks); one page edit at a time stopped after slide 1
   if (action === 'place_texts') {
-    let items = (Array.isArray(args.items) ? args.items : []).map((x: any) => ({ page: Number(x?.page), text: String(x?.text || '').trim() }))
+    let items = (Array.isArray(args.items) ? args.items : []).map((x: any) => ({ page: Number(x?.page), text: stripScriptCueLines(String(x?.text || '')).trim() }))
       .filter((x: { page: number, text: string }) => x.text && x.page >= 1)
     // the router copies the parts itself and left out the last slide in 1 run in 4 ("slide 11 is not in the deck"): the
     // user's own long text is read once more, and its full set is used when it has more parts
@@ -3812,7 +3812,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     if (source && source !== text) {
       // what this message asks for from that text: "only slide 2" stays slide 2; a full set is taken only when it holds
       // every page the router chose (Codex review: a deliberate subset was widened)
-      const full = await numberedParts(source, text)
+      const full = (await numberedParts(source, text)).map(f => ({ ...f, text: stripScriptCueLines(f.text).trim() })).filter(f => f.text)
       const chosen = new Set(items.map((it: { page: number }) => it.page))
       if (full.length > items.length && [...chosen].every(n => full.some(f => f.page === n))) items = full
     }
@@ -3829,7 +3829,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
         try {
           const i = pos(ids0[x.page - 1])
           const hadBefore = textOnPictures(slides.value[i].elements)
-          await editSlide(i, `Put this text on this page, exactly as written, replacing the page's current text (its first line is the title when it reads as one). Every sentence of it goes on the page, none dropped or shortened, and none of the page's old text stays (the last page's "thank you" included). Keep the pictures and colours; split it over the page's text boxes, and add or resize text boxes when it does not fit. Never refuse for lack of room:\n${fence(x.text)}`)
+          await editSlide(i, `Put this text on this page, exactly as written, replacing the page's current text (its first line is the title when it reads as one). Every sentence of it goes on the page, none dropped or shortened, and none of the page's old text stays (the last page's "thank you" included). Never copy speaker-script labels ("Что говорить:", "Speaker notes:") onto the slide. Keep the pictures and colours; split it over the page's text boxes, and add or resize text boxes when it does not fit. Never refuse for lack of room:\n${fence(x.text)}`)
           // their own lines, copied: a list layout dropped the opening sentence in 2 of 3 runs (2026-11-19). A line that
           // is not on the page verbatim gets one more pass naming it
           // decoded text ("&amp;" is "&"), and both ends of each line: a paragraph that kept its opening but lost its
