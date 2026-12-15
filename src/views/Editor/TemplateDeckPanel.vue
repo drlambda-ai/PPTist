@@ -1609,10 +1609,11 @@ const editSlideWith = async (index: number, instruction: string, advanced: boole
   // a reply that describes changes the merge did not make is never shown as done
   if (JSON.stringify(separated) === JSON.stringify(live.elements)) throw unchanged()
   const before: Record<string, number> = Object.fromEntries(live.elements.filter((e: any) => e.type === 'text').map((e: any) => [e.id, e.height]))
-  slidesStore.updateSlide({ elements: separated }, slide.id)
-  await fitText(slide.id, Object.keys(changes).filter(id => before[id]), before)
-  // what actually landed: elements that differ, plus those removed (not the raw patch, which may name ids the merge ignored)
   const liveById = new Map(live.elements.map((e: any) => [e.id, JSON.stringify(e)]))
+  const fitIds = separated.filter((e: any) => before[e.id] && (changes[e.id] || liveById.get(e.id) !== JSON.stringify(e))).map((e: any) => e.id)
+  slidesStore.updateSlide({ elements: separated }, slide.id)
+  await fitText(slide.id, fitIds, before)
+  // what actually landed: elements that differ, plus those removed (not the raw patch, which may name ids the merge ignored)
   const n = separated.filter((e: any) => liveById.get(e.id) !== JSON.stringify(e)).length + live.elements.filter((e: any) => !separated.some((m: any) => m.id === e.id)).length
   void n
   editedThisTurn.add(slide.id)
@@ -1644,7 +1645,7 @@ const numberedParts = async (src: string, request = ''): Promise<{ page: number,
     `A user wrote this for a slide editor:\n<message>\n${fence(src.slice(0, 20000))}\n</message>\n`
     + (request === src ? 'Only when this message asks for its text to go on the slides, or is just the text for the slides with nothing else asked, go on, and return only the slides it asks to place (all of them unless it names some); when it asks to review, check, explain or keep the slides as they are, return {"slides": []}. '
       : request ? `Their latest message is: ${JSON.stringify(request.slice(0, 600))}. Only when that message asks to put this text of theirs on the slides (insert it, use it, "the text I wrote"), go on, and return only the slides it asks for (all of them unless it names some); otherwise return {"slides": []}. ` : '')
-    + 'If it gives the text of several slides, each marked with its number ("Slide 1", "Слайд 2", "Diapositiva 3", "第4页"), copy each slide\'s text exactly as written, every word, its title first, without the "Slide N" label itself and without speaker-script cue labels ("Что говорить:", "What to say:", "Speaker notes:", "Script:"). '
+    + 'If it gives the text of several slides, each marked with its number ("Slide 1", "Слайд 2", "Diapositiva 3", "第4页"), copy each slide\'s text exactly as written, every word, its title first, omitting only the "Slide N" label and standalone presenter-script cue label lines ("Что говорить:", "What to say:", "Speaker notes:") while keeping every paragraph of text that follows them. '
     + 'labels_slides is true only when their text itself says which part goes on which slide ("Slide 1", "Слайд 2", "Diapositiva 3", "第4页"), or their latest message says its numbers are the slide numbers ("put each numbered part on that slide"); false for an essay, report or article whose own sections are numbered or headed ("1. Introduction", "Вступ", "2. ..."): those numbers are its sections, not slides. '
     + 'false too when what is written for each slide says what to put on it rather than being its text ("Na 2. napsat proč je to důležité", "on slide 3 explain the healthy plate", "слайд 4: додай роль білків"): those are instructions, not text to copy. '
     + 'Return JSON {"labels_slides": true|false, "slides": [{"number": <the number they wrote>, "text": "..."}]}, or {"labels_slides": false, "slides": []} when it is not text for numbered slides.' }) }).catch(() => null)
@@ -4014,7 +4015,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       : `\n\nThis page is EMPTY (no text at all). When the request wants empty or nearly empty slides filled, give it a title and its content as new text boxes, on a part of the deck's subject that no other page covers yet, in the deck's language; the pages now:\n${fence(titles.slice(0, 6000))}`
     const variedNote = (id: string) => args.varied_layouts === true ? `\n\n${variedLayoutHint(pos(id), all.length)}` : ''
     const paletteNote = !refId && (args.varied_layouts === true || looks)
-      ? '\n\nThis is one slide of a deck-wide update; apply the instruction to THIS slide. Keep the colour palette consistent across the deck: if the request names a colour for graphics or accents, recolor every existing colored shape, badge, divider, and chart on this slide to shades of that colour (no leftover unrelated accent colours), keep text contrast readable, and ensure no text box overlaps a badge or another text box.'
+      ? '\n\nThis is one slide of a deck-wide update; apply the instruction to THIS slide. Keep the colour palette consistent across the deck: if the request names a colour for the deck\'s graphics or accents as a whole (not limited to one named element), recolor every existing colored shape, badge, divider, and chart on this slide to shades of that colour (no leftover unrelated accent colours), keep text contrast readable, and ensure no text box overlaps a badge or another text box.'
       : ''
     const forPage = (id: string) => instruction + refNote + variedNote(id) + paletteNote + emptyNote(id)
       + (others.length ? `\n\nThis is page ${pos(id) + 1} of ${all.length}. What every page says now (this step changes them all at the same time, each on its own):\n${fence(others.join('\n'))}\nA point the request wants said only once stays on the EARLIEST page that says it and goes from every later page: drop it here when an earlier page above has it, keep it here when this is the earliest. A thing the request keeps on one named page stays there and goes from the others. A page that does not itself say the point the request is about changes NOTHING (answer that it has nothing for that): 9 untouched pages were reworded in a production run.` : '')

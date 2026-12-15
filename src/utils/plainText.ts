@@ -174,11 +174,14 @@ export const dropPageMark = (line: string) => {
   }
   return line
 }
-const SCRIPT_CUE_LABELS = new Set([
+const EXPLICIT_SCRIPT_CUE_LABELS = new Set([
   'что говорить', 'текст для выступления', 'текст выступления', 'слова спикера', 'речь спикера',
   'заметки докладчика', 'заметки спикера', 'що говорити', 'текст виступу',
-  'speaker notes', 'presenter notes', 'what to say', 'speaking notes', 'script', 'narration', 'notes for speaker',
-  '演讲稿', '口播稿', '备注', '讲稿', 'notizen', 'sprechtext', 'was man sagt',
+  'speaker notes', 'presenter notes', 'what to say', 'speaking notes', 'notes for speaker',
+  '演讲稿', '口播稿', 'was man sagt',
+])
+const PUNCTUATED_SCRIPT_CUE_LABELS = new Set([
+  'script', 'narration', '备注', '讲稿', 'notizen', 'sprechtext',
 ])
 const SLIDE_BRACKET_WORDS = ['slide ', 'слайд ', 'diapositiva ', 'folie ', 'snímek ', 'страница ', 'сторінка ']
 const stripBracketSlidePrefix = (line: string): string => {
@@ -195,24 +198,35 @@ const stripBracketSlidePrefix = (line: string): string => {
   if (rest.startsWith(':') || rest.startsWith('-') || rest.startsWith('—')) rest = rest.slice(1).trimStart()
   return rest
 }
-const isScriptCueLine = (line: string): boolean => {
-  let s = line.trim().toLowerCase()
+const isScriptCueLine = (line: string, isFirstNonEmpty: boolean): boolean => {
+  const trimmed = line.trim()
+  if (!trimmed) return false
+  const hasCuePunct = trimmed.endsWith(':') || trimmed.endsWith('：') || (trimmed.startsWith('[') && trimmed.endsWith(']'))
+  let s = trimmed.toLowerCase()
   while (s.length && '*_[]()«»"\''.includes(s[0])) s = s.slice(1).trimStart()
-  while (s.length && '*_[]()«»"\':-–—'.includes(s[s.length - 1])) s = s.slice(0, -1).trimEnd()
-  return SCRIPT_CUE_LABELS.has(s)
+  while (s.length && '*_[]()«»"\':：-–—'.includes(s[s.length - 1])) s = s.slice(0, -1).trimEnd()
+  if (EXPLICIT_SCRIPT_CUE_LABELS.has(s)) return !isFirstNonEmpty || hasCuePunct
+  // Ambiguous single-word headings ("Script", "Narration", "Notizen", "备注") stay intact unless
+  // punctuated as a cue header ("Script:", "[Notizen]") and not the slide's opening title.
+  if (PUNCTUATED_SCRIPT_CUE_LABELS.has(s)) return !isFirstNonEmpty && hasCuePunct
+  return false
 }
 /** Remove standalone presenter-script cue labels (e.g. "Что говорить:", "Speaker notes:") and bracketed "[Слайд N]" headers from slide text. */
 export const stripScriptCueLines = (text: string): string => {
+  const raw = String(text || '')
   const out: string[] = []
-  for (const raw of String(text || '').split('\n')) {
-    const line = stripBracketSlidePrefix(raw)
-    if (isScriptCueLine(line)) continue
-    if (!line.trim() && out.length && !out[out.length - 1].trim()) continue
+  let seenContent = false
+  for (const r of raw.split('\n')) {
+    const line = stripBracketSlidePrefix(r)
+    const nonEmpty = !!line.trim()
+    if (nonEmpty && isScriptCueLine(line, !seenContent)) continue
+    if (nonEmpty) seenContent = true
+    if (!nonEmpty && out.length && !out[out.length - 1].trim()) continue
     out.push(line)
   }
   while (out.length && !out[0].trim()) out.shift()
   while (out.length && !out[out.length - 1].trim()) out.pop()
-  return out.join('\n')
+  return out.length ? out.join('\n') : raw.trim()
 }
 /** the words of a text, split at spaces, slashes and dashes, each with where it starts */
 export const wordsAt = (t: string) => {

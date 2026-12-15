@@ -886,16 +886,27 @@ export const separateBadgeTextOverlaps = (
     && !elText(e),
   )
 
+  const movedOrResized = (cur: any, prev: any) => {
+    if (!prev) return true
+    const a = rectOf(cur), b = rectOf(prev)
+    return Math.abs(a.left - b.left) > 1 || Math.abs(a.top - b.top) > 1 || Math.abs(a.width - b.width) > 1 || Math.abs(a.height - b.height) > 1
+  }
+
   const afterBadges = elements.map((el: any) => {
     const text = elText(el)
     if (!text || text.length <= 3 || !badges.length) return el
     let cur = el
     for (const badge of badges) {
       if (badge.id === cur.id) continue
-      if (overlapArea(badge, cur) <= 100) continue
+      const curOv = overlapArea(badge, cur)
+      if (curOv <= 100) continue
       const prevBadge = prevById.get(String(badge.id || ''))
       const prevText = prevById.get(String(cur.id || ''))
-      if (prevBadge && prevText && overlapArea(prevBadge, prevText) > 100) continue
+      if (prevBadge && prevText) {
+        if (!movedOrResized(badge, prevBadge) && !movedOrResized(cur, prevText)) continue
+        const prevOv = overlapArea(prevBadge, prevText)
+        if (prevOv > 0 && !(curOv > prevOv + 100 && curOv > prevOv * 1.5)) continue
+      }
 
       const b = rectOf(badge), t = rectOf(cur)
       const bRight = b.left + b.width
@@ -920,8 +931,8 @@ export const separateBadgeTextOverlaps = (
     return cur
   })
 
-  // Second pass: separate newly introduced vertical collisions between same-column text boxes
-  // (e.g. heading and body placed at overlapping tops inside the same redesigned card).
+  // Second pass: separate newly introduced or materially worsened vertical collisions between
+  // same-column text boxes without crushing box height near the bottom edge.
   const out = afterBadges.map(e => ({ ...e }))
   const textIndices = out
     .map((e, idx) => ({ e, idx, text: elText(e) }))
@@ -932,21 +943,22 @@ export const separateBadgeTextOverlaps = (
     for (let j = i + 1; j < textIndices.length; j++) {
       const upper = out[textIndices[i].idx]
       const lower = out[textIndices[j].idx]
-      if (overlapArea(upper, lower) <= 200) continue
+      const curOv = overlapArea(upper, lower)
+      if (curOv <= 200) continue
       const prevA = prevById.get(String(upper.id || ''))
       const prevB = prevById.get(String(lower.id || ''))
       if (prevA && prevB) {
-        const prevSmall = Math.min(Number(prevA.width || 0) * Number(prevA.height || 0), Number(prevB.width || 0) * Number(prevB.height || 0))
-        if (prevSmall > 0 && overlapArea(prevA, prevB) > 0.1 * prevSmall) continue
+        if (!movedOrResized(upper, prevA) && !movedOrResized(lower, prevB)) continue
+        const prevOv = overlapArea(prevA, prevB)
+        if (prevOv > 0 && !(curOv > prevOv + 200 && curOv > prevOv * 1.5)) continue
       }
 
       const ur = rectOf(upper), lr = rectOf(lower)
       const ox = Math.min(ur.left + ur.width, lr.left + lr.width) - Math.max(ur.left, lr.left)
       if (ox < 0.4 * Math.min(ur.width, lr.width)) continue
       const nextTop = Math.round(ur.top + ur.height + 8)
-      if (nextTop > lr.top && nextTop < slideHeight - 24) {
-        const nextHeight = Math.min(lr.height, Math.max(24, Math.round(slideHeight - 8 - nextTop)))
-        out[textIndices[j].idx] = { ...lower, top: nextTop, ...(nextHeight < lr.height ? { height: nextHeight } : {}) }
+      if (nextTop > lr.top && nextTop + lr.height <= slideHeight - 8) {
+        out[textIndices[j].idx] = { ...lower, top: nextTop }
       }
     }
   }
