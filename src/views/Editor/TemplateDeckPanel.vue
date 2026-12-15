@@ -178,7 +178,7 @@ import useSlideTheme from '@/hooks/useSlideTheme'
 import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
 import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
-import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, fixSlideThemeContrast, matchesTextScope, pickDominantFont, resolveUnkeptContentImage, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
+import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, fixSlideThemeContrast, matchesTextScope, pickDominantFont, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
 import { applyBrandKitToDeck, buildNativeVectorDeck, resolveBrandKitFonts, type BrandKitConfig } from '@/utils/nativeVectorDeck'
 import { loadGoogleFonts } from '@/utils/font'
 import { fileLook } from '@/utils/fileLook'
@@ -1579,15 +1579,15 @@ const editSlideWith = async (index: number, instruction: string, advanced: boole
     if (e.type === 'text' && typeof e.content === 'string') merged[k] = { ...e, content: brToParagraphs(e.content) }
     else if (e.type === 'shape' && typeof e.text?.content === 'string') merged[k] = { ...e, text: { ...e.text, content: brToParagraphs(e.text.content) } }
   })
+  const separated = separateBadgeTextOverlaps(merged, live.elements, SW, elText, SH)
   // a reply that describes changes the merge did not make is never shown as done
-  if (JSON.stringify(merged) === JSON.stringify(live.elements)) throw unchanged()
+  if (JSON.stringify(separated) === JSON.stringify(live.elements)) throw unchanged()
   const before: Record<string, number> = Object.fromEntries(live.elements.filter((e: any) => e.type === 'text').map((e: any) => [e.id, e.height]))
-  if (JSON.stringify(merged) === JSON.stringify(live.elements)) throw unchanged()
-  slidesStore.updateSlide({ elements: merged }, slide.id)
+  slidesStore.updateSlide({ elements: separated }, slide.id)
   await fitText(slide.id, Object.keys(changes).filter(id => before[id]), before)
   // what actually landed: elements that differ, plus those removed (not the raw patch, which may name ids the merge ignored)
   const liveById = new Map(live.elements.map((e: any) => [e.id, JSON.stringify(e)]))
-  const n = merged.filter((e: any) => liveById.get(e.id) !== JSON.stringify(e)).length + live.elements.filter((e: any) => !merged.some((m: any) => m.id === e.id)).length
+  const n = separated.filter((e: any) => liveById.get(e.id) !== JSON.stringify(e)).length + live.elements.filter((e: any) => !separated.some((m: any) => m.id === e.id)).length
   void n
   editedThisTurn.add(slide.id)
   lastEditTerse = t('Updated page {p0}.', { p0: index + 1 })
@@ -3987,7 +3987,10 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const emptyNote = (id: string) => readingOrder(slides.value[pos(id)]).some(e => elText(e)) ? ''
       : `\n\nThis page is EMPTY (no text at all). When the request wants empty or nearly empty slides filled, give it a title and its content as new text boxes, on a part of the deck's subject that no other page covers yet, in the deck's language; the pages now:\n${fence(titles.slice(0, 6000))}`
     const variedNote = (id: string) => args.varied_layouts === true ? `\n\n${variedLayoutHint(pos(id), all.length)}` : ''
-    const forPage = (id: string) => instruction + refNote + variedNote(id) + emptyNote(id)
+    const paletteNote = !refId && (args.varied_layouts === true || looks)
+      ? '\n\nThis is one slide of a deck-wide update; apply the instruction to THIS slide. Keep the colour palette consistent across the deck: if the request names a colour for graphics or accents, recolor every existing colored shape, badge, divider, and chart on this slide to shades of that colour (no leftover unrelated accent colours), keep text contrast readable, and ensure no text box overlaps a badge or another text box.'
+      : ''
+    const forPage = (id: string) => instruction + refNote + variedNote(id) + paletteNote + emptyNote(id)
       + (others.length ? `\n\nThis is page ${pos(id) + 1} of ${all.length}. What every page says now (this step changes them all at the same time, each on its own):\n${fence(others.join('\n'))}\nA point the request wants said only once stays on the EARLIEST page that says it and goes from every later page: drop it here when an earlier page above has it, keep it here when this is the earliest. A thing the request keeps on one named page stays there and goes from the others. A page that does not itself say the point the request is about changes NOTHING (answer that it has nothing for that): 9 untouched pages were reworded in a production run.` : '')
       + (looks ? '\n\nOnly the look and visual structure of this page change (fonts, colours, sizes, spacing, positions, and visual cards, panels or accent shapes): every text keeps its words exactly as they are now, none added, removed, reworded or moved to another page.' : '')
       + (read.length ? `\n\nThis is page ${pos(id) + 1} of ${all.length}. The user's file, read for this request: take from it what belongs on THIS page (its own slide or section when the file is laid out by slide), as the request says; "no changes" means its words exactly:\n${given(read)}` : '')

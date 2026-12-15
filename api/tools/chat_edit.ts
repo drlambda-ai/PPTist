@@ -48,6 +48,16 @@ Flowcharts, timelines, family trees, org charts, Gantt charts and other diagrams
 with words inside, thin rectangles as connecting lines or as Gantt bars, laid out on a clear grid with no overlaps.
 When asked for more or less text, or a different layout or design, the result must be clearly visible at a glance: add
 or cut at least a third of the words, or actually move and restructure the elements. A token change is a failed edit.
+When the instruction specifies a colour or colour family for graphics, shapes, or accents (e.g. "navy blue graphics"),
+recolor EVERY existing non-neutral graphic shape, circular badge, divider, accent bar, and chart on the slide to
+harmonious shades of that requested colour — never leave old unrelated accent colours (such as teal, green, or bright
+blue) behind and never copy an unrelated old text colour onto new graphic shapes; keep text high-contrast on every
+surface (white/light text on dark shapes, dark text on light cards).
+When moving or redesigning elements into cards, columns, or infographic layouts, verify every element's coordinates so
+nothing overlaps: any text beside a circular/numbered badge starts at left >= badge.left + badge.width + 12 (never
+inside the badge's width); any text below a badge starts at top >= badge.top + badge.height + 8; and every stacked
+element in the same column starts at top >= previous.top + previous.height + 10 (e.g. a heading at top 160, height 34
+plus a body at top 200, height 100 reaches 300, so the next section starts at top >= 312).
 Text you write or resize stays readable when presented: body text at least 16px, titles at least 28px on this canvas,
 never smaller than it was unless the user asks for smaller text, more room or a layout fix; long text the user supplies
 may go to 14px, not below. When the user explicitly asks for size contrast between elements ("put A large on top and B smaller below"), visibly enforce that hierarchy (e.g. make B clearly smaller, ~18-22px below a ~38-44px title, with clean spacing) even if B was already slightly smaller. Leave the size of text you were not asked to touch as it is

@@ -356,7 +356,7 @@ export const variedLayoutHint = (pageIndex: number, totalPages: number): string 
     return 'Layout archetype for this cover slide (page 1): create a distinct editorial cover composition — visibly restructure the title block with strong visual hierarchy, add a crisp accent bar or structured focal panel, align any subtitle or byline cleanly away from the title, and avoid leaving the existing boxes at the same positions.'
   }
   const idx = (totalPages > 1 ? safeIndex - 1 : safeIndex) % VARIED_LAYOUT_ARCHETYPES.length
-  return `Layout archetype for page ${safeIndex + 1} (so adjacent slides do not repeat the same layout): ${VARIED_LAYOUT_ARCHETYPES[idx]} Adapt cleanly to this slide's actual elements and existing images without inventing data or dropping content.`
+  return `Layout archetype for page ${safeIndex + 1} (so adjacent slides do not repeat the same layout): ${VARIED_LAYOUT_ARCHETYPES[idx]} Adapt cleanly to this slide's actual elements and existing images without inventing data or dropping content. If this slide's existing structure fits another clean infographic arrangement better, adapt it rather than returning no changes.`
 }
 
 /** Build the updated `background` and `elements` for a target slide matching `src`'s look. */
@@ -849,4 +849,106 @@ export const collectDeckFonts = (slides: Slide[], themeFontName?: string): strin
     }
   }
   return Array.from(fonts)
+}
+
+/**
+ * Push multi-character text boxes clear of small decorative/numbered badges and newly
+ * colliding same-column text boxes when a slide edit introduces overlaps (e.g. a circular
+ * badge at x=402..457 overlapping an adjacent heading at x=425, or a heading and body
+ * stacked at nearly the same top). Only adjusts collisions that did not exist in
+ * `prevElements`, keeping intentional pre-existing overlays untouched.
+ */
+export const separateBadgeTextOverlaps = (
+  elements: any[],
+  prevElements: any[],
+  slideWidth: number,
+  elText: (e: any) => string,
+  slideHeight = 562,
+): any[] => {
+  const rectOf = (e: any) => ({
+    left: Number(e?.left || 0),
+    top: Number(e?.top || 0),
+    width: Number(e?.width || 0),
+    height: Number(e?.height || 0),
+  })
+  const overlapArea = (a: any, b: any) => {
+    const ar = rectOf(a), br = rectOf(b)
+    const ox = Math.min(ar.left + ar.width, br.left + br.width) - Math.max(ar.left, br.left)
+    const oy = Math.min(ar.top + ar.height, br.top + br.height) - Math.max(ar.top, br.top)
+    return ox > 0 && oy > 0 ? ox * oy : 0
+  }
+  const prevById = new Map<string, any>((prevElements || []).map((e: any) => [String(e?.id || ''), e]))
+  const badges = (elements || []).filter((e: any) =>
+    e?.type === 'shape'
+    && isVisibleColor(e.fill, 0.3)
+    && Number(e.width || 0) > 0 && Number(e.width || 0) <= 80
+    && Number(e.height || 0) > 0 && Number(e.height || 0) <= 80
+    && !elText(e),
+  )
+
+  const afterBadges = elements.map((el: any) => {
+    const text = elText(el)
+    if (!text || text.length <= 3 || !badges.length) return el
+    let cur = el
+    for (const badge of badges) {
+      if (badge.id === cur.id) continue
+      if (overlapArea(badge, cur) <= 100) continue
+      const prevBadge = prevById.get(String(badge.id || ''))
+      const prevText = prevById.get(String(cur.id || ''))
+      if (prevBadge && prevText && overlapArea(prevBadge, prevText) > 100) continue
+
+      const b = rectOf(badge), t = rectOf(cur)
+      const bRight = b.left + b.width
+      const bBottom = b.top + b.height
+      const tRight = t.left + t.width
+      const oy = Math.min(bBottom, t.top + t.height) - Math.max(b.top, t.top)
+      // Badge sits to the left of the text box on the same horizontal band -> shift text right
+      if (b.left < t.left + 24 && bRight > t.left && oy >= 12 && t.top < bBottom - 16) {
+        const nextLeft = Math.round(bRight + 12)
+        const rightBound = Math.min(tRight, Math.max(nextLeft + 120, slideWidth - 16))
+        const nextWidth = Math.round(rightBound - nextLeft)
+        if (nextWidth >= 120 && nextLeft < slideWidth - 120) {
+          cur = { ...cur, left: nextLeft, width: nextWidth }
+        }
+      }
+      // Badge sits directly above the top of the text box -> nudge text below the badge
+      else if (t.top >= b.top + 8 && t.top < bBottom && t.left < bRight - 8 && tRight > b.left + 8) {
+        const nextTop = Math.round(bBottom + 8)
+        if (nextTop + t.height <= slideHeight - 4) cur = { ...cur, top: nextTop }
+      }
+    }
+    return cur
+  })
+
+  // Second pass: separate newly introduced vertical collisions between same-column text boxes
+  // (e.g. heading and body placed at overlapping tops inside the same redesigned card).
+  const out = afterBadges.map(e => ({ ...e }))
+  const textIndices = out
+    .map((e, idx) => ({ e, idx, text: elText(e) }))
+    .filter(x => x.text.length > 3)
+    .sort((a, b) => Number(a.e.top || 0) - Number(b.e.top || 0) || a.text.length - b.text.length)
+
+  for (let i = 0; i < textIndices.length; i++) {
+    for (let j = i + 1; j < textIndices.length; j++) {
+      const upper = out[textIndices[i].idx]
+      const lower = out[textIndices[j].idx]
+      if (overlapArea(upper, lower) <= 200) continue
+      const prevA = prevById.get(String(upper.id || ''))
+      const prevB = prevById.get(String(lower.id || ''))
+      if (prevA && prevB) {
+        const prevSmall = Math.min(Number(prevA.width || 0) * Number(prevA.height || 0), Number(prevB.width || 0) * Number(prevB.height || 0))
+        if (prevSmall > 0 && overlapArea(prevA, prevB) > 0.1 * prevSmall) continue
+      }
+
+      const ur = rectOf(upper), lr = rectOf(lower)
+      const ox = Math.min(ur.left + ur.width, lr.left + lr.width) - Math.max(ur.left, lr.left)
+      if (ox < 0.4 * Math.min(ur.width, lr.width)) continue
+      const nextTop = Math.round(ur.top + ur.height + 8)
+      if (nextTop > lr.top && nextTop < slideHeight - 24) {
+        const nextHeight = Math.min(lr.height, Math.max(24, Math.round(slideHeight - 8 - nextTop)))
+        out[textIndices[j].idx] = { ...lower, top: nextTop, ...(nextHeight < lr.height ? { height: nextHeight } : {}) }
+      }
+    }
+  }
+  return out
 }
