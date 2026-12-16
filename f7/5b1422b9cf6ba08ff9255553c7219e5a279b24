@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: OpenAI Codex CLI
+Reviewed-At: 2026-12-16T11:44:50Z
+Fixed: Allocated varied layout archetypes jointly across deck slides via planVariedLayoutHints() with an 18-slide exclusion window and fixed-slide family reservation (f75b1422), preventing adjacent-slide collisions when skipping a slide's current layout family.
