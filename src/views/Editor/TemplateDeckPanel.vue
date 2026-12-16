@@ -3976,7 +3976,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const { width, height } = slideSize()
     const refSummary = refId ? describeReferencePageStyle(slides.value[pos(refId)], { width, height, isBackdrop, isBand, elText, readingOrder, copiedBackground }) : ''
     const refNote = refId
-      ? `\n\nThis update applies page ${refPage}'s redesign to the rest of the deck. Match page ${refPage}'s cohesive visual style${refSummary ? ` (${refSummary})` : ''} while tailoring the layout and visual hierarchy to this slide's own content. Keep high text contrast (light text on dark accent shapes, dark text on light cards) and keep this slide's existing content images intact.`
+      ? `\n\nThis update applies page ${refPage}'s redesign to the rest of the deck. Match page ${refPage}'s cohesive visual style${refSummary ? ` (${refSummary})` : ''} while tailoring the layout and visual hierarchy to this slide's own content. Recolor existing non-neutral shapes, badges, dividers, and charts to match that palette (no leftover unrelated accent colours), keep high text contrast (light text on dark accent shapes, dark text on light cards), keep this slide's existing content images intact, and ensure no text box overlaps a badge or another text box.`
       : ''
     const viewing = slides.value[slideIndex.value]?.id // fitting shows each page; come back to this one
     let done = 0, next = 0, stop = false, landed = 0
@@ -4862,15 +4862,15 @@ const deckTurn = async (text: string): Promise<void> => {
     && (pendingAtStart.pages?.length || 0) > 1
     && !pendingAtStart.like
     && !pendingAtStart.repeat[0].args?.hard
-    && !pendingAtStart.repeat[0].args?.redesign
     && !pendingAtStart.repeat[0].args?.overlap
     && !(Number(pendingAtStart.repeat[0].args?.pictures_next) > 0)
     && !pendingAtStart.repeat[0].args?.from_users_file
     && !pendingAtStart.repeat[0].args?.source_pages?.length
   const repeat: any[] = pendingAtStart?.repeat && (resent || pendingAtStart.options?.[0]?.trim() === text.trim())
-    // a single standard whole-deck edit_page offer runs in parallel via edit_all_pages instead of N sequential edit_page steps
-    // (36 sequential edit_page calls dumped 36 lines and contradicted unchanged page 1, prod 2026-12-12); hard/redesign
-    // offers stay per-page edit_page so paid users keep advanced-model execution
+    // a single whole-deck edit_page offer (including redesign offers, which only paid users can create) runs in parallel
+    // via edit_all_pages with reference_page + varied_layouts instead of N sequential edit_page steps (prod 2026-12-16
+    // turn 2833975 ran 36 sequential advanced calls: 15m, 87 credits/$0.70, 36-line reply, identical 3-card layouts);
+    // hard (diagram/flowchart) offers stay per-page edit_page
     ? (singleEditRepeat
         ? [{
             action: 'edit_all_pages',
@@ -4883,8 +4883,8 @@ const deckTurn = async (text: string): Promise<void> => {
               users_text: false,
               style_only: false,
               across_pages: false,
-              reference_page: 0,
-              varied_layouts: false,
+              reference_page: pendingAtStart.repeat[0].args?.redesign && pendingAtStart.from && !(pendingAtStart.pages || []).includes(Number(pendingAtStart.from)) ? Number(pendingAtStart.from) : 0,
+              varied_layouts: !!pendingAtStart.repeat[0].args?.redesign,
             },
           }, { action: 'finish', args: { not_done: '' } }]
         : [...(pendingAtStart.like ? [{ action: 'match_look', args: { from: pendingAtStart.like, pages: pendingAtStart.pages || [], more: pendingAtStart.repeat.some(c => c.action !== 'set_font_size') } }] : []),
