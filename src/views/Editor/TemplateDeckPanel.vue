@@ -178,7 +178,7 @@ import useSlideTheme from '@/hooks/useSlideTheme'
 import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
 import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, stripScriptCueLines, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
-import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, fixSlideThemeContrast, matchesTextScope, pickDominantFont, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
+import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, describeSlideLayoutStructure, extractDeckInsertStyle, extractSourcePageStyle, fixSlideThemeContrast, matchesTextScope, pickDominantFont, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
 import { applyBrandKitToDeck, buildNativeVectorDeck, resolveBrandKitFonts, type BrandKitConfig } from '@/utils/nativeVectorDeck'
 import { loadGoogleFonts } from '@/utils/font'
 import { fileLook } from '@/utils/fileLook'
@@ -231,6 +231,7 @@ interface Session {
   shaped?: string[] // pages (ids) whose text look a message changed on that page alone: "the same on the other pages" then carries the page's look (pending.like)
   deleteAsked?: string[] // pages the user was asked to confirm deleting; only the next message can delete them
   savedVersions?: Record<string, string> // version history offered in the chat: button label -> that saved copy
+  layoutPass?: number // counts deck-wide varied_layouts passes so repeat layout requests rotate archetypes
 }
 
 const KEY = 'ai-deck-session'
@@ -4013,7 +4014,12 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const titles = slides.value.map((x, k) => `${k + 1}. ${(readingOrder(x).map(elText).filter(Boolean)[0] || '(empty)').slice(0, 90)}`).join('\n')
     const emptyNote = (id: string) => readingOrder(slides.value[pos(id)]).some(e => elText(e)) ? ''
       : `\n\nThis page is EMPTY (no text at all). When the request wants empty or nearly empty slides filled, give it a title and its content as new text boxes, on a part of the deck's subject that no other page covers yet, in the deck's language; the pages now:\n${fence(titles.slice(0, 6000))}`
-    const variedNote = (id: string) => args.varied_layouts === true ? `\n\n${variedLayoutHint(pos(id), all.length)}` : ''
+    const variationPass = args.varied_layouts === true
+      ? (typeof s.layoutPass === 'number' ? s.layoutPass : s.history.filter(h => h.role === 'assistant').length)
+      : 0
+    const variedNote = (id: string) => args.varied_layouts === true
+      ? `\n\n${variedLayoutHint(pos(id), all.length, variationPass, describeSlideLayoutStructure(slides.value[pos(id)], width, height))}`
+      : ''
     const paletteNote = !refId && (args.varied_layouts === true || looks)
       ? '\n\nThis is one slide of a deck-wide update; apply the instruction to THIS slide. Keep the colour palette consistent across the deck: if the request names a colour for the deck\'s graphics or accents as a whole (not limited to one named element), recolor every existing colored shape, badge, divider, and chart on this slide to shades of that colour (no leftover unrelated accent colours), keep text contrast readable, and ensure no text box overlaps a badge or another text box.'
       : ''
@@ -4072,6 +4078,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const earlier = same.filter(p => editedThisTurn.has(all[p - 1])) // done by an earlier step of this turn
     const untouched = same.filter(p => !editedThisTurn.has(all[p - 1]))
     const changedNow = todo.length - same.length - failed.length
+    if (changedNow > 0 && args.varied_layouts === true) s.layoutPass = variationPass + 1
     if (!changedNow && earlier.length && !untouched.length && !failed.length) return t('No further change: the earlier step already covered these pages.')
     const ok = changedNow + earlier.length
     const list = (xs: number[]) => xs.sort((a, b) => a - b).join(', ')

@@ -113,16 +113,59 @@ test('describeReferencePageStyle falls back to readable body color when only lig
   assert.doesNotMatch(summary, /body #FFFFFF/i)
 })
 
-test('variedLayoutHint gives page 1 a cover directive and assigns 8 distinct archetypes to adjacent interior slides', () => {
-  const { variedLayoutHint } = loadTsModule('src/utils/deckStyleHelpers.ts')
-  const cover = variedLayoutHint(0, 10)
+test('variedLayoutHint gives page 1 a cover directive, assigns 20 distinct archetypes, rotates across passes, and avoids current layout family', () => {
+  const { variedLayoutHint, describeSlideLayoutStructure } = loadTsModule('src/utils/deckStyleHelpers.ts')
+  const cover = variedLayoutHint(0, 37)
   assert.match(cover, /cover slide/i)
-  const interior = Array.from({ length: 8 }, (_, i) => variedLayoutHint(i + 1, 10))
+  const coverRedo = variedLayoutHint(0, 37, 2)
+  assert.match(coverRedo, /redo pass/i)
+  const interior = Array.from({ length: 20 }, (_, i) => variedLayoutHint(i + 1, 37))
   const uniqueBodies = new Set(interior.map(h => h.slice(h.indexOf('): ') + 3)))
-  assert.equal(uniqueBodies.size, 8)
-  for (let i = 1; i < interior.length; i++) {
-    assert.notEqual(interior[i], interior[i - 1])
+  assert.equal(uniqueBodies.size, 20)
+  // Slides 2 and 10 (indices 1 and 9) must not collide on a 37-slide deck
+  assert.notEqual(interior[0].slice(interior[0].indexOf('): ') + 3), interior[8].slice(interior[8].indexOf('): ') + 3))
+  // Consecutive variation passes rotate every slide to a different archetype and enforce geometry change
+  const pass0 = variedLayoutHint(1, 37, 0)
+  const pass1 = variedLayoutHint(1, 37, 1)
+  const pass2 = variedLayoutHint(1, 37, 2)
+  assert.notEqual(pass0, pass1)
+  assert.notEqual(pass1, pass2)
+  assert.notEqual(pass0, pass2)
+  assert.match(pass1, /MUST CHANGE GEOMETRY/)
+  // Passing currentFamily skips matching archetype even on pass 0
+  const avoidLeftHero = variedLayoutHint(1, 37, 0, 'left-hero-right-stack')
+  assert.doesNotMatch(avoidLeftHero, /Left dark hero panel/)
+  assert.match(avoidLeftHero, /currently uses a "left-hero-right-stack" layout/)
+  // Classifier accurately labels real slide structures
+  const leftHeroSlide = {
+    id: 's2',
+    elements: [
+      { id: 'bg', type: 'shape', left: 0, top: 0, width: 960, height: 540, fill: '#FFFFFF' },
+      { id: 'l', type: 'shape', left: 44, top: 182, width: 340, height: 312, fill: '#142D4E' },
+      { id: 'r1', type: 'shape', left: 410, top: 182, width: 506, height: 145, fill: '#EFF3F8' },
+      { id: 'r2', type: 'shape', left: 410, top: 349, width: 506, height: 145, fill: '#EFF3F8' },
+    ],
   }
+  assert.equal(describeSlideLayoutStructure(leftHeroSlide, 960, 540), 'left-hero-right-stack')
+  const rowsSlide = {
+    id: 's6',
+    elements: [
+      { id: 'r1', type: 'shape', left: 156, top: 160, width: 756, height: 92, fill: '#F0F4F9' },
+      { id: 'r2', type: 'shape', left: 156, top: 270, width: 756, height: 92, fill: '#F0F4F9' },
+      { id: 'r3', type: 'shape', left: 156, top: 380, width: 756, height: 92, fill: '#F0F4F9' },
+    ],
+  }
+  assert.equal(describeSlideLayoutStructure(rowsSlide, 960, 540), 'stacked-rows')
+  const twoColWithHeaders = {
+    id: 's12',
+    elements: [
+      { id: 'c1', type: 'shape', left: 56, top: 163, width: 410, height: 329, fill: '#FFFFFF' },
+      { id: 'c2', type: 'shape', left: 490, top: 163, width: 414, height: 329, fill: '#FFFFFF' },
+      { id: 'h1', type: 'shape', left: 56, top: 163, width: 410, height: 72, fill: '#142D4E' },
+      { id: 'h2', type: 'shape', left: 490, top: 163, width: 414, height: 72, fill: '#284E77' },
+    ],
+  }
+  assert.equal(describeSlideLayoutStructure(twoColWithHeaders, 960, 540), 'two-columns')
   const single = variedLayoutHint(0, 1)
   assert.match(single, /Layout archetype for page 1/)
 })

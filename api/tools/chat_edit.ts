@@ -50,6 +50,7 @@ Flowcharts, timelines, family trees, org charts, Gantt charts and other diagrams
 with words inside, thin rectangles as connecting lines or as Gantt bars, laid out on a clear grid with no overlaps.
 When asked for more or less text, or a different layout or design, the result must be clearly visible at a glance: add
 or cut at least a third of the words, or actually move and restructure the elements. A token change is a failed edit.
+When given a new layout archetype or asked to avoid similar/repeated layouts, replace the slide's existing card geometry (reposition, resize, add, or remove card frames to match the requested layout structure) rather than keeping the same box coordinates and only tweaking colours or accent lines.
 When the instruction specifies a colour or colour family for the slide's or deck's graphics, shapes, or accents as a
 whole (e.g. "navy blue graphics", "change all graphics to navy blue") — unless the user limits the colour to one named
 element — recolor EVERY existing non-neutral graphic shape, circular badge, divider, accent bar, and chart on the slide

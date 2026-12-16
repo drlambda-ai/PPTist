@@ -338,25 +338,191 @@ export const describeReferencePageStyle = (src: Slide, deps: StyleHelperDeps): s
   return parts.join('; ')
 }
 
-const VARIED_LAYOUT_ARCHETYPES = [
-  'Hero callout panel on the left (strong accent or contrasting block) paired with stacked horizontal insight cards on the right.',
-  'Horizontal multi-column numbered step or pillar flow across the slide with top accent bars or crisp circular step badges.',
-  'Two-column structured comparison layout with contrasting header bars and clean vertical visual separation.',
-  'Top executive takeaway banner spanning the slide width with a structured 2x2 modular grid of concise cards below.',
-  'Vertical numbered timeline or milestone rail along the left connected to aligned detail callouts on the right.',
-  'Asymmetric spotlight layout: one prominent focal insight card occupying roughly half the canvas beside compact supporting callout strips.',
-  'Split narrative column on one side paired with a bold highlight or key-takeaways sidebar framed by a vertical accent strip.',
-  'Banded horizontal rows with left-aligned number badges, generous spacing, and crisp left-to-right scanning.',
+export type SlideLayoutFamily =
+  | ''
+  | 'left-hero-right-stack'
+  | 'right-hero-left-stack'
+  | 'equal-columns'
+  | 'two-columns'
+  | 'stacked-rows'
+  | 'top-banner-grid'
+  | 'inverted-pyramid'
+  | 'timeline'
+  | 'chevron-flow'
+  | 'staircase'
+  | 'center-hub'
+  | 'split-canvas'
+  | 'funnel'
+  | 'editorial'
+  | 'quadrant'
+  | 'wide-left-sidebar'
+  | 'top-dark-split'
+  | 'kpi-grid'
+  | 'staggered-bars'
+  | 'horizontal-roadmap'
+
+/** Classify a slide's coarse card/panel geometry so repeat layout passes avoid reusing the same structure. */
+export const describeSlideLayoutStructure = (slide: Slide, width: number, height: number): SlideLayoutFamily => {
+  const els: any[] = Array.isArray(slide?.elements) ? slide.elements : []
+  const cards = els.filter((e: any) =>
+    e?.type === 'shape'
+    && !stripHtmlTags(String(e.text?.content || '')).trim()
+    && isVisibleColor(e.fill, 0.2)
+    && Number(e.width || 0) >= 140
+    && Number(e.height || 0) >= 70
+    && !isFullSlideLayer(e, width, height),
+  )
+  // Drop small header strips nested inside a taller card so card count reflects actual layout blocks.
+  const body = cards.filter((c: any) => !(
+    Number(c.height || 0) < 85
+    && cards.some((o: any) =>
+      o !== c
+      && Number(o.left || 0) <= Number(c.left || 0) + 10
+      && Number(o.left || 0) + Number(o.width || 0) >= Number(c.left || 0) + Number(c.width || 0) - 10
+      && Number(o.top || 0) <= Number(c.top || 0) + 10
+      && Number(o.top || 0) + Number(o.height || 0) >= Number(c.top || 0) + Number(c.height || 0) - 10)
+  ))
+  if (body.length < 2) return ''
+  if (body.every((c: any) => Number(c.width || 0) >= width * 0.62)) return 'stacked-rows'
+  const tops = body.map((c: any) => Number(c.top || 0))
+  const heights = body.map((c: any) => Number(c.height || 0))
+  if (Math.max(...tops) - Math.min(...tops) <= 45 && Math.max(...heights) - Math.min(...heights) <= 65) {
+    return body.length === 2 ? 'two-columns' : 'equal-columns'
+  }
+  const lefts = body.filter((c: any) => Number(c.left || 0) + Number(c.width || 0) / 2 < width * 0.48)
+  const rights = body.filter((c: any) => Number(c.left || 0) + Number(c.width || 0) / 2 >= width * 0.48)
+  if (lefts.length === 1 && rights.length >= 2 && Number(lefts[0].height || 0) > Math.max(...rights.map((r: any) => Number(r.height || 0))) * 1.35) {
+    return 'left-hero-right-stack'
+  }
+  if (rights.length === 1 && lefts.length >= 2 && Number(rights[0].height || 0) > Math.max(...lefts.map((l: any) => Number(l.height || 0))) * 1.35) {
+    return 'right-hero-left-stack'
+  }
+  const wide = body.filter((c: any) => Number(c.width || 0) >= width * 0.72)
+  const narrow = body.filter((c: any) => Number(c.width || 0) < width * 0.72)
+  if (wide.length === 1 && narrow.length >= 2) {
+    return Number(wide[0].top || 0) < Math.min(...narrow.map((n: any) => Number(n.top || 0))) ? 'top-banner-grid' : 'inverted-pyramid'
+  }
+  if (body.length === 4 && body.every((c: any) => Number(c.width || 0) < width * 0.52 && Number(c.height || 0) < height * 0.48)) {
+    return 'quadrant'
+  }
+  return ''
+}
+
+const VARIED_LAYOUT_ARCHETYPES: { family: SlideLayoutFamily, prompt: string }[] = [
+  {
+    family: 'left-hero-right-stack',
+    prompt: 'Left dark hero panel (~38% width on the left) paired with stacked horizontal insight cards on the right (~56% width).',
+  },
+  {
+    family: 'equal-columns',
+    prompt: 'Equal-width vertical pillar columns side by side across the canvas with crisp top accent bars and open lower typography (no circular number badges).',
+  },
+  {
+    family: 'right-hero-left-stack',
+    prompt: 'Mirror spotlight: large contrasting hero block on the RIGHT (~38% width) paired with clean left-bordered horizontal callout strips stacked on the LEFT (~56% width).',
+  },
+  {
+    family: 'top-banner-grid',
+    prompt: 'Full-width dark executive summary banner across the top third, with open borderless multi-column text blocks separated by crisp vertical hairlines below.',
+  },
+  {
+    family: 'timeline',
+    prompt: 'Vertical milestone timeline rail down the far left (thin vertical line + small diamond or square node markers) connected to aligned horizontal detail blocks on the right.',
+  },
+  {
+    family: 'chevron-flow',
+    prompt: 'Horizontal left-to-right stepped process flow across the center using connected directional header blocks/chevrons with concise supporting copy underneath each step.',
+  },
+  {
+    family: 'inverted-pyramid',
+    prompt: 'Two-tier inverted pyramid: two broad side-by-side cards across the upper half above one full-width contrasting synthesis/takeaway bar spanning the bottom third.',
+  },
+  {
+    family: 'staircase',
+    prompt: 'Ascending diagonal staircase of staggered cards rising from bottom-left toward top-right (each step offset horizontally and vertically) to convey progression or escalation.',
+  },
+  {
+    family: 'kpi-grid',
+    prompt: 'Bold focal-stat / key-claim anchor block on the top-left paired with compact modular tiles framed in an L-shape beside and below it.',
+  },
+  {
+    family: 'split-canvas',
+    prompt: 'Full-bleed vertical split canvas: left half tinted with a deep contrasting background and light text, right half clean light canvas with structured points and horizontal hairlines.',
+  },
+  {
+    family: 'horizontal-roadmap',
+    prompt: 'Horizontal timeline/roadmap axis spanning the middle of the slide with alternating callout cards anchored cleanly above and below the axis.',
+  },
+  {
+    family: 'center-hub',
+    prompt: 'Central focal hub block positioned in the middle of the canvas flanked symmetrically by paired supporting callout panels on the left and right.',
+  },
+  {
+    family: 'stacked-rows',
+    prompt: 'Full-width horizontal zebra-banded rows (alternating soft tint and crisp white bands, bold left label column + right explanation column, no separated card gaps).',
+  },
+  {
+    family: 'two-columns',
+    prompt: 'Strictly two equal side-by-side comparison panels with bold contrasting top header strips and a crisp center divider (never 1+2 asymmetric).',
+  },
+  {
+    family: 'funnel',
+    prompt: 'Centered tapered funnel of stacked narrowing horizontal bars progressing from broadest context at top to the sharpest focused conclusion at bottom.',
+  },
+  {
+    family: 'editorial',
+    prompt: 'Minimalist editorial spread: oversized typographic lead claim on the left accented only by a thick vertical bar (no card box) + clean ruled list with thin horizontal dividers on the right.',
+  },
+  {
+    family: 'quadrant',
+    prompt: 'Structured 2x2 quadrant matrix with subtle cross-hair axis dividers and small corner accent tabs framing each quadrant.',
+  },
+  {
+    family: 'staggered-bars',
+    prompt: 'Compact full-width framing strip at top above staggered-height vertical bar/pillar cards rising from a shared bottom baseline.',
+  },
+  {
+    family: 'top-dark-split',
+    prompt: 'Horizontal dual-zone split: bold dark/tinted upper-half feature band spanning the width with a light lower-half multi-point strip and small square accent markers.',
+  },
+  {
+    family: 'wide-left-sidebar',
+    prompt: 'Wide narrative main card on the left (~62% width, clean light card with left accent bar) paired with a narrow dark contrasting key-takeaways sidebar on the right (~32% width).',
+  },
 ]
 
-/** Pick a deterministic per-page visual layout archetype so parallel edit_all_pages workers do not repeat layouts. */
-export const variedLayoutHint = (pageIndex: number, totalPages: number): string => {
+/** Pick a deterministic per-page visual layout archetype so parallel edit_all_pages workers do not repeat layouts across slides or redo passes. */
+export const variedLayoutHint = (
+  pageIndex: number,
+  totalPages: number,
+  variationPass = 0,
+  currentFamily: SlideLayoutFamily = '',
+): string => {
   const safeIndex = Math.max(0, Math.floor(pageIndex))
+  const pass = Math.max(0, Math.floor(variationPass))
   if (safeIndex === 0 && totalPages > 1) {
-    return 'Layout archetype for this cover slide (page 1): create a distinct editorial cover composition — visibly restructure the title block with strong visual hierarchy, add a crisp accent bar or structured focal panel, align any subtitle or byline cleanly away from the title, and avoid leaving the existing boxes at the same positions.'
+    const coverShift = pass > 0
+      ? ' Because this is a redo pass, visibly change the cover composition away from its current panel coordinates (for example, switch between a full-bleed split canvas, an editorial top-band + bottom accent strip, or an asymmetric side hero panel) instead of keeping the existing box in place.'
+      : ''
+    return `Layout archetype for this cover slide (page 1): create a distinct editorial cover composition — visibly restructure the title block with strong visual hierarchy, add a crisp accent bar or structured focal panel, align any subtitle or byline cleanly away from the title, and avoid leaving the existing boxes at the same positions.${coverShift}`
   }
-  const idx = (totalPages > 1 ? safeIndex - 1 : safeIndex) % VARIED_LAYOUT_ARCHETYPES.length
-  return `Layout archetype for page ${safeIndex + 1} (so adjacent slides do not repeat the same layout): ${VARIED_LAYOUT_ARCHETYPES[idx]} Adapt cleanly to this slide's actual elements and existing images without inventing data or dropping content. If this slide's existing structure fits another clean infographic arrangement better, adapt it rather than returning no changes.`
+  const base = totalPages > 1 ? safeIndex - 1 : safeIndex
+  // Step by 7 per repeat pass (gcd(7, 20) = 1) so every pass rotates every slide to a new archetype.
+  let idx = (base + pass * 7) % VARIED_LAYOUT_ARCHETYPES.length
+  if (currentFamily) {
+    for (let step = 0; step < VARIED_LAYOUT_ARCHETYPES.length; step++) {
+      const candidate = (idx + step) % VARIED_LAYOUT_ARCHETYPES.length
+      if (VARIED_LAYOUT_ARCHETYPES[candidate].family !== currentFamily) {
+        idx = candidate
+        break
+      }
+    }
+  }
+  const chosen = VARIED_LAYOUT_ARCHETYPES[idx]
+  const mustChange = currentFamily || pass > 0
+    ? ` MUST CHANGE GEOMETRY: this slide currently uses ${currentFamily ? `a "${currentFamily}" layout` : 'a previous layout'} — move, resize, and restructure the panels/shapes into the new archetype above, removing old card frames that do not fit. Do NOT keep the existing card boxes at their current coordinates or only tweak fills/borders.`
+    : ''
+  return `Layout archetype for page ${safeIndex + 1} (distinct across the deck so no two nearby slides share the same layout): ${chosen.prompt} Adapt cleanly to this slide's actual text count and existing images without inventing data or dropping content, and always restructure into this visibly distinct geometric arrangement rather than leaving cards in place.${mustChange}`
 }
 
 /** Build the updated `background` and `elements` for a target slide matching `src`'s look. */
