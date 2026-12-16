@@ -497,6 +497,7 @@ export const variedLayoutHint = (
   totalPages: number,
   variationPass = 0,
   currentFamily: SlideLayoutFamily = '',
+  assignedIdx?: number,
 ): string => {
   const safeIndex = Math.max(0, Math.floor(pageIndex))
   const pass = Math.max(0, Math.floor(variationPass))
@@ -508,8 +509,10 @@ export const variedLayoutHint = (
   }
   const base = totalPages > 1 ? safeIndex - 1 : safeIndex
   // Step by 7 per repeat pass (gcd(7, 20) = 1) so every pass rotates every slide to a new archetype.
-  let idx = (base + pass * 7) % VARIED_LAYOUT_ARCHETYPES.length
-  if (currentFamily) {
+  let idx = typeof assignedIdx === 'number' && assignedIdx >= 0 && assignedIdx < VARIED_LAYOUT_ARCHETYPES.length
+    ? Math.floor(assignedIdx)
+    : (base + pass * 7) % VARIED_LAYOUT_ARCHETYPES.length
+  if (assignedIdx === undefined && currentFamily) {
     for (let step = 0; step < VARIED_LAYOUT_ARCHETYPES.length; step++) {
       const candidate = (idx + step) % VARIED_LAYOUT_ARCHETYPES.length
       if (VARIED_LAYOUT_ARCHETYPES[candidate].family !== currentFamily) {
@@ -523,6 +526,43 @@ export const variedLayoutHint = (
     ? ` MUST CHANGE GEOMETRY: this slide currently uses ${currentFamily ? `a "${currentFamily}" layout` : 'a previous layout'} — move, resize, and restructure the panels/shapes into the new archetype above, removing old card frames that do not fit. Do NOT keep the existing card boxes at their current coordinates or only tweak fills/borders.`
     : ''
   return `Layout archetype for page ${safeIndex + 1} (distinct across the deck so no two nearby slides share the same layout): ${chosen.prompt} Adapt cleanly to this slide's actual text count and existing images without inventing data or dropping content, and always restructure into this visibly distinct geometric arrangement rather than leaving cards in place.${mustChange}`
+}
+
+/** Allocate varied layout hints jointly across all slides so avoiding one slide's current layout never collides with nearby slides. */
+export const planVariedLayoutHints = (
+  slides: Slide[],
+  width: number,
+  height: number,
+  variationPass = 0,
+  fixedIndices?: Set<number>,
+): string[] => {
+  const total = slides.length
+  const pass = Math.max(0, Math.floor(variationPass))
+  const L = VARIED_LAYOUT_ARCHETYPES.length
+  const windowSize = Math.max(1, L - 2) // all L archetypes have distinct families, so >= 2 remain outside the window
+  const recent: number[] = []
+  return slides.map((slide, pageIndex) => {
+    const currentFamily = describeSlideLayoutStructure(slide, width, height)
+    if (fixedIndices?.has(pageIndex)) {
+      const fixedIdx = currentFamily ? VARIED_LAYOUT_ARCHETYPES.findIndex(a => a.family === currentFamily) : -1
+      if (fixedIdx >= 0) recent.push(fixedIdx)
+      return variedLayoutHint(pageIndex, total, pass, currentFamily)
+    }
+    if (pageIndex === 0 && total > 1) return variedLayoutHint(0, total, pass, currentFamily)
+    const base = total > 1 ? pageIndex - 1 : pageIndex
+    const start = (base + pass * 7) % L
+    const blocked = new Set(recent.slice(-windowSize))
+    let chosenIdx = start
+    for (let step = 0; step < L; step++) {
+      const candidate = (start + step) % L
+      if (!blocked.has(candidate) && (!currentFamily || VARIED_LAYOUT_ARCHETYPES[candidate].family !== currentFamily)) {
+        chosenIdx = candidate
+        break
+      }
+    }
+    recent.push(chosenIdx)
+    return variedLayoutHint(pageIndex, total, pass, currentFamily, chosenIdx)
+  })
 }
 
 /** Build the updated `background` and `elements` for a target slide matching `src`'s look. */

@@ -170,6 +170,43 @@ test('variedLayoutHint gives page 1 a cover directive, assigns 20 distinct arche
   assert.match(single, /Layout archetype for page 1/)
 })
 
+test('planVariedLayoutHints prevents adjacent or near-slide collisions when slides skip their current layout family', () => {
+  const { planVariedLayoutHints } = loadTsModule('src/utils/deckStyleHelpers.ts')
+  const makeLeftHero = (id) => ({
+    id,
+    elements: [
+      { id: `${id}-l`, type: 'shape', left: 44, top: 182, width: 340, height: 312, fill: '#142D4E' },
+      { id: `${id}-r1`, type: 'shape', left: 410, top: 182, width: 506, height: 145, fill: '#EFF3F8' },
+      { id: `${id}-r2`, type: 'shape', left: 410, top: 349, width: 506, height: 145, fill: '#EFF3F8' },
+    ],
+  })
+  const makeRows = (id) => ({
+    id,
+    elements: [
+      { id: `${id}-1`, type: 'shape', left: 156, top: 160, width: 756, height: 92, fill: '#F0F4F9' },
+      { id: `${id}-2`, type: 'shape', left: 156, top: 270, width: 756, height: 92, fill: '#F0F4F9' },
+      { id: `${id}-3`, type: 'shape', left: 156, top: 380, width: 756, height: 92, fill: '#F0F4F9' },
+    ],
+  })
+  const bodyOf = (h) => h.slice(h.indexOf('): ') + 3, h.indexOf(' Adapt cleanly'))
+  // Regression case: pass 0 where page 2 is left-hero-right-stack and page 3 is stacked-rows must NOT assign both equal-columns
+  const deck = [{ id: 's1', elements: [] }, makeLeftHero('s2'), makeRows('s3'), makeLeftHero('s4'), makeRows('s5')]
+  const hints = planVariedLayoutHints(deck, 960, 540, 0)
+  assert.notEqual(bodyOf(hints[1]), bodyOf(hints[2]))
+  assert.doesNotMatch(hints[1], /Left dark hero panel/)
+  // Fixed untouched reference slide reserves its current family so its neighbor does not repeat it
+  const withFixed = planVariedLayoutHints([{ id: 's1', elements: [] }, makeLeftHero('s2'), makeRows('s3')], 960, 540, 0, new Set([1]))
+  assert.doesNotMatch(withFixed[2], /Left dark hero panel/)
+  // Across a 37-slide mixed deck, no two slides within any 18-slide window share the same archetype
+  const bigDeck = [{ id: 'c', elements: [] }, ...Array.from({ length: 36 }, (_, i) => (i % 2 === 0 ? makeLeftHero(`p${i + 2}`) : makeRows(`p${i + 2}`)))]
+  const bigHints = planVariedLayoutHints(bigDeck, 960, 540, 0).slice(1).map(bodyOf)
+  for (let i = 0; i < bigHints.length; i++) {
+    for (let j = Math.max(0, i - 17); j < i; j++) {
+      assert.notEqual(bigHints[i], bigHints[j], `slides ${j + 2} and ${i + 2} collided on ${bigHints[i]}`)
+    }
+  }
+})
+
 test('extractDeckInsertStyle inherits shared template backdrop, card fill, and accent even when base slide has no cards', () => {
   const { extractDeckInsertStyle } = loadTsModule('src/utils/deckStyleHelpers.ts')
   const sharedBg = { id: 'bg', type: 'image', left: 0, top: 0, width: 960, height: 540, src: 'https://example.com/template-bg.png' }

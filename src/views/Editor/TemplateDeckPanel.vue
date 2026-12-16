@@ -178,7 +178,7 @@ import useSlideTheme from '@/hooks/useSlideTheme'
 import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
 import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, stripScriptCueLines, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
-import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, describeSlideLayoutStructure, extractDeckInsertStyle, extractSourcePageStyle, fixSlideThemeContrast, matchesTextScope, pickDominantFont, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
+import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, fixSlideThemeContrast, matchesTextScope, pickDominantFont, planVariedLayoutHints, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
 import { applyBrandKitToDeck, buildNativeVectorDeck, resolveBrandKitFonts, type BrandKitConfig } from '@/utils/nativeVectorDeck'
 import { loadGoogleFonts } from '@/utils/font'
 import { fileLook } from '@/utils/fileLook'
@@ -4017,8 +4017,16 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const variationPass = args.varied_layouts === true
       ? (typeof s.layoutPass === 'number' ? s.layoutPass : s.history.filter(h => h.role === 'assistant').length)
       : 0
+    const plannedVariedHints = args.varied_layouts === true
+      ? (() => {
+          const todoSet = new Set(todo)
+          const fixed = new Set(all.map((id, idx) => (!todoSet.has(id) ? idx : -1)).filter(idx => idx >= 0))
+          const hints = planVariedLayoutHints(slides.value, width, height, variationPass, fixed)
+          return new Map(all.map((id, idx) => [id, hints[idx]]))
+        })()
+      : null
     const variedNote = (id: string) => args.varied_layouts === true
-      ? `\n\n${variedLayoutHint(pos(id), all.length, variationPass, describeSlideLayoutStructure(slides.value[pos(id)], width, height))}`
+      ? `\n\n${plannedVariedHints?.get(id) || variedLayoutHint(pos(id), all.length, variationPass)}`
       : ''
     const paletteNote = !refId && (args.varied_layouts === true || looks)
       ? '\n\nThis is one slide of a deck-wide update; apply the instruction to THIS slide. Keep the colour palette consistent across the deck: if the request names a colour for the deck\'s graphics or accents as a whole (not limited to one named element), recolor every existing colored shape, badge, divider, and chart on this slide to shades of that colour (no leftover unrelated accent colours), keep text contrast readable, and ensure no text box overlaps a badge or another text box.'
