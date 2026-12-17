@@ -28,7 +28,7 @@ const crossrefPayload = {
   message: {
     items: [
       {
-        title: ['Crossref Last-Resort Paper'],
+        title: ['<i>Crossref</i> Last-Resort <b>Paper</b>'],
         issued: { 'date-parts': [[2022]] },
         'is-referenced-by-count': 7,
         author: [{ given: 'Alan', family: 'Turing' }],
@@ -74,12 +74,12 @@ test('SciSpace success path maps fields accurately and skips OpenAlex', async ()
           object: 'paper',
           id: 'pap_2',
           title: 'Conference Paper Without Year',
-          doi: null,
-          year: null,
-          published_at: '2025-04-12',
+          doi: 'doi: 10.5555/conf-1',
+          year: true,
+          published_at: ' 2025-04-12',
           citation_count: 3,
           open_access_url: 'https://example.org/conf.pdf',
-          journal: null,
+          journal: '   ',
           conference: { name: 'NeurIPS' },
           authors: { object: 'list', data: [{ name: 'Eve Patel' }], total: 1 },
         },
@@ -109,7 +109,7 @@ test('SciSpace success path maps fields accurately and skips OpenAlex', async ()
         cited: 3,
         authors: 'Eve Patel',
         venue: 'NeurIPS',
-        url: 'https://example.org/conf.pdf',
+        url: 'https://doi.org/10.5555/conf-1',
       },
     ])
   }

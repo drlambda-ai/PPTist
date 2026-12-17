@@ -17,10 +17,36 @@ export interface ScholarPaper {
 const stripDoiPrefix = (raw: string) => {
   const s = raw.trim()
   const lower = s.toLowerCase()
-  for (const prefix of ['https://doi.org/', 'http://doi.org/', 'https://dx.doi.org/', 'http://dx.doi.org/']) {
-    if (lower.startsWith(prefix)) return s.slice(prefix.length)
+  for (const prefix of ['https://doi.org/', 'http://doi.org/', 'https://dx.doi.org/', 'http://dx.doi.org/', 'doi:']) {
+    if (lower.startsWith(prefix)) return s.slice(prefix.length).trim()
   }
   return s
+}
+
+const stripHtmlTags = (raw: string) => {
+  let out = ''
+  let insideTag = false
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i]
+    if (ch === '<') {
+      insideTag = true
+    }
+    else if (ch === '>' && insideTag) {
+      insideTag = false
+    }
+    else if (!insideTag) {
+      out += ch
+    }
+  }
+  return out
+}
+
+const venueName = (val: unknown) => {
+  if (typeof val === 'string') return val.trim()
+  if (val && typeof val === 'object' && typeof (val as Record<string, unknown>).name === 'string') {
+    return String((val as Record<string, unknown>).name).trim()
+  }
+  return ''
 }
 
 export const scispace = async (query: string): Promise<ScholarPaper[]> => {
@@ -54,16 +80,13 @@ export const scispace = async (query: string): Promise<ScholarPaper[]> => {
       .filter((n) => n.length > 0)
     const doi = typeof w.doi === 'string' ? stripDoiPrefix(w.doi) : ''
     const doiUrl = doi ? `https://doi.org/${doi}` : ''
-    const directYear = Number(w.year)
-    const publishedAtYear = typeof w.published_at === 'string' && w.published_at.length >= 4 ? Number(w.published_at.slice(0, 4)) : 0
-    const year: number | string = Number.isInteger(directYear) && directYear > 0
+    const directYear = typeof w.year === 'boolean' ? 0 : Number(w.year)
+    const pubDate = typeof w.published_at === 'string' ? w.published_at.trim() : ''
+    const publishedAtYear = pubDate.length >= 4 ? Number(pubDate.slice(0, 4)) : 0
+    const year: number | string = Number.isInteger(directYear) && directYear > 1000
       ? directYear
       : (Number.isInteger(publishedAtYear) && publishedAtYear > 1000 ? publishedAtYear : '')
-    const journalObj = w.journal && typeof w.journal === 'object' ? w.journal as Record<string, unknown> : null
-    const confObj = w.conference && typeof w.conference === 'object' ? w.conference as Record<string, unknown> : null
-    const venue = typeof w.journal === 'string'
-      ? w.journal
-      : String(journalObj?.name || confObj?.name || '')
+    const venue = venueName(w.journal) || venueName(w.conference)
     const openUrl = typeof w.open_access_url === 'string' && w.open_access_url.trim()
       ? w.open_access_url.trim()
       : (typeof w.fulltext_url === 'string' ? w.fulltext_url.trim() : '')
@@ -72,7 +95,7 @@ export const scispace = async (query: string): Promise<ScholarPaper[]> => {
       year,
       cited: Number(w.citation_count) || 0,
       authors: names.slice(0, 3).join(', ') + (names.length > 3 ? ' et al.' : ''),
-      venue: venue.trim(),
+      venue,
       url: doiUrl || openUrl,
     }
   }).filter(p => p.title)
@@ -96,7 +119,7 @@ export const crossref = async (query: string): Promise<ScholarPaper[]> => {
   if (!r.ok) throw new Error(`crossref ${r.status}`)
   const items = ((await r.json()).message?.items || []) as any[]
   return items.map(w => ({
-    title: String(w.title?.[0] || '').replace(/<[^>]+>/g, ''), year: w.issued?.['date-parts']?.[0]?.[0] || '', cited: w['is-referenced-by-count'] || 0,
+    title: stripHtmlTags(String(w.title?.[0] || '')), year: w.issued?.['date-parts']?.[0]?.[0] || '', cited: w['is-referenced-by-count'] || 0,
     authors: (w.author || []).slice(0, 3).map((a: any) => [a.given, a.family].filter(Boolean).join(' ') || a.name).filter(Boolean).join(', ') + ((w.author || []).length > 3 ? ' et al.' : ''),
     venue: String(w['container-title']?.[0] || ''), url: w.DOI ? `https://doi.org/${w.DOI}` : '',
   })).filter(p => p.title)
