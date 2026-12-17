@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: Antigravity research subagent
+Reviewed-At: 2026-12-17T23:31:05Z
+Fixed: replaced Crossref HTML regex with plain tag scan; fixed blank journal -> conference venue fallback; stripped doi: prefix with trim; guarded boolean year coercion
