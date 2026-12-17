@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: Antigravity research subagent
+Reviewed-At: 2026-12-17T19:55:50Z
+Fixed: Scanned prs.slides + _chrome_shapes(prs) in _preview_copy (skipping master/layout placeholders); excluded U+30FB middle dot from kana detection; handled halfwidth katakana via _needs_cjk_font; moved resolveExportDefaultFontFace inside try/catch with guarded table iteration and chart legends scan.
