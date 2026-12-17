@@ -1217,6 +1217,7 @@
   "Page {p0} already got 6 new pictures in this message.": "La page {p0} a déjà reçu 6 nouvelles images dans ce message.",
   "This page was added after the deck was opened, so there is no earlier version of it.": "Cette page a été ajoutée après l’ouverture du diaporama, il n’existe donc aucune version antérieure.",
   "Restored {p0} page(s) to how they were when you opened the deck.": "{p0} page restaurée comme au moment de l’ouverture de la présentation. | {p0} pages restaurées comme au moment de l’ouverture de la présentation.",
+  "Restored page(s) {p0} to their previous version.": "La diapositive {p0} a été restaurée à sa version précédente. | Les diapositives {p0} ont été restaurées à leur version précédente.",
   "Page {p0} was full, so the pictures are on a new page {p1}.": "La page {p0} était pleine, donc les images sont sur une nouvelle page {p1}.",
   "Those pictures were already added in this message.": "Ces images ont déjà été ajoutées dans ce message.",
   "You're out of credits; {p0} of the pictures were added.": "Vous n’avez plus de crédits ; {p0} des images ont été ajoutées.",

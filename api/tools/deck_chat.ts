@@ -336,16 +336,17 @@ const TOOLS = [
     options: { type: 'array', items: { type: 'string' }, description: '2-4 short clickable answers in that language, or []' },
     presentation_look: { type: 'string', enum: ['none', 'colors', 'logo', 'both'], description: 'When the question asks the user to attach or upload their own presentation so something of its look can be used: what they want from it (its colours/design, its logo, or both); "none" for every other question' },
   }, ['user_language', 'question', 'options', 'presentation_look']),
-  fn('restore_original', 'Put pages back to how they were when the editor was opened this time ("back to the original", "how it was at first", "như ban đầu", "恢复原样"), in one step. Not for "the previous version" (undo).', {
+  fn('restore_original', 'Put pages (or the whole deck) back to how they were when the editor was opened this time ("back to the original", "how it was at first", "như ban đầu", "恢复原样"), in one step. For reverting the last change (whole deck or specific pages), use undo.', {
     pages: { ...pages, description: 'The pages named; empty = the current page' },
     whole_deck: { type: 'boolean', description: 'true when the user means everything / all pages / the whole deck ("mọi thứ", "всё", "todo", "全部")' },
   }, ['pages', 'whole_deck']),
   fn('version_history', 'Show the earlier saved versions of this deck so the user can go back to one: "version history", "yesterday\'s version", "the 21-page version", "what I had this morning", "I lost my slides", "верните версию от 11.11". The editor lists them as buttons. There IS a version history: never say there is none.', {
     day: { type: 'string', description: 'The day the user named, as YYYY-MM-DD, worked out from today\'s date in the context ("yesterday" = the day before today; "11.11" or "11/11" = 11 November of this year, or last year if that is after today); "" when they name no day' },
   }, ['day']),
-  fn('undo', 'Undo the last change.', {
-    instead: { type: 'string', description: 'If the user also said what they wanted instead ("the image, not the background"), that request in full ("replace the content picture on page 6 with a map of the United States"); "" for a plain undo' },
-  }, ['instead']),
+  fn('undo', 'Undo the last change — across the whole deck (pages: []), or ONLY on specific page(s) while keeping the rest of the deck as it is ("bring back the previous design only on slide 1", "revert slide 3", "повернути попередній дизайн тільки на перший слайд", "верни как было только на 1 слайде" -> pages: [1], instead: ""). NEVER use apply_theme or edit_page to fake a previous design when the user asks to revert or restore a page.', {
+    pages: { ...pages, description: 'Specific page number(s) to revert to their previous version while keeping the rest of the deck untouched ("only on the first slide" -> [1]); empty [] = undo the whole last change across the deck' },
+    instead: { type: 'string', description: 'If the user also said what they wanted instead ("the image, not the background"), that request in full ("replace the content picture on page 6 with a map of the United States"); "" for a plain undo or per-page revert' },
+  }, ['pages', 'instead']),
   fn('redo', 'Redo the last undone change.', {}, []),
   fn('finish', 'Stop: after at least one step was applied and every part of the request that a tool here can do has had its step (deleting pages included: call delete_pages itself, it shows the user its own confirmation; never ask_user about a deletion). A part whose step failed or hit a plan/paywall gate is done: never try it again with another tool, and leave not_done empty when no other part remains (the paywall/step message already told the user). List in not_done only remaining parts NOT done because no tool can do them, in the user\'s language; empty when all is done.', {
     not_done: { type: 'string', description: 'e.g. "I can\'t add the table from your PDF: the file isn\'t attached here." Empty if everything was done.' },
@@ -683,7 +684,7 @@ Rules:
    page holding both
    (a combined "Висновок: дякую за увагу" was rejected: "окремий слайд", 2026-11-22). A complaint that something is still
    there or still wrong ("there is still a graphic", "still 2021 info") means fix it on the current page.
-   A bare "undo" / "撤销" / "go back" / "revert that" -> undo ONLY, then finish: never make any other change after it.
+   A bare "undo" / "撤销" / "go back" / "revert that" -> undo (pages: [], instead: "") ONLY, then finish: never make any other change after it.
    "Back to the original / how it was at first / as I opened it / ban đầu / lần đầu" -> restore_original (one step).
    Bring back / include / restore a picture that was there before ("the first picture", "the nurse picture that you
    had", "the original image", "верни ту картинку") -> change_image with "earlier" on the image that lists "earlier
@@ -692,7 +693,11 @@ Rules:
    now, so it is a listed earlier one: never ask which. The editor says so itself when it no longer has the picture.
    "Keep / leave / don't touch slide N" ("оставь первый слайд", "giữ nguyên trang 1") -> that page gets no step at all in
    this message: no edit, no restyle, no added subtitle, however much the rest of the deck is redone.
-   "The previous version / go back / как было / предыдущий вариант / revert" -> undo, never restore_original.
+   "The previous version / go back / как было / предыдущий вариант / revert" -> undo, never restore_original. When the
+   user asks to revert or bring back the previous design/state ONLY on specific page(s) ("повернути попередній дизайн
+   тільки на перший слайд", "revert only slide 1", "верни как было только на 1 слайде"), call undo with pages: [1] and
+   instead: "" ONLY, then finish: NEVER call apply_theme or edit_page to recreate the old look, and NEVER run a whole-deck
+   undo (pages: []) that reverts the other slides.
    An older saved version ("yesterday's version", "the 21-page one", "version history", lost work) -> version_history.
    Never restore_original for it.
    A correction is ALWAYS undo (with "instead") and then the change the user wants; never answer it with words only.

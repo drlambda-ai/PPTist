@@ -1217,6 +1217,7 @@
   "Page {p0} already got 6 new pictures in this message.": "Page {p0} already got 6 new pictures in this message.",
   "This page was added after the deck was opened, so there is no earlier version of it.": "This page was added after the deck was opened, so there is no earlier version of it.",
   "Restored {p0} page(s) to how they were when you opened the deck.": "Restored {p0} page to how it was when you opened the deck. | Restored {p0} pages to how they were when you opened the deck.",
+  "Restored page(s) {p0} to their previous version.": "Restored page {p0} to its previous version. | Restored pages {p0} to their previous version.",
   "Page {p0} was full, so the pictures are on a new page {p1}.": "Page {p0} was full, so the pictures are on a new page {p1}.",
   "Those pictures were already added in this message.": "Those pictures were already added in this message.",
   "You're out of credits; {p0} of the pictures were added.": "You're out of credits; {p0} of the pictures were added.",

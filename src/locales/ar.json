@@ -1217,6 +1217,7 @@
   "Page {p0} already got 6 new pictures in this message.": "الصفحة {p0} لديها بالفعل 6 صور جديدة في هذه الرسالة.",
   "This page was added after the deck was opened, so there is no earlier version of it.": "تمت إضافة هذه الصفحة بعد فتح العرض، لذا لا توجد نسخة سابقة منها.",
   "Restored {p0} page(s) to how they were when you opened the deck.": "تمت استعادة صفحة واحدة إلى حالتها عند فتح العرض التقديمي. | تمت استعادة {p0} من الصفحات إلى حالتها عند فتح العرض التقديمي.",
+  "Restored page(s) {p0} to their previous version.": "تمت استعادة الشريحة {p0} إلى نسختها السابقة. | تمت استعادة الشرائح {p0} إلى نسختها السابقة.",
   "Page {p0} was full, so the pictures are on a new page {p1}.": "كانت الصفحة {p0} ممتلئة، لذا فالصور في صفحة جديدة {p1}.",
   "Those pictures were already added in this message.": "تلك الصور أُضيفت بالفعل في هذه الرسالة.",
   "You're out of credits; {p0} of the pictures were added.": "نفدت رصيدك؛ تمت إضافة {p0} من الصور.",
