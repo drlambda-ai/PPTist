@@ -13,8 +13,8 @@
         <span class="action" :aria-label="t('播放')" @click="changeMode('player')"><i-icon-park-outline:full-screen-play /> <span class="label">{{ t('播放') }}</span></span>
         <!-- phones had no way to download or share but asking the chat (2026-11-10) -->
         <button type="button" class="nav export-button" :aria-label="exportLocked ? `${t('导出')} (Plus)` : t('导出')" @click="download()">
-          <i-icon-park-outline:lock v-if="exportLocked" aria-hidden="true" />
-          <i-icon-park-outline:download v-else aria-hidden="true" />
+          <i-icon-park-outline:download aria-hidden="true" />
+          <i-icon-park-outline:lock v-if="exportLocked" class="export-lock" aria-hidden="true" />
         </button>
         <span class="nav" v-if="host?.share" :aria-label="t('分享')" @click="shareDeck(t, m => message.success(m))"><i-icon-park-outline:share /></span>
         <a class="nav" href="https://github.com/drlambda-ai/PPTist" target="_blank" rel="noopener" aria-label="Source code (AGPL-3.0)"><i-icon-park-outline:github /></a>
@@ -116,7 +116,15 @@ const download = () => {
   align-items: center;
   gap: 4px;
 }
+.export-lock {
+  position: absolute;
+  top: 6px;
+  right: 4px;
+  font-size: 11px;
+  color: #8b5cf6;
+}
 .export-button {
+  position: relative;
   border: 0;
   background: transparent;
   padding: 0;

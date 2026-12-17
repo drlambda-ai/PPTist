@@ -105,8 +105,8 @@
         <span class="label">{{ t('演讲稿') }} →</span>
       </div>
       <button type="button" class="menu-item export-button" v-tooltip="exportLabel" :aria-label="exportLabel" @click="setDialogForExport('pptx')">
-        <i-icon-park-outline:lock v-if="exportLocked" class="icon" aria-hidden="true" />
-        <i-icon-park-outline:download v-else class="icon" aria-hidden="true" />
+        <i-icon-park-outline:download class="icon" aria-hidden="true" />
+        <i-icon-park-outline:lock v-if="exportLocked" class="export-lock" aria-hidden="true" />
       </button>
       <div class="menu-item" role="button" tabindex="0" v-if="chatslide?.share" v-tooltip="t('分享')" :aria-label="t('分享')" @click="shareDeck(t, m => message.success(m))" @keydown="activateOnKey">
         <i-icon-park-outline:share class="icon" aria-hidden="true" />
@@ -233,7 +233,15 @@ const handleGotoScripts = async () => {
   justify-content: center;
   align-items: center;
 }
+.export-lock {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  font-size: 11px;
+  color: #8b5cf6;
+}
 .export-button {
+  position: relative;
   border: 0;
   background: transparent;
 }

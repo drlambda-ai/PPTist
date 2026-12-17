@@ -54,12 +54,12 @@ const { dialogForExport } = storeToRefs(mainStore)
 const setDialogForExport = mainStore.setDialogForExport
 
 const tabs: TabItem[] = [
-  { key: 'pptist', label: t('导出 PPTIST 文件') },
   { key: 'pptx', label: t('导出 PPTX') },
+  { key: 'pdf', label: t('打印 / 导出 PDF') },
   { key: 'keynote', label: t('导出 Keynote') },
   { key: 'image', label: t('导出图片') },
   { key: 'json', label: t('导出 JSON') },
-  { key: 'pdf', label: t('打印 / 导出 PDF') },
+  { key: 'pptist', label: t('导出 PPTIST 文件') },
 ]
 
 const currentDialogComponent = computed<unknown>(() => {
