@@ -4629,36 +4629,47 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
   }
   if (action === 'undo' || action === 'redo') {
     if (action === 'undo') {
+      perPageUndoChanged = false
       const reqPages = Array.isArray(args.pages) && args.pages.length ? nums(args.pages) : []
       if (reqPages.length) {
         // Revert only the named page(s) to their previous version while keeping the rest of the deck intact
         // ("bring back the previous design only on slide 1" after a whole-deck apply_theme, prod 2026-12-16).
         undoSteps = 0
         const candidates: { slides: any[], themeBg?: string }[] = []
-        if (beforeLastChange) {
+        const snaps = await db.snapshots.orderBy('id').toArray()
+        let matchedBefore = false
+        for (let k = Math.min(snapshotStore.snapshotCursor - 1, snaps.length - 1); k >= 0; k--) {
+          if (!Array.isArray(snaps[k]?.slides)) continue
+          const isBefore = !!beforeLastChange && JSON.stringify(snaps[k].slides) === beforeLastChange
+          if (isBefore) matchedBefore = true
+          candidates.push({ slides: snaps[k].slides, themeBg: isBefore ? beforeLastThemeBg : undefined })
+        }
+        if (beforeLastChange && !matchedBefore) {
           try {
             const parsed = JSON.parse(beforeLastChange)
             if (Array.isArray(parsed)) candidates.push({ slides: parsed, themeBg: beforeLastThemeBg })
           }
           catch {}
         }
-        const snaps = await db.snapshots.orderBy('id').toArray()
-        for (let k = Math.min(snapshotStore.snapshotCursor - 1, snaps.length - 1); k >= 0; k--) {
-          if (Array.isArray(snaps[k]?.slides)) candidates.push({ slides: snaps[k].slides })
-        }
         const openedList = Object.values(openedSlides)
         if (openedList.length) candidates.push({ slides: openedList, themeBg: openedThemeBg })
+        const curThemeBg = theme.value.backgroundColor || ''
         const restoredMap = new Map<string, any>()
         const restored: string[] = []
         for (const id of reqPages) {
           const cur = slides.value[pos(id)]
           if (!cur) continue
           const curJson = JSON.stringify(cur)
+          if (perPageUndoLast.get(id) !== curJson) perPageUndoSkipped.delete(id)
+          const skip = perPageUndoSkipped.get(id)
           let prev: any = null
           let prevBg = ''
           for (const cand of candidates) {
             const found = cand.slides.find((x: any) => x?.id === id)
-            if (found && JSON.stringify(found) !== curJson) {
+            if (!found) continue
+            const foundJson = JSON.stringify(found)
+            const themeBgChanged = !cur.background && !found.background && !!cand.themeBg && cand.themeBg !== curThemeBg
+            if ((foundJson !== curJson && !skip?.has(foundJson)) || themeBgChanged) {
               prev = found
               prevBg = cand.themeBg || ''
               break
@@ -4666,9 +4677,13 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
           }
           if (!prev) continue
           const page = JSON.parse(JSON.stringify(prev))
-          if (!page.background && prevBg && prevBg !== theme.value.backgroundColor) {
+          if (!page.background && prevBg && prevBg !== curThemeBg) {
             page.background = { type: 'solid', color: prevBg }
           }
+          const nextSkip = skip || new Set<string>()
+          nextSkip.add(curJson)
+          perPageUndoSkipped.set(id, nextSkip)
+          perPageUndoLast.set(id, JSON.stringify(page))
           restoredMap.set(id, page)
           restored.push(id)
         }
@@ -4680,11 +4695,14 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
           return t('There is nothing to undo yet.')
         }
         slidesStore.setSlides(slides.value.map(x => restoredMap.get(x.id) || x))
+        perPageUndoChanged = true
         touched(restored)
         slidesStore.updateSlideIndex(pos(restored[0]))
         const pageNums = restored.map(id => pos(id) + 1)
         return t('Restored page(s) {p0} to their previous version.', { p0: pageNums.join(', ') }, listed(pageNums))
       }
+      perPageUndoSkipped.clear()
+      perPageUndoLast.clear()
       if (restoreDeckBeforeCreate()) { /* a replaced deck is back */ }
       else if (s.mode === 'template' && !s.edited && s.versions.length > 1) { // undo a template rebuild: previous version
         s.versions.pop()
@@ -4738,6 +4756,9 @@ const renumber = () => {
 let deckBeforeCreate: Slide[] | null = null
 let beforeLastChange = '' // the deck before the last message that changed it (JSON): where a chat Undo goes back to
 let beforeLastThemeBg = '' // theme background color paired with beforeLastChange, for per-page undo when a slide had no explicit background
+let perPageUndoChanged = false // true only when a per-page undo actually restored at least one page
+const perPageUndoSkipped = new Map<string, Set<string>>() // slide states already reverted from, so repeated per-page undo steps further back
+const perPageUndoLast = new Map<string, string>() // last state restored by per-page undo per slide id
 let undoSteps = 1 // editor steps that Undo took, for putting the change back
 // A new deck replaced the one in the editor: Undo (button or chat) puts that one back in a single step and keeps it
 // across reloads (marked edited, so the saved slides win over a built template version).
@@ -5060,6 +5081,8 @@ const deckTurn = async (text: string): Promise<void> => {
       deckBeforeCreate = JSON.parse(JSON.stringify(slides.value)) // one Undo click brings this deck back
       openedSlides = {} // "the original" of a new deck is the new deck (taken at the next message)
       openedThemeBg = ''
+      perPageUndoSkipped.clear()
+      perPageUndoLast.clear()
       busy.value = s.template ? t('Building the deck (about a minute)…') : t('Writing the deck…')
       await (s.template ? templateTurn(brief) : generateNative(brief, asWritten, text))
       addHistorySnapshot() // the new deck is a history step of its own
@@ -5429,7 +5452,7 @@ const deckTurn = async (text: string): Promise<void> => {
         ? '\n(Every part of the user\'s file now has its page in the deck: nothing of the file is left to add. Go on with the other parts of the message.)' : ''
       done.push(`${c.action} ${JSON.stringify(c.args || {})} -> ${reply}${offered}${memo ? `\n${memo}` : ''}${rest}${filledAll}`)
       memo = ''
-      const perPageUndo = c.action === 'undo' && Array.isArray(c.args?.pages) && c.args.pages.length > 0
+      const perPageUndo = c.action === 'undo' && perPageUndoChanged
       if ((!['answer_question', 'ask_user', 'say_unable', 'undo', 'redo', 'download_deck', 'read_file', 'web_search', 'find_papers', 'read_link', 'go_to_page', 'open_design'].includes(c.action) || perPageUndo) && !askedThisTurn) changed = true
     }
     // showing a page goes on with the rest of the message: "show the picture on page 4 and enlarge the text in the whole
@@ -5487,10 +5510,15 @@ const deckTurn = async (text: string): Promise<void> => {
   if (followUp) lines.push(followUp)
   const reply = [...new Set(lines.filter(Boolean))].join('\n') || (t('Done.')) // every step reports: merging repeats hid a doubled page
   if (changed) {
+    const onlyPerPageUndo = ran.length > 0 && ran.every(c => c.action === 'undo' && Array.isArray(c.args?.pages) && c.args.pages.length > 0)
     deckBeforeCreate = null // after another edit, Undo steps back normally
     beforeLastChange = JSON.stringify(startSlides)
     beforeLastThemeBg = startThemeBg
-    renumber()
+    if (!onlyPerPageUndo) {
+      perPageUndoSkipped.clear()
+      perPageUndoLast.clear()
+      renumber()
+    }
     addHistorySnapshot()
     if (s.mode !== 'native') s.edited = true // a template deck or a deck opened in the editor: keep the edited copy
   }
