@@ -1088,7 +1088,7 @@
   "I could not make that change on any page: \"{p0}\".": "Не вдалося внести цю зміну на жодному слайді: «{p0}».",
   "the background picture on page {p0}": "фонове зображення на слайді {p0}",
   "the picture on page {p0}": "зображення на слайді {p0}",
-  "Replaced {p0} with a {p1} picture for \"{p2}\"; check it is what you meant.": "Зображення {p0} замінено на {p1} для «{p2}». Перевірте, чи це саме те, що ви мали на увазі.",
+  "Replaced {p0} with a {p1} picture for \"{p2}\"; check it is what you meant.": "Замінено {p0} на {p1} для «{p2}». Перевірте, чи це саме те, що ви мали на увазі.",
   "Could not find that element.": "Не вдалося знайти цей елемент.",
   "Copied.": "Скопійовано.",
   "Moved.": "Переміщено.",
