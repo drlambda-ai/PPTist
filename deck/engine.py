@@ -26,7 +26,9 @@ PRESENTATION_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.prese
 # opposite ways in China vs the West). TREND_COLORS="1E9E4A,D62828" turns colouring on.
 UP, DOWN = (os.environ.get("TREND_COLORS", "").split(",") + ["", ""])[:2]
 CJK_FONT = os.environ.get("CJK_FONT", "Microsoft YaHei")
+JP_CJK_FONT = os.environ.get("JP_CJK_FONT", "Yu Gothic")
 PREVIEW_CJK_FONT = os.environ.get("PREVIEW_CJK_FONT", "Hiragino Sans GB")  # installed on macOS
+PREVIEW_JP_FONT = os.environ.get("PREVIEW_JP_FONT", "Hiragino Sans")  # installed on macOS
 
 
 def _walk(shapes):
@@ -232,6 +234,33 @@ def _is_wide(ch):
     return unicodedata.east_asian_width(ch) in "WF" or ch in "▲▼"
 
 
+def _has_japanese_kana(text):
+    return any(
+        ("\u3041" <= ch <= "\u3096")
+        or ("\u309D" <= ch <= "\u309F")
+        or ("\u30A1" <= ch <= "\u30FA")
+        or ("\u30FD" <= ch <= "\u30FF")
+        or ("\u31F0" <= ch <= "\u31FF")
+        or ("\uFF66" <= ch <= "\uFF9F")
+        for ch in (text or "")
+    )
+
+
+def _needs_cjk_font(text):
+    return any(_is_wide(ch) or _has_japanese_kana(ch) for ch in (text or ""))
+
+
+def _spec_has_japanese_kana(spec):
+    for item in spec.get("slides", ()):
+        for text in (item.get("fills") or {}).values():
+            if _has_japanese_kana(str(text)):
+                return True
+    for text in (spec.get("chrome") or {}).values():
+        if _has_japanese_kana(str(text)):
+            return True
+    return False
+
+
 _metric = None
 
 
@@ -298,7 +327,7 @@ def _inherited_face(sh):
     return latin.get("typeface") if latin is not None else None
 
 
-def _cjk_font(rPr, inherited=None, weight=True):
+def _cjk_font(rPr, inherited=None, weight=True, cjk_font=None):
     # Google-Slides exports set the East Asian font to a Latin face (e.g. Inter), which has no
     # CJK glyphs. The ea slot only applies to CJK characters, so this never touches Latin text.
     ea = rPr.find(qn("a:ea"))
@@ -306,7 +335,7 @@ def _cjk_font(rPr, inherited=None, weight=True):
         ea = rPr.makeelement(qn("a:ea"), {})
         latin = rPr.find(qn("a:latin"))
         rPr.insert(list(rPr).index(latin) + 1 if latin is not None else len(rPr), ea)
-    ea.set("typeface", CJK_FONT)
+    ea.set("typeface", cjk_font or CJK_FONT)
     # Weight is often carried in the Latin family name ("Inter ExtraBold") with no b flag; CJK glyphs come
     # from the ea font at regular weight, so headings turn thin. Carry the weight over as bold.
     latin = rPr.find(qn("a:latin"))
@@ -348,7 +377,7 @@ def _own(rPr, txBody):
     return rPr
 
 
-def set_text(tf, text, emphasis=None, shape_filled=False, box=None):
+def set_text(tf, text, emphasis=None, shape_filled=False, box=None, ea_font=None):
     txBody = tf._txBody
     paras = txBody.findall(qn("a:p"))
     has_text = lambda r: (r.findtext(qn("a:t")) or "").strip()
@@ -362,9 +391,10 @@ def set_text(tf, text, emphasis=None, shape_filled=False, box=None):
         styles = [(paras[0].find(qn("a:pPr")) if paras else None, _own(_dominant(runs) or end, txBody))]
     base = _own(_dominant(runs), txBody) if runs else styles[0][1]
     accent = _accent_rPr(runs, base)
-    if any(_is_wide(ch) for ch in text.replace("**", "")):
+    if _needs_cjk_font(text.replace("**", "")):
+        target_ea = ea_font or (JP_CJK_FONT if _has_japanese_kana(text) else CJK_FONT)
         for st in [st for _, st in styles] + [accent]:
-            _cjk_font(st, (box or {}).get("face"))
+            _cjk_font(st, (box or {}).get("face"), cjk_font=target_ea)
 
     lines = text.split("\n")
     if emphasis in ("up", "down", "key"):
@@ -421,8 +451,10 @@ def _shape_filled(sh):
     return spPr is not None and spPr.find(qn("a:solidFill")) is not None
 
 
-def fill_slide(slide, fills, emphasis=None, remove=(), lines=None, sw=None):
+def fill_slide(slide, fills, emphasis=None, remove=(), lines=None, sw=None, ea_font=None):
     emphasis, lines = emphasis or {}, lines or {}
+    if ea_font is None and any(_has_japanese_kana(str(t)) for t in fills.values()):
+        ea_font = JP_CJK_FONT
     by_id = {str(sh.shape_id): sh for sh in _walk(slide.shapes)}
     for sid in remove:
         base, _, cell = str(sid).partition(":")
@@ -443,30 +475,44 @@ def fill_slide(slide, fills, emphasis=None, remove=(), lines=None, sw=None):
             r, c = (int(x) for x in cell[1:].split("c"))
             tc = sh.table.cell(r, c)
             box = dict(w=sh.table.columns[c].width, h=sh.table.rows[r].height, pt=_font_pt(tc.text_frame), lines=lines.get(sid))
-            set_text(tc.text_frame, text, emphasis.get(sid), True, box)
+            set_text(tc.text_frame, text, emphasis.get(sid), True, box, ea_font=ea_font)
         elif sh.has_text_frame:
             if sw and sh.width < sw and (sh.left < 0 or sh.left + sh.width > sw):
                 sh.left = min(max(sh.left, 0), sw - sh.width)  # a box hanging off the slide clips real text: pull it in
             box = dict(w=sh.width, h=sh.height, pt=_font_pt(sh.text_frame), lines=lines.get(sid), face=_inherited_face(sh))
-            set_text(sh.text_frame, text, emphasis.get(sid), _shape_filled(sh), box)
+            set_text(sh.text_frame, text, emphasis.get(sid), _shape_filled(sh), box, ea_font=ea_font)
 
 
 def build(template_path, spec, out_path):
     """spec = {"slides": [{"template": n, "fills": {id: text}, "emphasis": {id: up|down|key}, "remove": [id]}]}"""
+    deck_ea_font = JP_CJK_FONT if _spec_has_japanese_kana(spec) else None
     with _presentation(template_path) as prs:
         originals = list(prs.slides)
         old_ids = list(prs.slides._sldIdLst)
         for item in spec["slides"]:
             src = originals[int(item["template"]) - 1]
             s = clone_slide(prs, src)
-            fill_slide(s, item.get("fills", {}), item.get("emphasis"), item.get("remove", []), item.get("lines"), prs.slide_width)
+            fill_slide(
+                s,
+                item.get("fills", {}),
+                item.get("emphasis"),
+                item.get("remove", []),
+                item.get("lines"),
+                prs.slide_width,
+                ea_font=deck_ea_font,
+            )
         for sldId in old_ids:
             _drop_slide(prs, sldId)
         shapes = _chrome_shapes(prs)
         for cid, text in spec.get("chrome", {}).items():
             if cid in shapes:
                 sh = shapes[cid]
-                set_text(sh.text_frame, text, box=dict(w=sh.width, h=sh.height, pt=_font_pt(sh.text_frame), lines=1))
+                set_text(
+                    sh.text_frame,
+                    text,
+                    box=dict(w=sh.width, h=sh.height, pt=_font_pt(sh.text_frame), lines=1),
+                    ea_font=deck_ea_font,
+                )
         prs.save(out_path)
         return out_path
 
@@ -476,15 +522,32 @@ def _preview_copy(pptx_path, out_dir):
     font to a Latin face (Inter); PowerPoint falls back to a CJK font on screen, LibreOffice sometimes drops the
     text instead, so the preview (and the template profile built from it) would miss it."""
     with _presentation(pptx_path) as prs:
-        parts = [s.part for s in prs.slides] + [l.part for m in prs.slide_masters for l in m.slide_layouts]
+        parts = (
+            [s.part for s in prs.slides]
+            + [m.part for m in prs.slide_masters]
+            + [l.part for m in prs.slide_masters for l in m.slide_layouts]
+        )
+        content_els = [s.part._element for s in prs.slides] + [
+            sh._element for sh in _chrome_shapes(prs).values()
+        ]
+        has_jp = any(
+            _has_japanese_kana(r.findtext(qn("a:t")) or "")
+            for el in content_els
+            for r in el.iter(qn("a:r"))
+        ) or any(
+            (ea.get("typeface") or "").lower() == JP_CJK_FONT.lower()
+            for el in content_els
+            for ea in el.iter(qn("a:ea"))
+        )
+        target_ea = JP_CJK_FONT if has_jp else CJK_FONT
         for part in parts:
             for r in part._element.iter(qn("a:r")):
-                if any(_is_wide(ch) for ch in r.findtext(qn("a:t")) or ""):
+                if _needs_cjk_font(r.findtext(qn("a:t")) or ""):
                     rPr = r.find(qn("a:rPr"))
                     if rPr is None:
                         rPr = r.makeelement(qn("a:rPr"), {})
                         r.insert(0, rPr)
-                    _cjk_font(rPr, weight=False)  # as PowerPoint shows it: the font fallback, no added weight
+                    _cjk_font(rPr, weight=False, cjk_font=target_ea)  # as PowerPoint shows it: the font fallback, no added weight
         out = os.path.join(out_dir, os.path.basename(pptx_path))
         prs.save(out)
         return out
@@ -494,12 +557,19 @@ def _preview_substitutes(pptx_path):
     """{CJK typeface as the deck spells it: installed CJK sans}. Previews only.
     ponytail: Latin faces must be installed for exact previews (LibreOffice's fallback for a missing face is
     nondeterministic, sans one run, serif the next); mapping them by name broke CJK rendering, so don't."""
-    faces = {CJK_FONT}
+    faces = {CJK_FONT, JP_CJK_FONT}
     with zipfile.ZipFile(pptx_path) as z:
         for name in z.namelist():
             if name.endswith(".xml") and name.startswith("ppt/"):
                 faces |= {el.get("typeface") or "" for el in etree.fromstring(z.read(name)).iter(qn("a:ea"))}
-    return {f: PREVIEW_CJK_FONT for f in faces if f.lower() == CJK_FONT.lower()}
+    subs = {}
+    for f in faces:
+        low = f.lower()
+        if low == JP_CJK_FONT.lower():
+            subs[f] = PREVIEW_JP_FONT
+        elif low == CJK_FONT.lower():
+            subs[f] = PREVIEW_CJK_FONT
+    return subs
 
 
 # ---------- rendering ----------

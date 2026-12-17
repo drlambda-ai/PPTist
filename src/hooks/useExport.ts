@@ -7,6 +7,7 @@ import { toPng, toJpeg } from 'html-to-image'
 import { useSlidesStore } from '@/store'
 import type { PPTElementOutline, PPTElementShadow, PPTElementLink, Slide } from '@/types/slides'
 import { getElementRange, getLineElementPath, getTableSubThemeColor } from '@/utils/element'
+import { DEFAULT_JP_FONT_FACE, resolveExportDefaultFontFace } from '@/utils/exportFont'
 import { type AST, toAST } from '@/utils/htmlParser'
 import { type SvgPoints, toPoints } from '@/utils/svgPathParser'
 import { encrypt } from '@/utils/crypto'
@@ -626,6 +627,8 @@ export default () => {
     await yieldToPaint()
     const pptx = new pptxgen()
     try {
+      const defaultFontFace = resolveExportDefaultFontFace(_slides)
+      const isJapaneseDeck = defaultFontFace === DEFAULT_JP_FONT_FACE
       setPPTXLayout(pptx)
 
     if (masterOverwrite) {
@@ -695,7 +698,7 @@ export default () => {
             w: el.width / ratioPx2Inch.value,
             h: el.height / ratioPx2Inch.value,
             fontSize: defaultFontSize / ratioPx2Pt.value,
-            fontFace: '微软雅黑',
+            fontFace: defaultFontFace,
             color: '#000000',
             valign: el.vAlign || 'top',
             margin: [inset[3], inset[1], inset[2], inset[0]].map(item => item / ratioPx2Pt.value) as [number, number, number, number],
@@ -847,7 +850,7 @@ export default () => {
               w: el.width / ratioPx2Inch.value,
               h: el.height / ratioPx2Inch.value,
               fontSize: defaultFontSize / ratioPx2Pt.value,
-              fontFace: '微软雅黑',
+              fontFace: defaultFontFace,
               color: '#000000',
               paraSpaceBefore: 5 / ratioPx2Pt.value,
               margin: [inset[3], inset[1], inset[2], inset[0]].map(item => item / ratioPx2Pt.value) as [number, number, number, number],
@@ -944,6 +947,10 @@ export default () => {
           const fontSize = 14 / ratioPx2Pt.value
           options.catAxisLabelFontSize = fontSize
           options.valAxisLabelFontSize = fontSize
+          if (isJapaneseDeck) {
+            options.catAxisLabelFontFace = defaultFontFace
+            options.valAxisLabelFontFace = defaultFontFace
+          }
           
           if (el.fill || el.outline) {
             const plotArea: pptxgen.IChartPropsFillLine = {}
@@ -964,6 +971,7 @@ export default () => {
             options.legendPos = 'b'
             options.legendColor = textColor
             options.legendFontSize = fontSize
+            if (isJapaneseDeck) options.legendFontFace = defaultFontFace
           }
 
           let type = pptx.ChartType.bar
@@ -1041,7 +1049,7 @@ export default () => {
                 underline: { style: cell.style?.underline ? 'sng' : 'none' },
                 align: cell.style?.align || 'left',
                 valign: 'middle',
-                fontFace: cell.style?.fontname || '微软雅黑',
+                fontFace: cell.style?.fontname || defaultFontFace,
                 fontSize: (cell.style?.fontsize ? parseInt(cell.style?.fontsize) : 14) / ratioPx2Pt.value,
               }
               let fillColor: FormatColor | null = null

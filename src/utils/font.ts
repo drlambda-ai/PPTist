@@ -52,6 +52,7 @@ export const loadGoogleFonts = (usedFonts: string[]) => {
   }
   const presetFontNames = new Set<string>()
   FONTS.forEach(font => {
+    if (font.webFont) return
     if (font.label) presetFontNames.add(font.label.toLowerCase())
     if (font.value) presetFontNames.add(font.value.toLowerCase())
   })

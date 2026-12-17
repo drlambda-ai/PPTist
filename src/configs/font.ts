@@ -1,5 +1,12 @@
 import { t } from '@/i18n'
-export const FONTS = [
+
+export interface FontOption {
+  label: string
+  value: string
+  webFont?: boolean
+}
+
+export const FONTS: FontOption[] = [
   { label: t('默认字体'), value: '' },
   { label: '思源黑体', value: 'SourceHanSans' },
   { label: '思源宋体', value: 'SourceHanSerif' },
@@ -12,6 +19,10 @@ export const FONTS = [
   { label: '阿里巴巴普惠体', value: 'AlibabaPuHuiTi' },
   { label: '得意黑', value: 'DeYiHei' },
   { label: 'MiSans', value: 'MiSans' },
+  { label: 'Yu Gothic', value: 'Yu Gothic' },
+  { label: 'Noto Sans JP', value: 'Noto Sans JP', webFont: true },
+  { label: 'Meiryo', value: 'Meiryo' },
+  { label: 'Hiragino Sans', value: 'Hiragino Sans' },
   { label: 'Source Serif 4', value: 'SourceSerif4' },
   { label: 'JetBrains Mono', value: 'JetBrainsMono' },
   { label: 'Literata', value: 'Literata' },
