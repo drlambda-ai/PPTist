@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: OpenAI Codex CLI
+Reviewed-At: 2026-12-17T19:53:33Z
+Fixed: prioritize IndexedDB snapshots over older beforeLastChange; detect theme-only background diffs; prevent repeated per-page undo from toggling; only set changed=true when per-page undo actually restored a slide; skip deck-wide renumber on per-page-undo-only turns.
