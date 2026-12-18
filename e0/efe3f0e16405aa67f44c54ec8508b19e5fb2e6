@@ -1,0 +1,3 @@
+Codex-Review: passed
+Reviewed-At: 2026-12-18T00:52:10Z
+Checked localized text, keyboard open and click close, aria-expanded, header width and locked download in embedded headless Chromium across 12 locales. No changes to chat, pricing or inference.
