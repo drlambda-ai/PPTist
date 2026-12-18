@@ -86,11 +86,20 @@
           <div class="arrow-btn" role="button" tabindex="0" :aria-label="t('幻灯片放映选项')" @keydown="activateOnKey"><i-icon-park-outline:down class="arrow" aria-hidden="true" /></div>
         </Popover>
       </div>
-      <div class="menu-item" role="button" tabindex="0" v-tooltip="t('AI 生成与修改（可上传公司模板和资料）')" :aria-label="t('AI 生成与修改（可上传公司模板和资料）')" @click="toggleTemplateDeckPanel()" @keydown="activateOnKey">
-        <!-- inside ChatSlide: its logo (served by ChatSlide, same origin); standalone: the AI mark -->
-        <img v-if="chatslide" class="brand" :src="CHATSLIDE_LOGO" alt="ChatSlide" />
+      <button
+        type="button"
+        class="menu-item assistant-toggle"
+        v-tooltip="t('AI 生成与修改（可上传公司模板和资料）')"
+        :aria-expanded="mainStore.showTemplateDeckPanel"
+        :aria-label="t('AI Assistant')"
+        @click="toggleTemplateDeckPanel()"
+      >
+        <template v-if="chatslide">
+          <img class="brand" :src="CHATSLIDE_LOGO" alt="" />
+          <span class="label">{{ t('AI Assistant') }}</span>
+        </template>
         <span v-else class="text ai">AI</span>
-      </div>
+      </button>
       <div class="menu-item" v-if="chatslide?.classic" @click="chatslide.classic()">
         <span class="label">{{ t('经典编辑器') }}</span>
       </div>
@@ -232,6 +241,16 @@ const handleGotoScripts = async () => {
   display: flex;
   justify-content: center;
   align-items: center;
+}
+.left, .title {
+  min-width: 0;
+}
+.assistant-toggle {
+  border: 0;
+  background: transparent;
+  color: $themeColor;
+  gap: 5px;
+  font-weight: 600;
 }
 .export-lock {
   position: absolute;
@@ -431,6 +450,7 @@ const handleGotoScripts = async () => {
   font-size: 13px;
 
   .title-input {
+    max-width: 100%;
     width: 200px;
     height: 100%;
     padding-left: 0;
