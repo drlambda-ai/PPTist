@@ -1,0 +1,6 @@
+Codex-Review: passed
+Reviewer: OpenAI Codex CLI
+Reviewed-At: 2026-12-18T11:10:05Z
+Fixed: exclude only 1-2 digit numeric badges via isDigits(t, 2) in stale-text check; check right neighbor only on the final slide of a multi-slide add_page batch; distribute deckFacts budget dynamically across all slides with neighbor priority.
+Declined-By: Antigravity
+Declined: adding a wants_pictures boolean to add_page schema — add_page never adds user-requested pictures (add_image handles those in free space, and pickAddPageLayoutSource already honors non-adjacent photo layouts and explicit layout_named=true); extra schema surface carries zero user gain.
