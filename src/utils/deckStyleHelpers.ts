@@ -622,13 +622,14 @@ export const pickAddPageLayoutSource = (
   layoutNamed: boolean,
   deps: AddPageLayoutDeps,
   prevOverride?: Slide,
+  checkNext = true,
 ): Slide | undefined => {
   const usable = (sl?: Slide): sl is Slide => !!sl && !deps.isFlat(sl) && slideTextElementCount(sl, deps) > 0
   const asked = slides[askedIdx]
   if (layoutNamed && usable(asked)) return asked
 
   const prev = prevOverride || (insertAt > 0 ? slides[insertAt - 1] : undefined)
-  const next = insertAt >= 0 && insertAt < slides.length ? slides[insertAt] : undefined
+  const next = checkNext && insertAt >= 0 && insertAt < slides.length ? slides[insertAt] : undefined
   const collidesWithNeighbor = (sl: Slide) => sameVisualLayout(sl, prev, deps) || sameVisualLayout(sl, next, deps)
 
   if (!prevOverride && usable(asked) && !collidesWithNeighbor(asked)) return asked

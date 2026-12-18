@@ -348,4 +348,11 @@ test('pickAddPageLayoutSource avoids cloning adjacent slides and photo-heavy tem
   // Duplicate geometry check: non-adjacent slide with identical layout to neighbor is skipped in favor of distinct layout
   const rowsClone = { ...rowsWithThreePics, id: 's2-dup' }
   assert.equal(pickAddPageLayoutSource([cover, rowsClone, threeCols, rowsWithThreePics], 4, 1, false, layoutDeps)?.id, 's3')
+
+  // Multi-slide batch between A and B on [cover, A, B]: only the final page checks the right neighbor B -> alternates [B, A]
+  const threeDeck = [cover, splitImg, threeCols]
+  const firstInBatch = pickAddPageLayoutSource(threeDeck, 2, 1, false, layoutDeps, undefined, false)
+  const secondInBatch = pickAddPageLayoutSource(threeDeck, 2, 1, false, layoutDeps, firstInBatch, true)
+  assert.equal(firstInBatch?.id, 's3')
+  assert.equal(secondInBatch?.id, 's2')
 })

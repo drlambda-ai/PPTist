@@ -2430,7 +2430,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const layoutDeps = { width: SW, height: SH, isFlat, isBackdrop, elText }
     const askedIdx = pos(idOf(args.layout_from || args.after))
     const layoutNamed = args.layout_named === true
-    const firstSource = pickAddPageLayoutSource(baseSlides, after, askedIdx, layoutNamed, layoutDeps)
+    const firstSource = pickAddPageLayoutSource(baseSlides, after, askedIdx, layoutNamed, layoutDeps, undefined, count === 1)
     if (s.mode === 'native' || !firstSource) {
       const topics = Array.isArray(args.topics) && args.topics.length > 1 ? ` One page per topic, in this order: ${args.topics.join('; ')}.` : ''
       // the generator writes up to 10 pages a call; each further call sees the pages already there (deck so far)
@@ -2459,7 +2459,22 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const fromFile = read.length ? `\nThe user's file this page comes from (take the part this page is about, in its own words):\n${read.map(d => `<file name="${d.name.split('').filter(ch => !'"<>'.includes(ch)).join('')}">\n${fence(d.text.slice(0, Math.floor(40000 / read.length)))}\n</file>`).join('\n')}` : ''
     // Pass existing deck text so a new conclusion/comparison/summary slide built from a different slide's layout still
     // sees the facts from other slides instead of refusing with NoChange (replays of bt-2836221, 2026-12-18).
-    const deckSummary = deckLines().map((x, idx) => (x.trim() ? `${idx + 1}. ${x.slice(0, 500)}` : '')).filter(Boolean).join('\n').slice(0, 6000)
+    // Distribute budget dynamically across all slides (giving extra detail to insertion neighbors) so later slides on
+    // long decks are never silently truncated.
+    const allDeckLines = deckLines()
+    const nonEmptyCount = allDeckLines.filter(x => x.trim()).length || 1
+    const basePerSlide = Math.max(120, Math.min(450, Math.floor(5400 / nonEmptyCount)))
+    const deckSummary = allDeckLines
+      .map((x, idx) => {
+        const trimmed = x.trim()
+        if (!trimmed) return ''
+        const isNeighbor = idx === after - 1 || idx === after
+        const limit = isNeighbor ? Math.max(basePerSlide, 500) : basePerSlide
+        return `${idx + 1}. ${trimmed.slice(0, limit)}`
+      })
+      .filter(Boolean)
+      .join('\n')
+      .slice(0, 7000)
     const deckFacts = deckSummary
       ? `\nOther slides already in this deck (factual reference only — use these facts if this new slide compares, summarizes, or builds on earlier slides; never repeat an existing slide wholesale):\n${fence(deckSummary)}`
       : ''
@@ -2468,9 +2483,10 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     let k = 0
     for (; k < count; k++) {
       busy.value = t('Writing page {p0} of {p1}…', { p0: k + 1, p1: count })
+      const isLastInBatch = k === count - 1
       const pageSource = k === 0
         ? firstSource
-        : (pickAddPageLayoutSource(baseSlides, after, askedIdx, layoutNamed, layoutDeps, prevSource) || firstSource)
+        : (pickAddPageLayoutSource(baseSlides, after, askedIdx, layoutNamed, layoutDeps, prevSource, isLastInBatch) || firstSource)
       prevSource = pageSource
       const list = [...slides.value]
       const page = cloneSlide(pageSource)
@@ -2503,8 +2519,8 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       const at = pos(page.id)
       if (at < 0) break
       // a line left exactly as on the copied page (the small header "Key Takeaway: Match Platform to Your Goal" stayed
-      // on a new TikTok page): one more pass names those lines (ignore 1-2 char layout number badges like "1", "2", "3")
-      const copied = new Set(pageSource.elements.map(elText).filter(t => t && t.length > 2))
+      // on a new TikTok page): one more pass names those lines (exclude only 1-2 digit layout number badges like "1", "2")
+      const copied = new Set(pageSource.elements.map(elText).filter(t => t && !isDigits(t, 2)))
       const stale = slides.value[at].elements.map(elText).filter(t => t && copied.has(t))
       if (stale.length) await editSlide(at, `These lines are still the text of the page this one was copied from; rewrite each for THIS page's topic (${own1 || args.instruction}), same length and style: ${stale.map(t => `"${t.slice(0, 120)}"`).join('; ')}`).catch(() => undefined)
       if (pos(page.id) < 0) break
