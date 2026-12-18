@@ -178,7 +178,7 @@ import useSlideTheme from '@/hooks/useSlideTheme'
 import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
 import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, stripScriptCueLines, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
-import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, fixSlideThemeContrast, matchesTextScope, pickDominantFont, planVariedLayoutHints, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
+import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, fixSlideThemeContrast, matchesTextScope, pickAddPageLayoutSource, pickDominantFont, planVariedLayoutHints, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
 import { applyBrandKitToDeck, buildNativeVectorDeck, resolveBrandKitFonts, type BrandKitConfig } from '@/utils/nativeVectorDeck'
 import { loadGoogleFonts } from '@/utils/font'
 import { fileLook } from '@/utils/fileLook'
@@ -2422,12 +2422,16 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const capped = (args.count || 1) > 30 ? (t(' ({p0} is the most per request; ask again for more)', { p0: 30 })) : ''
     const n0 = slides.value.length
     // a layout to copy needs text boxes: a page that is one flat picture (an imported PDF) or empty has none, and its
-    // copy came back "not changed" and stayed in the deck as a duplicate (three users, 2026-11-14/15). Another page
-    // with text lends its layout; a deck without one gets generated pages
-    const usable = (x?: Slide) => !!x && !isFlat(x) && x.elements.some((e: any) => elText(e))
-    const asked = slides.value[pos(idOf(args.layout_from || args.after))]
-    const source = usable(asked) ? asked : slides.value.find(usable)
-    if (s.mode === 'native' || !source) {
+    // copy came back "not changed" and stayed in the deck as a duplicate (three users, 2026-11-14/15). Also avoid
+    // cloning the immediately adjacent slide (after / after+1) when another content slide exists so back-to-back slides
+    // are not visual twins and do not inherit unneeded photo slots (prod uksixap-kzrbxxdov, 2026-12-18).
+    const baseSlides = [...slides.value]
+    const { width: SW, height: SH } = slideSize()
+    const layoutDeps = { width: SW, height: SH, isFlat, isBackdrop, elText }
+    const askedIdx = pos(idOf(args.layout_from || args.after))
+    const layoutNamed = args.layout_named === true
+    const firstSource = pickAddPageLayoutSource(baseSlides, after, askedIdx, layoutNamed, layoutDeps)
+    if (s.mode === 'native' || !firstSource) {
       const topics = Array.isArray(args.topics) && args.topics.length > 1 ? ` One page per topic, in this order: ${args.topics.join('; ')}.` : ''
       // the generator writes up to 10 pages a call; each further call sees the pages already there (deck so far)
       for (let made = 0; made < count; made += 10) {
@@ -2453,12 +2457,23 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     // "use the document's remaining content", a page answered that no script was attached (replay, 2026-11-23)
     const read = args.from_users_file ? s.docs.filter(d => readThisTurn.has(d.name) && d.text.trim()) : []
     const fromFile = read.length ? `\nThe user's file this page comes from (take the part this page is about, in its own words):\n${read.map(d => `<file name="${d.name.split('').filter(ch => !'"<>'.includes(ch)).join('')}">\n${fence(d.text.slice(0, Math.floor(40000 / read.length)))}\n</file>`).join('\n')}` : ''
+    // Pass existing deck text so a new conclusion/comparison/summary slide built from a different slide's layout still
+    // sees the facts from other slides instead of refusing with NoChange (replays of bt-2836221, 2026-12-18).
+    const deckSummary = deckLines().map((x, idx) => (x.trim() ? `${idx + 1}. ${x.slice(0, 500)}` : '')).filter(Boolean).join('\n').slice(0, 6000)
+    const deckFacts = deckSummary
+      ? `\nOther slides already in this deck (factual reference only — use these facts if this new slide compares, summarizes, or builds on earlier slides; never repeat an existing slide wholesale):\n${fence(deckSummary)}`
+      : ''
     const written: string[] = [] // titles of the pages written in this step
+    let prevSource: Slide | undefined
     let k = 0
     for (; k < count; k++) {
       busy.value = t('Writing page {p0} of {p1}…', { p0: k + 1, p1: count })
+      const pageSource = k === 0
+        ? firstSource
+        : (pickAddPageLayoutSource(baseSlides, after, askedIdx, layoutNamed, layoutDeps, prevSource) || firstSource)
+      prevSource = pageSource
       const list = [...slides.value]
-      const page = cloneSlide(source)
+      const page = cloneSlide(pageSource)
       list.splice(after + k, 0, page)
       slidesStore.setSlides(list)
       // each new page from its own topic: with one shared instruction "TikTok and Reddit" became two TikTok pages
@@ -2468,7 +2483,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       const before = written.length && !own1 ? ` The pages before it in this batch are: ${written.map(x => `"${x}"`).join(', ')}; this page takes the next part, never one of those again.` : ''
       // the deck's own language, read from its slides and the user's words: the router named German for an English
       // deck and an English request, and 12 German pages came out (e2e, 2026-11-16)
-      const write = `This is NEW page ${k + 1} of ${count} on: ${topic}.${before} The page is a copy of another slide, made only to lend its layout: its present text belongs to that slide and is all replaced with this page's own content (no repeats across pages). Keep the layout and styling. Write all its text in ${deckLanguage(said)}.${own}${fromFile}${covered.length ? `\nThe deck's other pages already hold these parts of the file, so this page never takes one of them: ${covered.map(x => `"${x.slice(0, 160)}"`).join('; ')}` : ''}`
+      const write = `This is NEW page ${k + 1} of ${count} on: ${topic}.${before} The page is a copy of another slide, made only to lend its layout: its present text belongs to that slide and is all replaced with this page's own content (no repeats across pages). Keep the layout and styling. Write all its text in ${deckLanguage(said)}.${own}${fromFile}${deckFacts}${covered.length ? `\nThe deck's other pages already hold these parts of the file, so this page never takes one of them: ${covered.map(x => `"${x.slice(0, 160)}"`).join('; ')}` : ''}`
       const advanced = !!args.hard && !!(chatslide?.canUseAdvanced?.() ?? (window as any).__evalAdvanced)
       try {
         // "this page contains unrelated coffee text, so I left it unchanged" (page 6 of 12, e2e 2026-11-16): once more, plainly
@@ -2488,16 +2503,15 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       const at = pos(page.id)
       if (at < 0) break
       // a line left exactly as on the copied page (the small header "Key Takeaway: Match Platform to Your Goal" stayed
-      // on a new TikTok page): one more pass names those lines
-      const copied = new Set(source.elements.map(elText).filter(Boolean))
+      // on a new TikTok page): one more pass names those lines (ignore 1-2 char layout number badges like "1", "2", "3")
+      const copied = new Set(pageSource.elements.map(elText).filter(t => t && t.length > 2))
       const stale = slides.value[at].elements.map(elText).filter(t => t && copied.has(t))
       if (stale.length) await editSlide(at, `These lines are still the text of the page this one was copied from; rewrite each for THIS page's topic (${own1 || args.instruction}), same length and style: ${stale.map(t => `"${t.slice(0, 120)}"`).join('; ')}`).catch(() => undefined)
       if (pos(page.id) < 0) break
       written.push(titleAt(pos(page.id)))
       // pictures still the copied page's (a new "coffee prices" page kept slide 2's barista photos, 2026-11-11): a stock
       // photo for this page's topic in the same frame, so the layout stays and nothing repeats
-      const copiedPics = new Set(source.elements.filter((e: any) => e.type === 'image' && !isBackdrop(e)).map((e: any) => e.src))
-      const { width: SW, height: SH } = slideSize()
+      const copiedPics = new Set(pageSource.elements.filter((e: any) => e.type === 'image' && !isBackdrop(e)).map((e: any) => e.src))
       for (const [n, e] of pictures(slides.value[pos(page.id)]).entries()) {
         if (isBackdrop(e) || !copiedPics.has(e.src) || e.width * e.height < 0.02 * SW * SH) continue // keep backdrops and logos
         await changeImage(text, page.id, n + 1, String(own1 || written[k] || args.instruction).slice(0, 80), 'photo').catch(() => undefined)
@@ -3324,7 +3338,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     if (sources.length) args = { ...args, whole_deck_option: '', instruction: `${args.instruction}\n\n${(full.length <= 12000 ? full : sourceText(3)).slice(0, 12000)}` }
     // a named page is not a whole-deck question: the offer also ends the turn, which cut off "and insert pictures"
     // after "slide 5: <text>" (2026-11-11)
-    if (args.new_content && !args.page_named) return runCall(text, 'add_page', { instruction: args.instruction, count: 1, after: slideIndex.value + 1, layout_from: slideIndex.value + 1, after_named: false, message_new_pages: 1, topics: [], hard: args.hard }, ids)
+    if (args.new_content && !args.page_named) return runCall(text, 'add_page', { instruction: args.instruction, count: 1, after: slideIndex.value + 1, layout_from: slideIndex.value + 1, layout_named: false, after_named: false, message_new_pages: 1, topics: [], hard: args.hard }, ids)
     // the router's page, always: replacing it with the page on screen when page_named was false sent "change slide 2"
     // to page 8 (2026-11-13), and earlier pages 1-4 all onto page 1
     const i = pos(idOf(args.index))
@@ -3956,7 +3970,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     if (same.length) unchangedSaid.set(lines[lines.length - 1], same.map(p => ids0[p - 1]).filter(id => !editedThisTurn.has(id)))
     if (failed.length) lines.push(t(' Page(s) {p0} failed.', { p0: failed.join(', ') }, listed(failed)).trim())
     // the deck grows with each new page: its page numbers are read from it now
-    for (const x of past) lines.push(await runCall(text, 'add_page', { instruction: `Exactly this text, as written, every sentence, nothing added:\n${x.text}`, count: 1, after: slides.value.length, layout_from: slides.value.length, after_named: true, message_new_pages: past.length, topics: [], hard: false, language: '', from_users_file: false }, slides.value.map(sl => sl.id)))
+    for (const x of past) lines.push(await runCall(text, 'add_page', { instruction: `Exactly this text, as written, every sentence, nothing added:\n${x.text}`, count: 1, after: slides.value.length, layout_from: slides.value.length, layout_named: false, after_named: true, message_new_pages: past.length, topics: [], hard: false, language: '', from_users_file: false }, slides.value.map(sl => sl.id)))
     await fitQueue
     // "1 пункт 1 слайд" with a six-point plan on a 10-page deck: the plan went on pages 1-7 and pages 8-10 kept the old
     // duplicates (replay of 2026-11-25's real turn, 1 of 3 API runs). The pages after their last part are offered for

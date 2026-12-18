@@ -565,6 +565,100 @@ export const planVariedLayoutHints = (
   })
 }
 
+export interface AddPageLayoutDeps {
+  width: number
+  height: number
+  isFlat: (sl: Slide) => boolean
+  isBackdrop: (el: any) => boolean
+  elText: (el: any) => string
+}
+
+const slideContentImageCount = (slide: Slide, deps: AddPageLayoutDeps): number =>
+  ((slide?.elements || []) as any[]).filter((e: any) => e?.type === 'image' && !deps.isBackdrop(e)).length
+
+const slideTextElementCount = (slide: Slide, deps: AddPageLayoutDeps): number =>
+  ((slide?.elements || []) as any[]).filter((e: any) => !!deps.elText(e)).length
+
+const coarseGeometrySignature = (slide: Slide, deps: AddPageLayoutDeps): string => {
+  const els = (slide?.elements || []) as any[]
+  const cards = els
+    .filter((e: any) =>
+      e?.type === 'shape'
+      && !deps.elText(e)
+      && isVisibleColor(e.fill, 0.2)
+      && Number(e.width || 0) >= 120
+      && Number(e.height || 0) >= 60
+      && !isFullSlideLayer(e, deps.width, deps.height))
+    .map((e: any) => `c:${Math.round(Number(e.left || 0) / 40)},${Math.round(Number(e.top || 0) / 40)},${Math.round(Number(e.width || 0) / 40)},${Math.round(Number(e.height || 0) / 40)}`)
+    .sort()
+  const imgs = els
+    .filter((e: any) => e?.type === 'image' && !deps.isBackdrop(e))
+    .map((e: any) => `i:${Math.round(Number(e.left || 0) / 40)},${Math.round(Number(e.top || 0) / 40)},${Math.round(Number(e.width || 0) / 40)},${Math.round(Number(e.height || 0) / 40)}`)
+    .sort()
+  if (cards.length < 2 && imgs.length === 0) return ''
+  return `${cards.join('|')}#${imgs.join('|')}`
+}
+
+const sameVisualLayout = (a: Slide | undefined, b: Slide | undefined, deps: AddPageLayoutDeps): boolean => {
+  if (!a || !b) return false
+  if (a.id && b.id && a.id === b.id) return true
+  const famA = describeSlideLayoutStructure(a, deps.width, deps.height)
+  const famB = describeSlideLayoutStructure(b, deps.width, deps.height)
+  if (famA && famB && famA === famB) return true
+  const sigA = coarseGeometrySignature(a, deps)
+  const sigB = coarseGeometrySignature(b, deps)
+  return !!sigA && sigA === sigB
+}
+
+/**
+ * Pick an existing slide whose layout add_page should clone so newly added slides do not become
+ * back-to-back visual twins of their immediate neighbors (and avoid inheriting unneeded photo slots).
+ * Respects `layoutNamed` when the user explicitly chose a source slide or cover/divider layout.
+ */
+export const pickAddPageLayoutSource = (
+  slides: Slide[],
+  insertAt: number,
+  askedIdx: number,
+  layoutNamed: boolean,
+  deps: AddPageLayoutDeps,
+  prevOverride?: Slide,
+): Slide | undefined => {
+  const usable = (sl?: Slide): sl is Slide => !!sl && !deps.isFlat(sl) && slideTextElementCount(sl, deps) > 0
+  const asked = slides[askedIdx]
+  if (layoutNamed && usable(asked)) return asked
+
+  const prev = prevOverride || (insertAt > 0 ? slides[insertAt - 1] : undefined)
+  const next = insertAt >= 0 && insertAt < slides.length ? slides[insertAt] : undefined
+  const collidesWithNeighbor = (sl: Slide) => sameVisualLayout(sl, prev, deps) || sameVisualLayout(sl, next, deps)
+
+  if (!prevOverride && usable(asked) && !collidesWithNeighbor(asked)) return asked
+
+  const askedTexts = usable(asked) ? slideTextElementCount(asked, deps) : 2
+  const candidates = slides
+    .map((sl, idx) => ({ sl, idx }))
+    .filter(({ sl, idx }) => {
+      if (!usable(sl) || idx === 0) return false
+      if (askedTexts >= 2 && slideTextElementCount(sl, deps) < 2) return false
+      return !collidesWithNeighbor(sl)
+    })
+    .sort((a, b) =>
+      slideContentImageCount(a.sl, deps) - slideContentImageCount(b.sl, deps)
+      || Math.abs(a.idx - insertAt) - Math.abs(b.idx - insertAt),
+    )
+  if (candidates.length) return candidates[0].sl
+
+  const relaxed = slides
+    .map((sl, idx) => ({ sl, idx }))
+    .filter(({ sl, idx }) => usable(sl) && idx > 0 && !collidesWithNeighbor(sl))
+    .sort((a, b) =>
+      slideContentImageCount(a.sl, deps) - slideContentImageCount(b.sl, deps)
+      || Math.abs(a.idx - insertAt) - Math.abs(b.idx - insertAt),
+    )
+  if (relaxed.length) return relaxed[0].sl
+
+  return usable(asked) ? asked : slides.find(usable)
+}
+
 /** Build the updated `background` and `elements` for a target slide matching `src`'s look. */
 export const applyCopiedPageStyle = (src: Slide, target: Slide, deps: StyleHelperDeps) => {
   const style = extractSourcePageStyle(src, deps)

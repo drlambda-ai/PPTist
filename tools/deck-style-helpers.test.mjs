@@ -274,3 +274,78 @@ test('applyCopiedPageStyle recolors small decorative accent stripes alongside ca
   assert.equal(res.elements.find(e => e.id === 't-stripe')?.fill, '#f9974c')
   assert.doesNotMatch(res.elements.find(e => e.id === 't-body')?.content || '', /#4472C4/i)
 })
+
+test('pickAddPageLayoutSource avoids cloning adjacent slides and photo-heavy templates while respecting explicit choices', () => {
+  const { pickAddPageLayoutSource } = loadTsModule('src/utils/deckStyleHelpers.ts')
+  const layoutDeps = {
+    width: 960,
+    height: 540,
+    isFlat: (sl) => !!sl._flat,
+    isBackdrop: deps.isBackdrop,
+    elText: deps.elText,
+  }
+  const cover = {
+    id: 's1',
+    elements: [
+      { id: 'c-bg', type: 'shape', left: 148, top: 175, width: 700, height: 200, fill: '#1E293B' },
+      { id: 'c-t', type: 'shape', left: 155, top: 203, width: 711, height: 123, fill: '', text: { content: '<p>Cover Title</p>' } },
+    ],
+  }
+  const splitImg = {
+    id: 's2',
+    elements: [
+      { id: 's2-t', type: 'shape', left: 76, top: 65, width: 727, height: 69, fill: '', text: { content: '<p>Split slide</p>' } },
+      { id: 's2-b1', type: 'shape', left: 548, top: 145, width: 319, height: 119, fill: '', text: { content: '<p>Item 1</p>' } },
+      { id: 's2-b2', type: 'shape', left: 548, top: 269, width: 319, height: 115, fill: '', text: { content: '<p>Item 2</p>' } },
+      { id: 's2-i', type: 'image', left: 37, top: 142, width: 326, height: 326, src: 'https://example.com/a.jpg' },
+    ],
+  }
+  const threeCols = {
+    id: 's3',
+    elements: [
+      { id: 's3-c1', type: 'shape', left: 50, top: 185, width: 260, height: 355, fill: '#1E293B' },
+      { id: 's3-c2', type: 'shape', left: 350, top: 185, width: 260, height: 355, fill: '#1E293B' },
+      { id: 's3-c3', type: 'shape', left: 650, top: 185, width: 260, height: 355, fill: '#1E293B' },
+      { id: 's3-t', type: 'shape', left: 71, top: 75, width: 727, height: 76, fill: '', text: { content: '<p>Columns</p>' } },
+      { id: 's3-b1', type: 'shape', left: 57, top: 309, width: 245, height: 151, fill: '', text: { content: '<p>Col 1</p>' } },
+      { id: 's3-b2', type: 'shape', left: 357, top: 309, width: 245, height: 169, fill: '', text: { content: '<p>Col 2</p>' } },
+    ],
+  }
+  const rowsWithThreePics = {
+    id: 's4',
+    elements: [
+      { id: 's4-r1', type: 'shape', left: 30, top: 122, width: 540, height: 119, fill: '#1E293B' },
+      { id: 's4-r2', type: 'shape', left: 30, top: 254, width: 540, height: 119, fill: '#1E293B' },
+      { id: 's4-r3', type: 'shape', left: 30, top: 386, width: 540, height: 119, fill: '#1E293B' },
+      { id: 's4-t', type: 'shape', left: 30, top: 24, width: 540, height: 76, fill: '', text: { content: '<p>Comparison</p>' } },
+      { id: 's4-b1', type: 'shape', left: 46, top: 183, width: 508, height: 65, fill: '', text: { content: '<p>Row 1</p>' } },
+      { id: 's4-i1', type: 'image', left: 600, top: 133, width: 160, height: 120, src: 'https://example.com/1.jpg' },
+      { id: 's4-i2', type: 'image', left: 600, top: 264, width: 160, height: 108, src: 'https://example.com/2.jpg' },
+      { id: 's4-i3', type: 'image', left: 592, top: 386, width: 160, height: 94, src: 'https://example.com/3.jpg' },
+    ],
+  }
+  const deck = [cover, splitImg, threeCols, rowsWithThreePics]
+
+  // Appending after s4 with layout_from=s4 (unnamed): picks s3 (non-adjacent, 0 content images) instead of cloning s4
+  assert.equal(pickAddPageLayoutSource(deck, 4, 3, false, layoutDeps)?.id, 's3')
+
+  // Inserting between s3 and s4: avoids both s3 and s4, picking s2
+  assert.equal(pickAddPageLayoutSource(deck, 3, 3, false, layoutDeps)?.id, 's2')
+  assert.equal(pickAddPageLayoutSource(deck, 3, 2, false, layoutDeps)?.id, 's2')
+
+  // Multi-slide batch after s4: second page receives prevOverride=s3 and rotates away from s3 to s2
+  assert.equal(pickAddPageLayoutSource(deck, 4, 3, false, layoutDeps, threeCols)?.id, 's2')
+
+  // Explicit layoutNamed=true respects the requested slide even when adjacent
+  assert.equal(pickAddPageLayoutSource(deck, 4, 3, true, layoutDeps)?.id, 's4')
+
+  // Thank-you slide at the end copying cover (non-adjacent): keeps cover even when layoutNamed=false
+  assert.equal(pickAddPageLayoutSource(deck, 4, 0, false, layoutDeps)?.id, 's1')
+
+  // Two-slide deck (cover + 1 content slide): falls back to the content slide rather than degrading to cover
+  assert.equal(pickAddPageLayoutSource([cover, threeCols], 2, 1, false, layoutDeps)?.id, 's3')
+
+  // Duplicate geometry check: non-adjacent slide with identical layout to neighbor is skipped in favor of distinct layout
+  const rowsClone = { ...rowsWithThreePics, id: 's2-dup' }
+  assert.equal(pickAddPageLayoutSource([cover, rowsClone, threeCols, rowsWithThreePics], 4, 1, false, layoutDeps)?.id, 's3')
+})
