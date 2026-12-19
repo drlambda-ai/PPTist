@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: Antigravity research subagent
+Reviewed-At: 2026-12-19T10:23:46Z
+Fixed: tightened ExportPPTX inline anchor regression test slice to start at <a; routed TemplateDeckPanel chat PDF/image-zip downloads through host.downloadBlob/triggerBlobDownload instead of file-saver
