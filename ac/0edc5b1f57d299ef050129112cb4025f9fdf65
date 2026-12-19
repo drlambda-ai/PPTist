@@ -1,0 +1,6 @@
+Codex-Review: passed
+Reviewer: OpenAI Codex CLI
+Reviewed-At: 2026-12-19T11:06:06Z
+Fixed: ref-counted aiBusyCount in mainStore (beginAiBusy/endAiBusy, released only in run() finally); increment landed on every_page retry success; cap maxClearBoxWidth against already-overlapping right neighbors; normalize flat/nested shape-text keys in mergePatchChanges; compute changedNow via changedThisStepPages; run both shrinkOntoText and clearBandCollisions on overlap NoChange; align clearBandCollisions font floor to 11px; check tinycolor alpha and element opacity in hasVisibleBandFill; allow short CJK labels in findBandTextCollisions; scope flat-slide answer_question guidance to text edits.
+Declined-By: Antigravity
+Declined: returning false from clearBandCollisions when partial width/font progress leaves residual spill after 5 rounds — returning false on the NoChange path would throw 'Page N was not changed' after mutating slidesStore, breaking the invariant that NoChange never fires when the slide visibly changed.
