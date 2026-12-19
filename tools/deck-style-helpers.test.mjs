@@ -364,6 +364,10 @@ test('mergePatchChanges merges duplicate element ids instead of clobbering earli
     { id: 'g3ffAS3yQ3', height: 95, top: 215 },
     { id: 'box2', text: { content: '<p>Hi</p>', defaultColor: '#111' } },
     { id: 'box2', text: { align: 'top' }, width: 260 },
+    { id: 'box3', content: '<p>Old flat</p>' },
+    { id: 'box3', text: { content: '<p>New nested</p>' } },
+    { id: 'box4', text: { content: '<p>Old nested</p>', align: 'top' } },
+    { id: 'box4', content: '<p>New flat</p>' },
   ])
   assert.equal(merged.g3ffAS3yQ3.content, '<p><span style="font-size: 12px;">Text</span></p>')
   assert.equal(merged.g3ffAS3yQ3.lineHeight, 1.35)
@@ -371,25 +375,33 @@ test('mergePatchChanges merges duplicate element ids instead of clobbering earli
   assert.equal(merged.g3ffAS3yQ3.top, 215)
   assert.deepEqual(merged.box2.text, { content: '<p>Hi</p>', defaultColor: '#111', align: 'top' })
   assert.equal(merged.box2.width, 260)
+  assert.equal(merged.box3.content, undefined)
+  assert.equal(merged.box3.text.content, '<p>New nested</p>')
+  assert.equal(merged.box4.content, '<p>New flat</p>')
+  assert.deepEqual(merged.box4.text, { align: 'top' })
 })
 
 test('findBandTextCollisions detects text boxes spilling onto a colored bottom band while ignoring containing panels', () => {
   const { findBandTextCollisions } = loadTsModule('src/utils/deckStyleHelpers.ts')
   const elements = [
     { id: 'pinkBand', type: 'shape', left: 0, top: 340, width: 960, height: 200, fill: 'rgb(217, 138, 168)', text: { content: '' } },
+    { id: 'invisibleBand', type: 'shape', left: 0, top: 260, width: 960, height: 80, fill: '#ffffff00', text: { content: '' } },
+    { id: 'zeroOpacityBand', type: 'shape', left: 0, top: 260, width: 960, height: 80, fill: '#ff0000', opacity: 0, text: { content: '' } },
     { id: 'cardPanel', type: 'shape', left: 50, top: 80, width: 260, height: 120, fill: '#E2E8F0', text: { content: '' } },
     { id: 'cardText', type: 'shape', left: 62, top: 96, width: 236, height: 80, fill: '', text: { content: '<p>Inside card</p>', align: 'top' } },
     { id: 'col1', type: 'shape', left: 55, top: 230, width: 232, height: 105, fill: '', text: { content: '<p>Col 1 body</p>', align: 'top' } },
     { id: 'col2', type: 'shape', left: 355, top: 241, width: 232, height: 105, fill: '', text: { content: '<p>Col 2 body spilling</p>', align: 'top' } },
     { id: 'col3', type: 'shape', left: 655, top: 230, width: 232, height: 105, fill: '', text: { content: '<p>Col 3 body spilling</p>', align: 'top' } },
+    { id: 'cjkShort', type: 'shape', left: 655, top: 318, width: 120, height: 30, fill: '', text: { content: '<p>总结</p>', align: 'top' } },
   ]
   const measured = new Map([
     ['col1', 100],
     ['col2', 135],
     ['col3', 124],
+    ['cjkShort', 30],
   ])
   const hits = findBandTextCollisions(elements, 960, 540, measured, deps.elText)
-  assert.deepEqual(hits.map(h => h.elId), ['col2', 'col3'])
+  assert.deepEqual(hits.map(h => h.elId), ['col2', 'col3', 'cjkShort'])
   assert.equal(hits[0].bandId, 'pinkBand')
   assert.equal(hits[0].bandTop, 340)
   assert.equal(hits[0].textBottom, 376)
@@ -408,6 +420,12 @@ test('maxClearBoxWidth expands up to neighboring column minus gap while ignoring
   assert.equal(maxClearBoxWidth(elements[1], elements, 960, 540, deps.elText), 284)
   assert.equal(maxClearBoxWidth(elements[2], elements, 960, 540, deps.elText), 284)
   assert.equal(maxClearBoxWidth(elements[3], elements, 960, 540, deps.elText), 289)
+  // Already overlapping neighbor by 10px: must NOT widen across neighbor
+  const overlapping = [
+    { id: 'a', type: 'shape', left: 50, top: 200, width: 260, height: 100, fill: '', text: { content: '<p>A</p>' } },
+    { id: 'b', type: 'shape', left: 300, top: 200, width: 200, height: 100, fill: '', text: { content: '<p>B</p>' } },
+  ]
+  assert.equal(maxClearBoxWidth(overlapping[0], overlapping, 960, 540, deps.elText), 260)
 })
 
 test('filterActuallyChangedPages drops slides whose live state matches pre-step snapshot', () => {
@@ -426,5 +444,10 @@ test('filterActuallyChangedPages drops slides whose live state matches pre-step 
   ])
   const res = filterActuallyChangedPages(['s1', 's2', 's3', 's4'], pre, [s1, s2, s3After, s4After], [], [], new Set())
   assert.deepEqual(res.updatedPages, [3, 4])
+  assert.deepEqual(res.changedThisStepPages, [3, 4])
   assert.deepEqual(res.droppedPages, [1, 2])
+  // Slide edited in an earlier step and mutated AGAIN in this step still counts in changedThisStepPages
+  const resRepeat = filterActuallyChangedPages(['s1', 's3'], pre, [s1, s2, s3After, s4After], [], [], new Set(['s1', 's3']))
+  assert.deepEqual(resRepeat.updatedPages, [1, 3])
+  assert.deepEqual(resRepeat.changedThisStepPages, [3])
 })

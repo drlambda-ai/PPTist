@@ -156,7 +156,7 @@ const listed = (xs: unknown[]) => Math.min(xs.length, 2)
 
 defineProps<{ inline?: boolean }>()
 
-import { nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { host as chatslide, currentTurn, newTurn, OutOfCredits, takeSpend } from '@/embed'
 import { storeToRefs } from 'pinia'
 import { nanoid } from 'nanoid'
@@ -512,7 +512,7 @@ const close = () => mainStore.setTemplateDeckPanelState(false)
 const run = async (label: string, fn: () => Promise<void>) => {
   userCancelled = false
   busy.value = label
-  mainStore.setAiBusy(true)
+  mainStore.beginAiBusy()
   try {
     await fn()
   }
@@ -546,7 +546,7 @@ const run = async (label: string, fn: () => Promise<void>) => {
     lastGoodSlides = null // the copy is only for the turn that just ended
     userCancelled = false
     busy.value = ''
-    mainStore.setAiBusy(false)
+    mainStore.endAiBusy()
   }
 }
 
@@ -1210,7 +1210,7 @@ const clearBandCollisions = (pageId: string) => withRenderer(async () => {
             else props.lineHeight = nextLh
           }
           else {
-            const nextHtml = mapPx(String(html), v => Math.max(10, Math.round(v * 9) / 10))
+            const nextHtml = mapPx(String(html), v => Math.max(11, Math.round(v * 9) / 10))
             if (nextHtml !== html) {
               if (e.type === 'shape') props.text = { ...(props.text || e.text), content: nextHtml }
               else props.content = nextHtml
@@ -3481,8 +3481,11 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const reply = await editSlide(i, args.instruction, (!!args.hard || !!args.redesign) && canAdvanced, !args.redesign).catch(async (e) => {
       // "the heading overlaps the body text" and the page model changed nothing (a paid user, twice, 2026-11-18): the
       // collision is measured and fixed here
-      if (e instanceof NoChange && args.overlap === true && await shrinkOntoText(pageId)) return (lastEditTerse = t('Updated page {p0}.', { p0: i + 1 }))
-      if (e instanceof NoChange && args.overlap === true && await clearBandCollisions(pageId)) return (lastEditTerse = t('Updated page {p0}.', { p0: i + 1 }))
+      if (e instanceof NoChange && args.overlap === true) {
+        const shrunk = await shrinkOntoText(pageId)
+        const cleared = await clearBandCollisions(pageId)
+        if (shrunk || cleared) return (lastEditTerse = t('Updated page {p0}.', { p0: i + 1 }))
+      }
       // not fixed by smaller letters (text in shapes, a long collision): the page model, told only to separate them
       if (e instanceof NoChange && args.overlap === true && textOnText(slides.value[i].elements).size) {
         return editSlide(i, 'Fix the layout only: no text may overlap other text or sit behind a picture. Make the text boxes fit (smaller font or narrower) or shrink/move the pictures. Keep every word.', canAdvanced)
@@ -4194,7 +4197,9 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       const again = same.splice(0).map(p => all[p - 1])
       for (let k = 0; k < again.length; k += 5) {
         // every edit in flight lands before an error is reported: a rollback must not race a page still being written
-        const retried = await Promise.allSettled(again.slice(k, k + 5).map(id => editSlide(pos(id), `${forPage(id)}\nThis applies to every slide of the deck, this one included: make the change here too.`).catch((e) => {
+        const retried = await Promise.allSettled(again.slice(k, k + 5).map(id => editSlide(pos(id), `${forPage(id)}\nThis applies to every slide of the deck, this one included: make the change here too.`).then(() => {
+          landed++
+        }).catch((e) => {
           if (e instanceof NoChange) same.push(pos(id) + 1)
           else if (e instanceof StepFailed) failed.push(pos(id) + 1)
           else throw e
@@ -4213,7 +4218,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const verified = filterActuallyChangedPages(todo, preStep, slides.value, untouched, failed, editedBeforeStep)
     const allUntouched = [...new Set([...untouched, ...verified.droppedPages])]
     const updated = verified.updatedPages
-    const changedNow = updated.filter(p => !editedBeforeStep.has(all[p - 1])).length
+    const changedNow = verified.changedThisStepPages.length
     if (changedNow > 0 && args.varied_layouts === true) s.layoutPass = variationPass + 1
     if (!changedNow && earlier.length && !allUntouched.length && !failed.length) return t('No further change: the earlier step already covered these pages.')
     const ok = updated.length
@@ -6095,10 +6100,6 @@ const backfillOrigins = async () => {
   s.originsTried = true
   save()
 }
-
-onUnmounted(() => {
-  mainStore.setAiBusy(false)
-})
 
 // Bring the deck back after a page reload.
 onMounted(() => {

@@ -1266,9 +1266,12 @@ export const separateBadgeTextOverlaps = (
   return out
 }
 
+const SHAPE_TEXT_FLAT_KEYS = ['content', 'defaultColor', 'defaultFontName', 'lineHeight', 'paragraphSpace'] as const
+
 /**
  * Merge patch change objects that share an element id instead of letting a later entry
  * (e.g. `{ id, height }` after `{ id, content }`) clobber earlier edited fields.
+ * Preserves last-write order across equivalent flat (`content`) and nested (`text.content`) fields.
  */
 export const mergePatchChanges = (rawChanges: readonly any[] | null | undefined): Record<string, any> => {
   const merged: Record<string, any> = {}
@@ -1282,8 +1285,25 @@ export const mergePatchChanges = (rawChanges: readonly any[] | null | undefined)
       continue
     }
     const next = { ...prev, ...c }
-    if (prev.text && c.text && typeof prev.text === 'object' && typeof c.text === 'object') {
+    const hasNestedText = c.text && typeof c.text === 'object'
+    if (prev.text && hasNestedText) {
       next.text = { ...prev.text, ...c.text }
+    }
+    if (hasNestedText) {
+      for (const k of SHAPE_TEXT_FLAT_KEYS) {
+        if (k in c.text && !(k in c)) delete next[k]
+      }
+    }
+    if (next.text && typeof next.text === 'object') {
+      const updatedNested = { ...next.text }
+      let changedNested = false
+      for (const k of SHAPE_TEXT_FLAT_KEYS) {
+        if (k in c && !(hasNestedText && k in c.text) && k in updatedNested) {
+          delete updatedNested[k]
+          changedNested = true
+        }
+      }
+      if (changedNested) next.text = updatedNested
     }
     merged[id] = next
   }
@@ -1300,10 +1320,13 @@ export interface BandTextCollision {
 }
 
 const hasVisibleBandFill = (el: any): boolean => {
+  if (el?.opacity !== undefined && Number.isFinite(Number(el.opacity)) && Number(el.opacity) <= 0.05) return false
   if (el?.gradient || el?.pattern) return true
   if (typeof el?.fill !== 'string') return false
-  const f = el.fill.trim().toLowerCase()
-  return !!f && f !== 'none' && f !== 'transparent' && f !== '#00000000' && f !== 'rgba(0, 0, 0, 0)' && f !== 'rgba(0,0,0,0)'
+  const f = el.fill.trim()
+  if (!f || f.toLowerCase() === 'none') return false
+  const tc = tinycolor(f)
+  return tc.isValid() && tc.getAlpha() > 0.05
 }
 
 /**
@@ -1329,7 +1352,7 @@ export const findBandTextCollisions = (
   for (const el of elements) {
     if (!el || (el.type !== 'text' && el.type !== 'shape')) continue
     const txt = elText(el)
-    if (!txt || txt.length <= 2) continue
+    if (!txt) continue
     const eLeft = Number(el.left || 0), eTop = Number(el.top || 0)
     const eWidth = Number(el.width || 0), eHeight = Number(el.height || 0)
     const eArea = eWidth * eHeight
@@ -1396,10 +1419,10 @@ export const maxClearBoxWidth = (
     // Ignore full-slide backdrops and large background bands/panels
     if (other.type === 'shape' && !elText(other) && oWidth * oHeight >= 0.2 * slideArea) continue
     if (other.type === 'image' && oWidth * oHeight >= 0.65 * slideArea) continue
-    // Only elements sharing vertical span and sitting to the right of `el.left`
+    // Any sibling starting to the right of `el.left` (including one already overlapping `el`'s right edge) caps width
     const oy = Math.min(top + height, oTop + oHeight) - Math.max(top, oTop)
     if (oy <= 4) continue
-    if (oLeft >= left + width - 4) {
+    if (oLeft > left + 8) {
       rightLimit = Math.min(rightLimit, oLeft - gap)
     }
   }
@@ -1417,7 +1440,7 @@ export const filterActuallyChangedPages = (
   untouchedPages: readonly number[],
   failedPages: readonly number[],
   earlierEditedIds: ReadonlySet<string>,
-): { updatedPages: number[]; droppedPages: number[] } => {
+): { updatedPages: number[]; changedThisStepPages: number[]; droppedPages: number[] } => {
   const untouchedSet = new Set(untouchedPages)
   const failedSet = new Set(failedPages)
   const indexById = new Map<string, number>()
@@ -1425,6 +1448,7 @@ export const filterActuallyChangedPages = (
     if (sl?.id) indexById.set(String(sl.id), idx)
   })
   const updatedPages: number[] = []
+  const changedThisStepPages: number[] = []
   const droppedPages: number[] = []
   for (const id of todoIds) {
     const idx = indexById.get(id)
@@ -1433,12 +1457,14 @@ export const filterActuallyChangedPages = (
     if (untouchedSet.has(pageNo) || failedSet.has(pageNo)) continue
     const before = preSnapshots.get(id)
     const now = JSON.stringify(currentSlides[idx])
-    if (before !== undefined && now === before && !earlierEditedIds.has(id)) {
+    const mutatedNow = before === undefined || now !== before
+    if (!mutatedNow && !earlierEditedIds.has(id)) {
       droppedPages.push(pageNo)
     }
     else {
       updatedPages.push(pageNo)
+      if (mutatedNow) changedThisStepPages.push(pageNo)
     }
   }
-  return { updatedPages, droppedPages }
+  return { updatedPages, changedThisStepPages, droppedPages }
 }
