@@ -356,3 +356,56 @@ test('pickAddPageLayoutSource avoids cloning adjacent slides and photo-heavy tem
   assert.equal(firstInBatch?.id, 's3')
   assert.equal(secondInBatch?.id, 's2')
 })
+
+test('mergePatchChanges merges duplicate element ids instead of clobbering earlier fields', () => {
+  const { mergePatchChanges } = loadTsModule('src/utils/deckStyleHelpers.ts')
+  const merged = mergePatchChanges([
+    { id: 'g3ffAS3yQ3', content: '<p><span style="font-size: 12px;">Text</span></p>', lineHeight: 1.35 },
+    { id: 'g3ffAS3yQ3', height: 95, top: 215 },
+    { id: 'box2', text: { content: '<p>Hi</p>', defaultColor: '#111' } },
+    { id: 'box2', text: { align: 'top' }, width: 260 },
+  ])
+  assert.equal(merged.g3ffAS3yQ3.content, '<p><span style="font-size: 12px;">Text</span></p>')
+  assert.equal(merged.g3ffAS3yQ3.lineHeight, 1.35)
+  assert.equal(merged.g3ffAS3yQ3.height, 95)
+  assert.equal(merged.g3ffAS3yQ3.top, 215)
+  assert.deepEqual(merged.box2.text, { content: '<p>Hi</p>', defaultColor: '#111', align: 'top' })
+  assert.equal(merged.box2.width, 260)
+})
+
+test('findBandTextCollisions detects text boxes spilling onto a colored bottom band while ignoring containing panels', () => {
+  const { findBandTextCollisions } = loadTsModule('src/utils/deckStyleHelpers.ts')
+  const elements = [
+    { id: 'pinkBand', type: 'shape', left: 0, top: 340, width: 960, height: 200, fill: 'rgb(217, 138, 168)', text: { content: '' } },
+    { id: 'cardPanel', type: 'shape', left: 50, top: 80, width: 260, height: 120, fill: '#E2E8F0', text: { content: '' } },
+    { id: 'cardText', type: 'shape', left: 62, top: 96, width: 236, height: 80, fill: '', text: { content: '<p>Inside card</p>', align: 'top' } },
+    { id: 'col1', type: 'shape', left: 55, top: 230, width: 232, height: 105, fill: '', text: { content: '<p>Col 1 body</p>', align: 'top' } },
+    { id: 'col2', type: 'shape', left: 355, top: 241, width: 232, height: 105, fill: '', text: { content: '<p>Col 2 body spilling</p>', align: 'top' } },
+    { id: 'col3', type: 'shape', left: 655, top: 230, width: 232, height: 105, fill: '', text: { content: '<p>Col 3 body spilling</p>', align: 'top' } },
+  ]
+  const measured = new Map([
+    ['col1', 100],
+    ['col2', 135],
+    ['col3', 124],
+  ])
+  const hits = findBandTextCollisions(elements, 960, 540, measured, deps.elText)
+  assert.deepEqual(hits.map(h => h.elId), ['col2', 'col3'])
+  assert.equal(hits[0].bandId, 'pinkBand')
+  assert.equal(hits[0].bandTop, 340)
+  assert.equal(hits[0].textBottom, 376)
+  assert.equal(hits[0].maxBottom, 332)
+  assert.equal(hits[1].textBottom, 354)
+})
+
+test('maxClearBoxWidth expands up to neighboring column minus gap while ignoring large background bands', () => {
+  const { maxClearBoxWidth } = loadTsModule('src/utils/deckStyleHelpers.ts')
+  const elements = [
+    { id: 'pinkBand', type: 'shape', left: 0, top: 340, width: 960, height: 200, fill: 'rgb(217, 138, 168)', text: { content: '' } },
+    { id: 'col1', type: 'shape', left: 55, top: 230, width: 232, height: 105, fill: '', text: { content: '<p>Col 1</p>' } },
+    { id: 'col2', type: 'shape', left: 355, top: 241, width: 232, height: 105, fill: '', text: { content: '<p>Col 2</p>' } },
+    { id: 'col3', type: 'shape', left: 655, top: 230, width: 232, height: 105, fill: '', text: { content: '<p>Col 3</p>' } },
+  ]
+  assert.equal(maxClearBoxWidth(elements[1], elements, 960, 540, deps.elText), 284)
+  assert.equal(maxClearBoxWidth(elements[2], elements, 960, 540, deps.elText), 284)
+  assert.equal(maxClearBoxWidth(elements[3], elements, 960, 540, deps.elText), 289)
+})

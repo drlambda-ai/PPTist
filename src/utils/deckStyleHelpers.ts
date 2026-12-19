@@ -1265,3 +1265,143 @@ export const separateBadgeTextOverlaps = (
   }
   return out
 }
+
+/**
+ * Merge patch change objects that share an element id instead of letting a later entry
+ * (e.g. `{ id, height }` after `{ id, content }`) clobber earlier edited fields.
+ */
+export const mergePatchChanges = (rawChanges: readonly any[] | null | undefined): Record<string, any> => {
+  const merged: Record<string, any> = {}
+  if (!Array.isArray(rawChanges)) return merged
+  for (const c of rawChanges) {
+    if (!c || typeof c !== 'object' || !c.id) continue
+    const id = String(c.id)
+    const prev = merged[id]
+    if (!prev) {
+      merged[id] = { ...c }
+      continue
+    }
+    const next = { ...prev, ...c }
+    if (prev.text && c.text && typeof prev.text === 'object' && typeof c.text === 'object') {
+      next.text = { ...prev.text, ...c.text }
+    }
+    merged[id] = next
+  }
+  return merged
+}
+
+export interface BandTextCollision {
+  elId: string
+  bandId: string
+  bandFill: string
+  bandTop: number
+  textBottom: number
+  maxBottom: number
+}
+
+const hasVisibleBandFill = (el: any): boolean => {
+  if (el?.gradient || el?.pattern) return true
+  if (typeof el?.fill !== 'string') return false
+  const f = el.fill.trim().toLowerCase()
+  return !!f && f !== 'none' && f !== 'transparent' && f !== '#00000000' && f !== 'rgba(0, 0, 0, 0)' && f !== 'rgba(0,0,0,0)'
+}
+
+/**
+ * Detect text elements (both `type: 'text'` and text-bearing `type: 'shape'`) whose declared box
+ * or measured rendered text extends down onto a non-containing filled decorative band below them.
+ */
+export const findBandTextCollisions = (
+  elements: readonly any[],
+  slideWidth: number,
+  slideHeight: number,
+  measuredHeights: ReadonlyMap<string, number>,
+  elText: (el: any) => string,
+): BandTextCollision[] => {
+  const slideArea = Math.max(1, slideWidth * slideHeight)
+  const bands = elements.filter((el) => {
+    if (!el || el.type !== 'shape' || elText(el) || !hasVisibleBandFill(el)) return false
+    const w = Number(el.width || 0), h = Number(el.height || 0)
+    return w >= slideWidth * 0.25 && h >= 40 && w * h < 0.8 * slideArea
+  })
+  if (!bands.length) return []
+
+  const collisions: BandTextCollision[] = []
+  for (const el of elements) {
+    if (!el || (el.type !== 'text' && el.type !== 'shape')) continue
+    const txt = elText(el)
+    if (!txt || txt.length <= 2) continue
+    const eLeft = Number(el.left || 0), eTop = Number(el.top || 0)
+    const eWidth = Number(el.width || 0), eHeight = Number(el.height || 0)
+    const eArea = eWidth * eHeight
+    if (eArea <= 0) continue
+
+    const measured = measuredHeights.get(String(el.id || ''))
+    let actualBottom = eTop + eHeight
+    if (typeof measured === 'number' && Number.isFinite(measured) && measured > eHeight) {
+      const align = el.type === 'shape' ? String(el.text?.align || 'middle') : 'top'
+      actualBottom = align === 'middle'
+        ? eTop + eHeight / 2 + measured / 2
+        : align === 'bottom'
+          ? eTop + eHeight
+          : eTop + measured
+    }
+
+    for (const band of bands) {
+      if (band.id === el.id) continue
+      const bLeft = Number(band.left || 0), bTop = Number(band.top || 0)
+      const bWidth = Number(band.width || 0), bHeight = Number(band.height || 0)
+      if (eTop >= bTop) continue // sits inside or below the band, not spilling down from above it
+      const ox = Math.min(eLeft + eWidth, bLeft + bWidth) - Math.max(eLeft, bLeft)
+      if (ox < 20) continue
+      const declOy = Math.max(0, Math.min(eTop + eHeight, bTop + bHeight) - Math.max(eTop, bTop))
+      if (ox * declOy >= 0.5 * eArea) continue // this band is a panel behind the text, not an adjacent band
+      if (actualBottom > bTop - 2) {
+        collisions.push({
+          elId: String(el.id),
+          bandId: String(band.id),
+          bandFill: String(band.fill || 'filled'),
+          bandTop: Math.round(bTop),
+          textBottom: Math.round(actualBottom),
+          maxBottom: Math.round(bTop - 8),
+        })
+      }
+    }
+  }
+  return collisions
+}
+
+/**
+ * Compute the widest width a text/shape element can expand to on the right without encroaching
+ * within `gap` px of any non-band sibling element sharing its vertical span or the slide edge.
+ */
+export const maxClearBoxWidth = (
+  el: any,
+  elements: readonly any[],
+  slideWidth: number,
+  slideHeight: number,
+  elText: (x: any) => string,
+  gap = 16,
+): number => {
+  const left = Number(el?.left || 0)
+  const top = Number(el?.top || 0)
+  const width = Number(el?.width || 0)
+  const height = Number(el?.height || 0)
+  const slideArea = Math.max(1, slideWidth * slideHeight)
+  let rightLimit = slideWidth - gap
+  for (const other of elements) {
+    if (!other || other.id === el.id) continue
+    const oLeft = Number(other.left || 0), oTop = Number(other.top || 0)
+    const oWidth = Number(other.width || 0), oHeight = Number(other.height || 0)
+    if (oWidth <= 0 || oHeight <= 0) continue
+    // Ignore full-slide backdrops and large background bands/panels
+    if (other.type === 'shape' && !elText(other) && oWidth * oHeight >= 0.2 * slideArea) continue
+    if (other.type === 'image' && oWidth * oHeight >= 0.65 * slideArea) continue
+    // Only elements sharing vertical span and sitting to the right of `el.left`
+    const oy = Math.min(top + height, oTop + oHeight) - Math.max(top, oTop)
+    if (oy <= 4) continue
+    if (oLeft >= left + width - 4) {
+      rightLimit = Math.min(rightLimit, oLeft - gap)
+    }
+  }
+  return Math.max(width, Math.floor(rightLimit - left))
+}

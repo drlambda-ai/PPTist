@@ -178,7 +178,7 @@ import useSlideTheme from '@/hooks/useSlideTheme'
 import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
 import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, stripScriptCueLines, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
-import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, fixSlideThemeContrast, matchesTextScope, pickAddPageLayoutSource, pickDominantFont, planVariedLayoutHints, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
+import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, findBandTextCollisions, fixSlideThemeContrast, matchesTextScope, maxClearBoxWidth, mergePatchChanges, pickAddPageLayoutSource, pickDominantFont, planVariedLayoutHints, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
 import { applyBrandKitToDeck, buildNativeVectorDeck, resolveBrandKitFonts, type BrandKitConfig } from '@/utils/nativeVectorDeck'
 import { loadGoogleFonts } from '@/utils/font'
 import { fileLook } from '@/utils/fileLook'
@@ -1133,6 +1133,7 @@ const spillNote = (sl: Slide) => withRenderer(async () => {
     await nextTick()
     await new Promise(r => setTimeout(r, 400))
     const out: string[] = []
+    const measuredHeights = new Map<string, number>()
     for (const e of sl.elements as any[]) {
       const html = e.type === 'text' ? e.content : e.text?.content
       if ((e.type !== 'shape' && e.type !== 'text') || e.vertical || !plain(html)) continue
@@ -1141,14 +1142,95 @@ const spillNote = (sl: Slide) => withRenderer(async () => {
       if (!node || !box) continue
       const cs = getComputedStyle(box)
       const need = Math.round(node.offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom))
+      measuredHeights.set(String(e.id), need)
       if (need > e.height + 6) out.push(`${e.id}: its words need about ${need}px of height and its box is ${Math.round(e.height)}px, so they run out of it`)
     }
-    return out.length ? `\n(Measured on this page as drawn: ${out.slice(0, 8).join('; ')}. When the request is about layout, readability, or text that is cut off, hidden or not clearly visible, fix these: make the box tall enough (moving what lies under it), or fewer or smaller words; body text not under 14px.)` : ''
+    const { width: SW, height: SH } = slideSize()
+    const bandHits = findBandTextCollisions(sl.elements as any[], SW, SH, measuredHeights, elText)
+    const spillMsg = out.length ? `\n(Measured on this page as drawn: ${out.slice(0, 8).join('; ')}. When the request is about layout, readability, or text that is cut off, hidden or not clearly visible, fix these: make the box tall enough (moving what lies under it), widen it, or use fewer or smaller words; body text may go down to 12px when needed to clear an overlap or fit.)` : ''
+    const bandMsg = bandHits.length ? `\n(Measured on this page as drawn, text reaches onto a colored background band below it: ${bandHits.slice(0, 6).map(h => `${h.elId} reaches y=${h.textBottom}px onto shape ${h.bandId} (${h.bandFill}) starting at top=${h.bandTop}px — keep ${h.elId}'s box and rendered text at bottom <= ${h.maxBottom}px`).join('; ')}. To clear that colored band, lift the text boxes (and any headings/badges directly above them if there is free room above), widen narrow boxes into nearby free space, and/or reduce body font size down to 12px so all lines stay cleanly above the band.)` : ''
+    return spillMsg + bandMsg
   }
   finally {
     toRender.value = []
   }
 }).catch(() => '')
+
+// Measure rendered heights of text/shape elements against any colored decorative band below them and
+// resolve lingering collisions deterministically (widen into clear horizontal room, step font down
+// toward 10px, and trim empty height below bandTop - 4) without creating text-on-text overlaps.
+const clearBandCollisions = (pageId: string) => withRenderer(async () => {
+  let fixed = false
+  try {
+    await document.fonts?.ready
+    const { width: SW, height: SH } = slideSize()
+    for (let round = 0; round < 5; round++) {
+      const sl = slides.value.find(x => x.id === pageId)
+      if (!sl) return fixed
+      toRender.value = [JSON.parse(JSON.stringify(sl))]
+      await nextTick()
+      await new Promise(r => setTimeout(r, 300))
+      const measured = new Map<string, number>()
+      for (const e of sl.elements as any[]) {
+        const html = e.type === 'text' ? e.content : e.text?.content
+        if ((e.type !== 'shape' && e.type !== 'text') || e.vertical || !plain(html)) continue
+        const node = renderRef.value?.querySelector(`.base-element-${CSS.escape(e.id)} .ProseMirror-static`) as HTMLElement | null
+        const box = node?.parentElement
+        if (!node || !box) continue
+        const cs = getComputedStyle(box)
+        measured.set(String(e.id), Math.round(node.offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)))
+      }
+      const hits = findBandTextCollisions(sl.elements as any[], SW, SH, measured, elText)
+      if (!hits.length) return fixed
+      let stepChanged = false
+      for (const hit of hits) {
+        const e = sl.elements.find((x: any) => x.id === hit.elId) as any
+        if (!e) continue
+        const html = e.type === 'text' ? e.content : e.text?.content
+        if (!html) continue
+        const targetMaxBottom = hit.bandTop - 4
+        const availH = Math.max(24, Math.floor(targetMaxBottom - e.top))
+        const need = measured.get(hit.elId) ?? e.height
+        const props: Record<string, any> = {}
+        // 1. Widen into clear horizontal room first (reduces wrapped lines while keeping letters readable)
+        if (round === 0 && need > availH) {
+          const maxW = maxClearBoxWidth(e, sl.elements as any[], SW, SH, elText)
+          if (maxW > e.width + 8) props.width = maxW
+        }
+        // 2. If still taller than available space above the band, tighten lineHeight or step font size down
+        if (!props.width && need > availH) {
+          const curLh = e.type === 'shape' ? Number(e.text?.lineHeight || 1.35) : Number(e.lineHeight || 1.35)
+          if (curLh > 1.2) {
+            const nextLh = Math.max(1.15, Math.round((curLh - 0.1) * 100) / 100)
+            if (e.type === 'shape') props.text = { ...e.text, lineHeight: nextLh }
+            else props.lineHeight = nextLh
+          }
+          else {
+            const nextHtml = mapPx(String(html), v => Math.max(10, Math.round(v * 9) / 10))
+            if (nextHtml !== html) {
+              if (e.type === 'shape') props.text = { ...(props.text || e.text), content: nextHtml }
+              else props.content = nextHtml
+            }
+          }
+        }
+        // 3. Clamp declared shape height once rendered text fits (or even while shrinking) so the box stops above the band
+        if (e.type === 'shape' && e.top + e.height > targetMaxBottom && availH < e.height) {
+          props.height = availH
+        }
+        if (Object.keys(props).length) {
+          slidesStore.updateElement({ id: e.id, props, slideId: sl.id })
+          stepChanged = true
+          fixed = true
+        }
+      }
+      if (!stepChanged) return fixed
+    }
+  }
+  finally {
+    toRender.value = []
+  }
+  return fixed
+}).catch(() => false)
 
 // Labels a page edit drew in a diagram, measured as drawn: a word wider than its shape broke in the middle
 // ("Autophagosom e", "Lysosom e") and text taller than its shape ran out of it (replays of a real turn, 2026-11-23).
@@ -1519,7 +1601,7 @@ const editSlideWith = async (index: number, instruction: string, advanced: boole
   }
   if (!ret.patch.changes?.length && !ret.patch.added?.length && !ret.patch.removed?.length) throw unchanged() // say so, don't echo the request
   const live = slides.value.find(x => x.id === slide.id) || slide // merged onto the slide as it is now
-  const changes: Record<string, any> = Object.fromEntries((ret.patch.changes || []).filter((c: any) => c?.id).map((c: any) => [c.id, c]))
+  const changes: Record<string, any> = mergePatchChanges(ret.patch.changes)
   const removed = new Set<string>(ret.patch.removed || [])
   const seen = new Set<string>()
   const merged = [
@@ -3396,6 +3478,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       // "the heading overlaps the body text" and the page model changed nothing (a paid user, twice, 2026-11-18): the
       // collision is measured and fixed here
       if (e instanceof NoChange && args.overlap === true && await shrinkOntoText(pageId)) return (lastEditTerse = t('Updated page {p0}.', { p0: i + 1 }))
+      if (e instanceof NoChange && args.overlap === true && await clearBandCollisions(pageId)) return (lastEditTerse = t('Updated page {p0}.', { p0: i + 1 }))
       // not fixed by smaller letters (text in shapes, a long collision): the page model, told only to separate them
       if (e instanceof NoChange && args.overlap === true && textOnText(slides.value[i].elements).size) {
         return editSlide(i, 'Fix the layout only: no text may overlap other text or sit behind a picture. Make the text boxes fit (smaller font or narrower) or shrink/move the pictures. Keep every word.', canAdvanced)
@@ -3500,7 +3583,10 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     // text on text that the edit made, or that the user said overlaps and the edit left: the wrapping box's letters go
     // smaller first (exact, measured); the page model only for what is still there
     const fresh = () => [...textOnPictures(slides.value[i].elements)].some(k => !hadBefore.has(k))
-    if (args.overlap === true || fresh()) await shrinkOntoText(slides.value[i].id)
+    if (args.overlap === true || fresh()) {
+      await shrinkOntoText(slides.value[i].id)
+      await clearBandCollisions(slides.value[i].id)
+    }
     if (fresh() || (args.overlap === true && textOnText(slides.value[i].elements).size)) {
       await editSlide(i, 'Fix the layout only: no text may overlap other text or sit behind a picture. Make the text boxes fit (smaller font or narrower) or shrink/move the pictures. Keep every word.', paidLayout).catch(() => undefined)
     }
