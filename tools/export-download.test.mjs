@@ -94,9 +94,11 @@ test('triggerBlobDownload omits rel=noopener and target so Chromium downloads wi
 
 test('ExportPPTX inline download link does not set rel=noopener or target=_blank', () => {
   const source = readFileSync('src/views/Editor/ExportDialog/ExportPPTX.vue', 'utf8')
-  const start = source.indexOf('class="export-download-link"')
-  assert.notEqual(start, -1, 'export-download-link anchor should exist')
-  const end = source.indexOf('>', start)
+  const classIdx = source.indexOf('class="export-download-link"')
+  assert.notEqual(classIdx, -1, 'export-download-link anchor should exist')
+  const start = source.lastIndexOf('<a', classIdx)
+  assert.notEqual(start, -1)
+  const end = source.indexOf('>', classIdx)
   assert.notEqual(end, -1)
   const tag = source.slice(start, end + 1)
   assert.equal(tag.includes('noopener'), false, 'download anchor must not set rel="noopener"')

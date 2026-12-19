@@ -165,7 +165,7 @@ import { isPC } from '@/utils/common'
 import { useMainStore, useSlidesStore, useSnapshotStore } from '@/store'
 import { db } from '@/utils/database'
 import { ToolbarStates } from '@/types/toolbar'
-import { saveAs } from 'file-saver'
+import { triggerBlobDownload } from '@/utils/downloadBlob'
 import { jpegsToPdf, type JpegPage } from '@/utils/imagesToPdf'
 // @ts-expect-error no declaration for the bundle path (see utils/normalizePptx.ts)
 import JSZip from 'jszip/dist/jszip.min.js'
@@ -5827,11 +5827,12 @@ const downloadRendered = (format: 'pdf' | 'images', progress: (i: number, n: num
       shots.push({ bytes: new Uint8Array(await (await fetch(url)).arrayBuffer()), width: img.naturalWidth, height: img.naturalHeight })
     }
     const name = slidesStore.title || 'deck'
-    if (format === 'pdf') saveAs(jpegsToPdf(shots), `${name}.pdf`)
+    const save = (blob: Blob, filename: string) => (chatslide?.downloadBlob ? chatslide.downloadBlob(blob, filename) : triggerBlobDownload(blob, filename))
+    if (format === 'pdf') save(jpegsToPdf(shots), `${name}.pdf`)
     else {
       const zip = new JSZip()
       shots.forEach((p, i) => zip.file(`${name}-${String(i + 1).padStart(2, '0')}.jpg`, p.bytes))
-      saveAs(await zip.generateAsync({ type: 'blob' }), `${name}-images.zip`)
+      save(await zip.generateAsync({ type: 'blob' }), `${name}-images.zip`)
     }
     chatslide?.exported?.(format)
     return shots.length
