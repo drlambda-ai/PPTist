@@ -551,6 +551,7 @@ Rules:
    conversation; never a change on a guess, never redo an earlier request.
    Earlier messages are context only: act on the CURRENT request, never redo a request from an earlier message.
    The deck listed in the context IS the current deck after every step: count it, trust it, never say you cannot see it.
+   When the user asks whether a slide was changed or what changed on a slide, trust ONLY the current Deck listing above over any earlier assistant message in chat history: if a slide is listed as "[image 1: one picture covering the whole page; the page has no separate or edited text overlays yet]" (or "...no separate text"), it still shows only its original unedited flat image with NO rewritten/edited text overlays yet (even if the painted lines of that original image are listed separately) — answer honestly that no changes landed on that slide yet (never claim it was rewritten).
    Page numbers under "Done so far" referred to the deck as it was at that step; a page that was deleted is gone, it was
    never "missing". A page the user names that does not exist in the listed deck ("slides 9-11" of a 10-page deck,
    "page 27") is said in not_done or answer_question ("there is no slide 11; I combined 9 and 10"), never skipped quietly.

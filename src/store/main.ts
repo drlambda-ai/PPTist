@@ -43,6 +43,7 @@ export interface MainState {
   showAIPPTDialog: boolean | 'running'
   showChatPanel: boolean
   showTemplateDeckPanel: boolean
+  aiBusy: boolean
   remarkHeight: number
 }
 
@@ -85,6 +86,7 @@ export const useMainStore = defineStore('main', {
     showAIPPTDialog: false, // 打开AIPPT创建窗口
     showChatPanel: false, // 打开AI对话编辑面板
     showTemplateDeckPanel: !host, // Keep the canvas visible when opening an existing ChatSlide deck.
+    aiBusy: false, // AI 对话正在批量编辑幻灯片期间阻止手动撤销/重做覆盖状态
     remarkHeight: 40, // 演讲者备注栏高度（AI 写好备注后展开）
   }),
 
@@ -215,6 +217,10 @@ export const useMainStore = defineStore('main', {
 
     setTemplateDeckPanelState(show: boolean) {
       this.showTemplateDeckPanel = show
+    },
+
+    setAiBusy(busy: boolean) {
+      this.aiBusy = busy
     },
 
     setSearchPanelState(show: boolean) {

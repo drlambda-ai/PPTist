@@ -1405,3 +1405,40 @@ export const maxClearBoxWidth = (
   }
   return Math.max(width, Math.floor(rightLimit - left))
 }
+
+/**
+ * Verify which candidate pages in an edit_all_pages batch actually differ in the live slides array
+ * from their pre-step snapshots, preventing false "Updated pages ..." claims if any slide reverted.
+ */
+export const filterActuallyChangedPages = (
+  todoIds: readonly string[],
+  preSnapshots: ReadonlyMap<string, string>,
+  currentSlides: readonly any[],
+  untouchedPages: readonly number[],
+  failedPages: readonly number[],
+  earlierEditedIds: ReadonlySet<string>,
+): { updatedPages: number[]; droppedPages: number[] } => {
+  const untouchedSet = new Set(untouchedPages)
+  const failedSet = new Set(failedPages)
+  const indexById = new Map<string, number>()
+  currentSlides.forEach((sl, idx) => {
+    if (sl?.id) indexById.set(String(sl.id), idx)
+  })
+  const updatedPages: number[] = []
+  const droppedPages: number[] = []
+  for (const id of todoIds) {
+    const idx = indexById.get(id)
+    if (idx === undefined) continue
+    const pageNo = idx + 1
+    if (untouchedSet.has(pageNo) || failedSet.has(pageNo)) continue
+    const before = preSnapshots.get(id)
+    const now = JSON.stringify(currentSlides[idx])
+    if (before !== undefined && now === before && !earlierEditedIds.has(id)) {
+      droppedPages.push(pageNo)
+    }
+    else {
+      updatedPages.push(pageNo)
+    }
+  }
+  return { updatedPages, droppedPages }
+}

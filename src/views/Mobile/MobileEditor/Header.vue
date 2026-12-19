@@ -1,8 +1,8 @@
 <template>
   <div class="mobile-editor-header">
     <div class="history">
-      <div class="history-item" :class="{ 'disable': !canUndo }" @click.stop="undo()"><i-icon-park-outline:back /> {{ t('撤销') }}</div>
-      <div class="history-item" :class="{ 'disable': !canRedo }" @click.stop="redo()"><i-icon-park-outline:next /> {{ t('重做') }}</div>
+      <div class="history-item" :class="{ 'disable': !canUndo || aiBusy }" @click.stop="undo()"><i-icon-park-outline:back /> {{ t('撤销') }}</div>
+      <div class="history-item" :class="{ 'disable': !canRedo || aiBusy }" @click.stop="redo()"><i-icon-park-outline:next /> {{ t('重做') }}</div>
     </div>
     <div class="back" @click="changeMode('preview')"><i-icon-park-outline:logout /> {{ t('退出编辑') }}</div>
   </div>
@@ -10,7 +10,7 @@
 
 <script lang="ts" setup>
 import { storeToRefs } from 'pinia'
-import { useSnapshotStore } from '@/store'
+import { useMainStore, useSnapshotStore } from '@/store'
 import type { Mode } from '@/types/mobile'
 import useHistorySnapshot from '@/hooks/useHistorySnapshot'
 
@@ -18,6 +18,7 @@ defineProps<{
   changeMode: (mode: Mode) => void
 }>()
 
+const { aiBusy } = storeToRefs(useMainStore())
 const { canUndo, canRedo } = storeToRefs(useSnapshotStore())
 const { redo, undo } = useHistorySnapshot()
 </script>

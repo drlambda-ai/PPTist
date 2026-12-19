@@ -156,7 +156,7 @@ const listed = (xs: unknown[]) => Math.min(xs.length, 2)
 
 defineProps<{ inline?: boolean }>()
 
-import { nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { host as chatslide, currentTurn, newTurn, OutOfCredits, takeSpend } from '@/embed'
 import { storeToRefs } from 'pinia'
 import { nanoid } from 'nanoid'
@@ -178,7 +178,7 @@ import useSlideTheme from '@/hooks/useSlideTheme'
 import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
 import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, stripScriptCueLines, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
-import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, findBandTextCollisions, fixSlideThemeContrast, matchesTextScope, maxClearBoxWidth, mergePatchChanges, pickAddPageLayoutSource, pickDominantFont, planVariedLayoutHints, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
+import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, filterActuallyChangedPages, findBandTextCollisions, fixSlideThemeContrast, matchesTextScope, maxClearBoxWidth, mergePatchChanges, pickAddPageLayoutSource, pickDominantFont, planVariedLayoutHints, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
 import { applyBrandKitToDeck, buildNativeVectorDeck, resolveBrandKitFonts, type BrandKitConfig } from '@/utils/nativeVectorDeck'
 import { loadGoogleFonts } from '@/utils/font'
 import { fileLook } from '@/utils/fileLook'
@@ -512,6 +512,7 @@ const close = () => mainStore.setTemplateDeckPanelState(false)
 const run = async (label: string, fn: () => Promise<void>) => {
   userCancelled = false
   busy.value = label
+  mainStore.setAiBusy(true)
   try {
     await fn()
   }
@@ -541,9 +542,12 @@ const run = async (label: string, fn: () => Promise<void>) => {
     }
     else say('assistant', t('That failed: ') + ((e as Error).message || e) + keptLine)
   }
-  lastGoodSlides = null // the copy is only for the turn that just ended
-  userCancelled = false
-  busy.value = ''
+  finally {
+    lastGoodSlides = null // the copy is only for the turn that just ended
+    userCancelled = false
+    busy.value = ''
+    mainStore.setAiBusy(false)
+  }
 }
 
 async function withCancel<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -890,7 +894,7 @@ const onlyFullPicture = (sl: Slide) => {
 }
 
 const pageText = (sl: Slide, common = new Set<string>(), logos = new Set<string>()) => {
-  if (isFlat(sl)) return '[image 1: one picture covering the whole page; the page has no separate text]'
+  if (isFlat(sl)) return '[image 1: one picture covering the whole page; the page has no separate or edited text overlays yet]'
   const numbered = pictures(sl) // same numbering change_image uses
   const backdrop = firstBackdrop(sl)
   const biggest = Math.max(0, ...numbered.filter(e => !logos.has(imgSpot(e))).map((e: any) => e.width * e.height))
@@ -4096,6 +4100,8 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       ? `\n\nThis update applies page ${refPage}'s redesign to the rest of the deck. Match page ${refPage}'s cohesive visual style${refSummary ? ` (${refSummary})` : ''} while tailoring the layout and visual hierarchy to this slide's own content. Recolor existing non-neutral shapes, badges, dividers, and charts to match that palette (no leftover unrelated accent colours), keep high text contrast (light text on dark accent shapes, dark text on light cards), keep this slide's existing content images intact, and ensure no text box overlaps a badge or another text box.`
       : ''
     const viewing = slides.value[slideIndex.value]?.id // fitting shows each page; come back to this one
+    const preStep = new Map(todo.map(id => [id, JSON.stringify(slides.value[pos(id)])]))
+    const editedBeforeStep = new Set(editedThisTurn)
     let done = 0, next = 0, stop = false, landed = 0
     const same: number[] = [], failed: number[] = []
     let noChangeWhy = ''
@@ -4194,27 +4200,32 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
           else throw e
         })))
         const lost = retried.find((x): x is PromiseRejectedResult => x.status === 'rejected')
-        if (lost) throw lost.reason
+        if (lost) {
+          if (landed) lastGoodSlides = JSON.parse(JSON.stringify(slides.value))
+          throw lost.reason
+        }
       }
     }
     await fitQueue
     if (viewing && pos(viewing) >= 0) slidesStore.updateSlideIndex(pos(viewing))
-    const earlier = same.filter(p => editedThisTurn.has(all[p - 1])) // done by an earlier step of this turn
-    const untouched = same.filter(p => !editedThisTurn.has(all[p - 1]))
-    const changedNow = todo.length - same.length - failed.length
+    const earlier = same.filter(p => editedBeforeStep.has(all[p - 1])) // done by an earlier step of this turn
+    const untouched = same.filter(p => !editedBeforeStep.has(all[p - 1]))
+    const verified = filterActuallyChangedPages(todo, preStep, slides.value, untouched, failed, editedBeforeStep)
+    const allUntouched = [...new Set([...untouched, ...verified.droppedPages])]
+    const updated = verified.updatedPages
+    const changedNow = updated.filter(p => !editedBeforeStep.has(all[p - 1])).length
     if (changedNow > 0 && args.varied_layouts === true) s.layoutPass = variationPass + 1
-    if (!changedNow && earlier.length && !untouched.length && !failed.length) return t('No further change: the earlier step already covered these pages.')
-    const ok = changedNow + earlier.length
+    if (!changedNow && earlier.length && !allUntouched.length && !failed.length) return t('No further change: the earlier step already covered these pages.')
+    const ok = updated.length
     const list = (xs: number[]) => xs.sort((a, b) => a - b).join(', ')
     const what = (t0 => (t0.startsWith('Write all slide text in ') && t0.includes('\n') ? t0.slice(t0.indexOf('\n') + 1) : t0))(String(args.instruction || '')).slice(0, 60) // the user's words, not our language note
     const why = (failed.length ? (t(' Page(s) {p0} failed.', { p0: list(failed) }, listed(failed))) : '')
-      + (untouched.length && ok ? (t(' Page(s) {p0} had nothing for that.', { p0: list(untouched) }, listed(untouched))) : '')
+      + (allUntouched.length && ok ? (t(' Page(s) {p0} had nothing for that.', { p0: list(allUntouched) }, listed(allUntouched))) : '')
     void earlier
     if (!ok && !failed.length) return t('No page was changed. {p0}', { p0: noChangeWhy })
     if (!ok) fail((t('I could not make that change on any page: "{p0}".', { p0: what })) + why)
     // the pages by number: "Обновлены слайды: 10" (a count) was read back by the router as "only slide 10 was updated;
     // slides 1-9 were not" (2026-11-12), and a count never says which pages were left out
-    const updated = todo.map(id => pos(id) + 1).filter(p => p > 0 && !untouched.includes(p) && !failed.includes(p))
     return (t('Updated pages {p0}.', { p0: spans(updated) })) + why
   }
   if (action === 'change_image') {
@@ -6084,6 +6095,10 @@ const backfillOrigins = async () => {
   s.originsTried = true
   save()
 }
+
+onUnmounted(() => {
+  mainStore.setAiBusy(false)
+})
 
 // Bring the deck back after a page reload.
 onMounted(() => {

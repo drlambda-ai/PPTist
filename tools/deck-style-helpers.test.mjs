@@ -409,3 +409,22 @@ test('maxClearBoxWidth expands up to neighboring column minus gap while ignoring
   assert.equal(maxClearBoxWidth(elements[2], elements, 960, 540, deps.elText), 284)
   assert.equal(maxClearBoxWidth(elements[3], elements, 960, 540, deps.elText), 289)
 })
+
+test('filterActuallyChangedPages drops slides whose live state matches pre-step snapshot', () => {
+  const { filterActuallyChangedPages } = loadTsModule('src/utils/deckStyleHelpers.ts')
+  const s1 = { id: 's1', elements: [] }
+  const s2 = { id: 's2', elements: [] }
+  const s3Before = { id: 's3', elements: [] }
+  const s4Before = { id: 's4', elements: [] }
+  const s3After = { id: 's3', elements: [{ id: 't3', type: 'text', content: '<p>Rewritten</p>' }] }
+  const s4After = { id: 's4', elements: [{ id: 't4', type: 'text', content: '<p>Rewritten</p>' }] }
+  const pre = new Map([
+    ['s1', JSON.stringify(s1)],
+    ['s2', JSON.stringify(s2)],
+    ['s3', JSON.stringify(s3Before)],
+    ['s4', JSON.stringify(s4Before)],
+  ])
+  const res = filterActuallyChangedPages(['s1', 's2', 's3', 's4'], pre, [s1, s2, s3After, s4After], [], [], new Set())
+  assert.deepEqual(res.updatedPages, [3, 4])
+  assert.deepEqual(res.droppedPages, [1, 2])
+})

@@ -1,10 +1,10 @@
 <template>
   <div class="canvas-tool">
     <div class="left-handler">
-      <span class="handler-item" role="button" tabindex="0" :aria-disabled="!canUndo" :class="{ 'disable': !canUndo }" v-tooltip="t('撤销（Ctrl + Z）')" :aria-label="t('撤销（Ctrl + Z）')" @click="undo()" @keydown="activateOnKey">
+      <span class="handler-item" role="button" tabindex="0" :aria-disabled="!canUndo || aiBusy" :class="{ 'disable': !canUndo || aiBusy }" v-tooltip="t('撤销（Ctrl + Z）')" :aria-label="t('撤销（Ctrl + Z）')" @click="undo()" @keydown="activateOnKey">
         <i-icon-park-outline:back aria-hidden="true" />
       </span>
-      <span class="handler-item" role="button" tabindex="0" :aria-disabled="!canRedo" :class="{ 'disable': !canRedo }" v-tooltip="t('重做（Ctrl + Y）')" :aria-label="t('重做（Ctrl + Y）')" @click="redo()" @keydown="activateOnKey">
+      <span class="handler-item" role="button" tabindex="0" :aria-disabled="!canRedo || aiBusy" :class="{ 'disable': !canRedo || aiBusy }" v-tooltip="t('重做（Ctrl + Y）')" :aria-label="t('重做（Ctrl + Y）')" @click="redo()" @keydown="activateOnKey">
         <i-icon-park-outline:next aria-hidden="true" />
       </span>
       <div class="more">
@@ -200,7 +200,7 @@ import PopoverMenuItem from '@/components/PopoverMenuItem.vue'
 
 const mainStore = useMainStore()
 const slidesStore = useSlidesStore()
-const { creatingElement, creatingCustomShape, showSelectPanel, showSearchPanel, showNotesPanel, showSymbolPanel } = storeToRefs(mainStore)
+const { creatingElement, creatingCustomShape, showSelectPanel, showSearchPanel, showNotesPanel, showSymbolPanel, aiBusy } = storeToRefs(mainStore)
 const { canUndo, canRedo } = storeToRefs(useSnapshotStore())
 const { theme, viewportRatio, viewportSize } = storeToRefs(slidesStore)
 
