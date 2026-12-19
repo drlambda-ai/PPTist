@@ -13,6 +13,7 @@ import { type SvgPoints, toPoints } from '@/utils/svgPathParser'
 import { encrypt } from '@/utils/crypto'
 import { svg2Base64 } from '@/utils/svg2Base64'
 import message from '@/utils/message'
+import { triggerBlobDownload } from '@/utils/downloadBlob'
 import { host } from '@/embed'
 
 import BaseLatexElement from '@/views/components/element/LatexElement/BaseLatexElement.vue'
@@ -121,18 +122,7 @@ export default () => {
       host.downloadBlob(blob, filename)
       return
     }
-    // Use an explicit <a download> click instead of file-saver's window.open fallback,
-    // which opens a blank tab in restrictive/cloud browsers.
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = filename
-    link.rel = 'noopener'
-    link.style.display = 'none'
-    document.body.appendChild(link)
-    link.click()
-    setTimeout(() => link.remove(), 100)
-    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    triggerBlobDownload(blob, filename)
   }
 
   const redownloadLastExport = (): boolean => {

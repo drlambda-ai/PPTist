@@ -87,7 +87,6 @@
           class="export-download-link"
           :href="exportStatus.downloadUrl"
           :download="exportStatus.fileName"
-          rel="noopener"
           @click="handleRedownload"
         >
           {{ t('Download again') }}
