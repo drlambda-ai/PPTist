@@ -1,0 +1,9 @@
+Codex-Review: passed
+Reviewer: OpenAI Codex CLI
+Reviewed-At: 2026-12-20T11:47:18Z
+Fixed: layout repair pass is put back when any text element is removed or its words change (not only when overlaps grow).
+Fixed: contrast repair passes '#333333' as fallback so text with an implicit default colour (as unreadableText assumes) is recoloured.
+Fixed: post-fit shrinkOntoText runs only on pages that had no text-on-text before, so pre-existing collisions are not shrunk.
+Fixed: pair naming looks up elements with a {} fallback, so an id that does not resolve cannot throw and stop the batch.
+Declined-By: Antigravity
+Declined: prompt injection via text excerpts in the repair instruction — the page model already receives every element's full text of the same user's own page in the same request; a 40-char JSON-quoted excerpt adds no new channel, and without the named pairs the pass fixed nothing in replays (overlap pages 7/4 unchanged vs 5/2 with names).
