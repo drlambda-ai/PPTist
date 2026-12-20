@@ -4161,11 +4161,41 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       + (looks ? '\n\nOnly the look and visual structure of this page change (fonts, colours, sizes, spacing, positions, and visual cards, panels or accent shapes): every text keeps its words exactly as they are now, none added, removed, reworded or moved to another page.' : '')
       + (read.length ? `\n\nThis is page ${pos(id) + 1} of ${all.length}. The user's file, read for this request: take from it what belongs on THIS page (its own slide or section when the file is laid out by slide), as the request says; "no changes" means its words exactly:\n${given(read)}` : '')
       + ((said.length > 600 || args.users_text) && !files.length && !looks ? `\n\nThis is page ${pos(id) + 1} of ${all.length}. The user's own message, in full: where it gives text for this page, use that part word for word:\n${fence(said.slice(0, 12000))}` : '')
+    // each page goes through editSlide alone, without edit_page's after-checks: a 41-page navy infographic redesign left
+    // dark letters on its new navy panels and headings over body text (pages 2, 8, 10, 21, 23, 41), and the paying user
+    // asked "redo page 8", "redo page 10", "redo page 23", "redo page 21" (prod 2026-12-19). The same checks, measured:
+    // text the edit put onto other text gets one layout pass, then letters it left unreadable take a colour that reads
+    // on the panel under them
+    const repairPage = async (id: string) => {
+      const was = JSON.parse(preStep.get(id) || '{}')?.elements as any[] | undefined
+      if (!was || pos(id) < 0) return
+      const hadOver = textOnText(was)
+      const freshOver = () => [...textOnText(slides.value[pos(id)].elements)].filter(k => !hadOver.has(k))
+      // the pairs by id and their first words (the page model sees every element's text anyway): told only "the measured
+      // overlaps are listed below", the pass moved little and the pages kept them (replays 2026-12-20)
+      const named = (k: string) => k.split('|').map(x => `${x} (${JSON.stringify(elText(slides.value[pos(id)].elements.find(e => e.id === x) || {}).slice(0, 40))})`).join(' and ')
+      if (freshOver().length) {
+        const kept = JSON.parse(JSON.stringify(slides.value[pos(id)].elements)) as any[]
+        const before = freshOver().length
+        await editSlide(pos(id), `Fix the layout only. These text boxes now lie on top of each other: ${freshOver().slice(0, 6).map(named).join('; ')}. Move each pair apart so every box has its own room (one below the other inside its panel, or into free space), make a box narrower or its font smaller when there is no room, and keep panels behind the text they frame. Remove nothing; keep every word and every colour.`).catch(() => undefined)
+        // a pass that left more text on text than it found, or lost or changed any words, is put back
+        const now = slides.value[pos(id)].elements as any[]
+        const wordsKept = kept.filter(e => elText(e)).every(e => now.some(x => x.id === e.id && elText(x) === elText(e)))
+        if (freshOver().length > before || !wordsKept) slidesStore.updateSlide({ elements: kept }, id)
+      }
+      const hadHidden = new Set(unreadableText(was))
+      const hidden = new Set(unreadableText(slides.value[pos(id)].elements as any[]).filter(x => !hadHidden.has(x)))
+      if (!hidden.size) return
+      for (const patch of fixSlideThemeContrast(slides.value[pos(id)], '#333333', isBand, elText)) {
+        if (hidden.has(patch.id)) slidesStore.updateElement({ id: patch.id, props: patch.props as any, slideId: id })
+      }
+    }
     const worker = async () => {
       while (next < todo.length && !stop) {
         const id = todo[next++]
         try {
           await editSlide(pos(id), forPage(id))
+          await repairPage(id)
           landed++
         }
         catch (e) { // one page never stops the others; an unexpected error stops them all
@@ -4197,7 +4227,8 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       const again = same.splice(0).map(p => all[p - 1])
       for (let k = 0; k < again.length; k += 5) {
         // every edit in flight lands before an error is reported: a rollback must not race a page still being written
-        const retried = await Promise.allSettled(again.slice(k, k + 5).map(id => editSlide(pos(id), `${forPage(id)}\nThis applies to every slide of the deck, this one included: make the change here too.`).then(() => {
+        const retried = await Promise.allSettled(again.slice(k, k + 5).map(id => editSlide(pos(id), `${forPage(id)}\nThis applies to every slide of the deck, this one included: make the change here too.`).then(async () => {
+          await repairPage(id)
           landed++
         }).catch((e) => {
           if (e instanceof NoChange) same.push(pos(id) + 1)
@@ -4212,6 +4243,14 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       }
     }
     await fitQueue
+    // text still on text after the layout pass, as the pages now show: the upper box's letters go smaller (measured,
+    // one page shown at a time, put back when that is not enough)
+    for (const id of todo) {
+      const was = JSON.parse(preStep.get(id) || '{}')?.elements as any[] | undefined
+      if (!was || pos(id) < 0) continue
+      // only where the page had no text on text before: the shrink works on every collision of the page
+      if (!textOnText(was).size && textOnText(slides.value[pos(id)].elements).size) await shrinkOntoText(id)
+    }
     if (viewing && pos(viewing) >= 0) slidesStore.updateSlideIndex(pos(viewing))
     const earlier = same.filter(p => editedBeforeStep.has(all[p - 1])) // done by an earlier step of this turn
     const untouched = same.filter(p => !editedBeforeStep.has(all[p - 1]))
