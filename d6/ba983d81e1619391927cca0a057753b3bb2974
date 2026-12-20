@@ -1,1 +1,5 @@
 Reviewed the host bridge, PPTX and Keynote dialog, and useExport callers. The native link reuses the generated URL without a second host call. Paid checks are unchanged. Browser checks on a copy of the original five-slide test deck verified normal downloads, suppressed auto-downloads, one export event, ZIP integrity, slide contents and URL cleanup on dialog close. Original remote browser popup not reproduced. Vite build, vue-tsc, i18n and download tests passed. ESLint matched the existing indentation baseline.
+
+Codex-Review: passed
+Reviewer: OpenAI Codex CLI (gpt-6-astra, high)
+Reviewed-At: 2026-12-20T18:47:21Z
