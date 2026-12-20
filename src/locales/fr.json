@@ -1424,7 +1424,7 @@
   "Editing image...": "Modification de l’image...",
   "Image updated": "Image mise à jour",
   "Image edit failed": "Échec de la modification de l’image",
-  "Download again": "Télécharger à nouveau",
+  "Download {p0}": "Télécharger {p0}",
   "选择颜色": "Choisir une couleur",
   "选择主题色": "Choisir les couleurs du thème",
   "项目符号样式": "Style de puces",

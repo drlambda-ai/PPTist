@@ -1424,7 +1424,7 @@
   "Editing image...": "Đang chỉnh sửa ảnh...",
   "Image updated": "Đã cập nhật ảnh",
   "Image edit failed": "Chỉnh sửa ảnh thất bại",
-  "Download again": "Tải xuống lại",
+  "Download {p0}": "Tải xuống {p0}",
   "选择颜色": "Chọn màu",
   "选择主题色": "Chọn màu chủ đề",
   "项目符号样式": "Kiểu danh sách dấu đầu dòng",

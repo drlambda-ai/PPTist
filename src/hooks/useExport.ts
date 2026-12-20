@@ -71,14 +71,12 @@ export default () => {
     downloadUrl: '',
     error: '',
   })
-  let lastExportBlob: Blob | null = null
   let disposed = false
 
   const clearExportStatus = () => {
     if (exportStatus.value.downloadUrl) {
       URL.revokeObjectURL(exportStatus.value.downloadUrl)
     }
-    lastExportBlob = null
     exportStatus.value = { state: 'idle', fileName: '', downloadUrl: '', error: '' }
   }
 
@@ -94,7 +92,6 @@ export default () => {
     if (exportStatus.value.downloadUrl) {
       URL.revokeObjectURL(exportStatus.value.downloadUrl)
     }
-    lastExportBlob = blob
     exportStatus.value = {
       state: 'success',
       fileName,
@@ -108,7 +105,6 @@ export default () => {
     if (exportStatus.value.downloadUrl) {
       URL.revokeObjectURL(exportStatus.value.downloadUrl)
     }
-    lastExportBlob = null
     exportStatus.value = {
       state: 'error',
       fileName: '',
@@ -123,12 +119,6 @@ export default () => {
       return
     }
     triggerBlobDownload(blob, filename)
-  }
-
-  const redownloadLastExport = (): boolean => {
-    if (!lastExportBlob || !exportStatus.value.fileName) return false
-    saveBlob(lastExportBlob, exportStatus.value.fileName)
-    return true
   }
 
   const yieldToPaint = () => new Promise<void>(resolve => {
@@ -1167,7 +1157,6 @@ export default () => {
     exporting,
     exportStatus,
     clearExportStatus,
-    redownloadLastExport,
     exportImage,
     exportImagePPTX,
     exportJSON,

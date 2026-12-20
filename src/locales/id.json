@@ -1424,7 +1424,7 @@
   "Editing image...": "Mengedit gambar...",
   "Image updated": "Gambar diperbarui",
   "Image edit failed": "Gagal mengedit gambar",
-  "Download again": "Unduh lagi",
+  "Download {p0}": "Unduh {p0}",
   "选择颜色": "Pilih warna",
   "选择主题色": "Pilih warna tema",
   "项目符号样式": "Gaya daftar berpoin",

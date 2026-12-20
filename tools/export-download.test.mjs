@@ -92,7 +92,7 @@ test('triggerBlobDownload omits rel=noopener and target so Chromium downloads wi
   }
 })
 
-test('ExportPPTX inline download link does not set rel=noopener or target=_blank', () => {
+test('ExportPPTX keeps a native download when the browser blocks automatic clicks', () => {
   const source = readFileSync('src/views/Editor/ExportDialog/ExportPPTX.vue', 'utf8')
   const classIdx = source.indexOf('class="export-download-link"')
   assert.notEqual(classIdx, -1, 'export-download-link anchor should exist')
@@ -103,5 +103,7 @@ test('ExportPPTX inline download link does not set rel=noopener or target=_blank
   const tag = source.slice(start, end + 1)
   assert.equal(tag.includes('noopener'), false, 'download anchor must not set rel="noopener"')
   assert.equal(tag.includes('_blank'), false, 'download anchor must not set target="_blank"')
+  assert.ok(tag.includes(':href="exportStatus.downloadUrl"'))
+  assert.ok(!tag.includes('@click') && !tag.includes('v-on:click'), 'keep the user click on the link')
   assert.equal(tag.includes(':download='), true, 'download anchor must keep :download binding')
 })

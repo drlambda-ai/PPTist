@@ -1424,7 +1424,7 @@
   "Editing image...": "Editing image...",
   "Image updated": "Image updated",
   "Image edit failed": "Image edit failed",
-  "Download again": "Download again",
+  "Download {p0}": "Download {p0}",
   "选择颜色": "Choose color",
   "选择主题色": "Choose theme colors",
   "项目符号样式": "Bullet list style",

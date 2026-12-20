@@ -1424,7 +1424,7 @@
   "Editing image...": "Editando imagem...",
   "Image updated": "Imagem atualizada",
   "Image edit failed": "Falha ao editar a imagem",
-  "Download again": "Baixar novamente",
+  "Download {p0}": "Baixar {p0}",
   "选择颜色": "Escolher cor",
   "选择主题色": "Escolher cores do tema",
   "项目符号样式": "Estilo de marcadores",

@@ -1424,7 +1424,7 @@
   "Editing image...": "正在編輯圖片…",
   "Image updated": "圖片已更新",
   "Image edit failed": "圖片編輯失敗",
-  "Download again": "重新下載",
+  "Download {p0}": "下載 {p0}",
   "选择颜色": "選擇顏色",
   "选择主题色": "選擇主題色",
   "项目符号样式": "項目符號樣式",

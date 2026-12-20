@@ -80,18 +80,14 @@
       role="status"
       aria-live="polite"
     >
-      <template v-if="exportStatus.state === 'success'">
-        <span class="export-status-text">{{ t('Exported {p0}', { p0: exportStatus.fileName }) }}</span>
-        <a
-          v-if="exportStatus.downloadUrl"
-          class="export-download-link"
-          :href="exportStatus.downloadUrl"
-          :download="exportStatus.fileName"
-          @click="handleRedownload"
-        >
-          {{ t('Download again') }}
-        </a>
-      </template>
+      <a
+        v-if="exportStatus.state === 'success'"
+        class="export-download-link"
+        :href="exportStatus.downloadUrl"
+        :download="exportStatus.fileName"
+      >
+        {{ t('Download {p0}', { p0: exportStatus.fileName }) }}
+      </a>
       <span v-else class="export-status-text">{{ exportStatus.error }}</span>
     </div>
     <div class="btns">
@@ -142,7 +138,7 @@ const isKeynote = computed(() => props.mode === 'keynote')
 
 const { slides, currentSlide } = storeToRefs(useSlidesStore())
 
-const { exportPPTX, exportImagePPTX, exporting, exportStatus, clearExportStatus, redownloadLastExport } = useExport()
+const { exportPPTX, exportImagePPTX, exporting, exportStatus, clearExportStatus } = useExport()
 
 watch(() => props.mode, () => {
   clearExportStatus()
@@ -151,12 +147,6 @@ watch(() => props.mode, () => {
 onUnmounted(() => {
   clearExportStatus()
 })
-
-const handleRedownload = (event: MouseEvent) => {
-  if (host?.downloadBlob && redownloadLastExport()) {
-    event.preventDefault()
-  }
-}
 
 const imageThumbnailsRef = useTemplateRef<HTMLElement>('imageThumbnailsRef')
 const rangeType = ref<'all' | 'current' | 'custom'>('all')
@@ -301,7 +291,7 @@ const execExport = () => {
   color: inherit;
   font-weight: 600;
   text-decoration: underline;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .btns {
   width: 300px;
