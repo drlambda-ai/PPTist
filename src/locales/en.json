@@ -1434,5 +1434,6 @@
   "列选项": "Column options",
   "居中对齐": "Align center",
   "高亮": "Highlight color",
-  "从模板添加幻灯片": "Add slide from template"
+  "从模板添加幻灯片": "Add slide from template",
+  "There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.": "There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again."
 }

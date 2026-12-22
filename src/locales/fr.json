@@ -1434,5 +1434,6 @@
   "列选项": "Options de colonne",
   "居中对齐": "Centrer",
   "高亮": "Couleur de surbrillance",
-  "从模板添加幻灯片": "Ajouter une diapositive depuis un modèle"
+  "从模板添加幻灯片": "Ajouter une diapositive depuis un modèle",
+  "There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.": "Cette diapositive ne contient aucun texte ni contenu lisible permettant de rédiger un script de présentation. Ajoutez du contenu ou importez une diapositive lisible, puis réessayez."
 }

@@ -2417,15 +2417,22 @@ const showBackdrop = (slideId: string, picId: string) => {
 
 const writeNotes = async (ids: string[], instruction: string) => {
   const written: string[] = [] // the pages whose notes came back
+  let blank = 0
   for (const id of ids) {
     const sl = slides.value.find(x => x.id === id)!
     busy.value = t('Writing notes {p0} of {p1}…', { p0: ids.indexOf(id) + 1, p1: ids.length })
     // a page that is one flat picture (an imported PDF) has its text painted in it: notes from "no separate text"
     // talked about "this picture" instead of the slide's points (replay 2026-11-23)
     const painted = paintedPicture(sl).src ? (await paintedLines(sl)).map(l => l.text).join('\n') : ''
+    const currentNotes = stripTags(sl.remark || '', ' ').trim()
+    const hasSlideContent = sl.elements.some((e: any) => elText(e) || e.type === 'chart' || e.type === 'table' || (!isFlat(sl) && e.type === 'image'))
+    if (!hasSlideContent && !painted && !currentNotes) {
+      blank++
+      continue
+    }
     const r = await fetch('/api/tools/ask_json', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ strong: true, instruction: `Speaker notes for THIS one slide only (never mention page numbers or other slides): what the presenter says aloud, adding context the slide only implies, in the slide's language. Every number must be exactly as on the slide. Default length 3-5 short sentences. Request: ${instruction || 'write them'}\nSlide: ${pageText(sl)}${painted ? `\nThe text painted in the slide's picture, top to bottom:\n${painted}` : ''}\nCurrent notes: ${stripTags(sl.remark || '').trim() || '(none)'}\nReturn JSON {"notes": "..."} (paragraphs separated by \\n).` }),
+      body: JSON.stringify({ strong: true, instruction: `Speaker notes for THIS one slide only (never mention page numbers or other slides): what the presenter says aloud, adding context the slide only implies, in the slide's language. Every number must be exactly as on the slide. Default length 3-5 short sentences. Request: ${instruction || 'write them'}\nSlide: ${pageText(sl)}${painted ? `\nThe text painted in the slide's picture, top to bottom:\n${painted}` : ''}\nCurrent notes: ${currentNotes || '(none)'}\nReturn JSON {"notes": "..."} (paragraphs separated by \\n).` }),
     })
     const notes = String((await r.json()).notes || '').trim()
     if (notes) {
@@ -2433,7 +2440,7 @@ const writeNotes = async (ids: string[], instruction: string) => {
       written.push(id)
     }
   }
-  return written
+  return { written, blank }
 }
 
 // New pages never land after the closing page ("Thank you"): an insert at the very end goes before it.
@@ -4572,8 +4579,12 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     // revising touches only pages that have notes; with no notes anywhere ("make the script funnier") write them that way
     const having = args.existing_only ? asked.filter(hasNotes) : asked
     const targets = having.length ? having : asked
-    const written = await writeNotes(targets, args.instruction || '')
-    if (!written.length) fail(t('The speaker notes could not be written.'))
+    const { written, blank } = await writeNotes(targets, args.instruction || '')
+    if (!written.length) {
+      if (blank === targets.length) fail(t('There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.'))
+      fail(t('The speaker notes could not be written.'))
+    }
+    touched(written)
     // notes live in a one-line bar under the slide, for the page on screen: notes for pages 4-5 written while on page 1
     // were never seen, and the user asked "Mana?" ("where?", 2026-11-22). Show the first page and open the bar.
     if (!written.includes(slides.value[slideIndex.value].id)) slidesStore.updateSlideIndex(pos(written[0]))
@@ -4625,8 +4636,12 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
   if (action === 'open_step') {
     if (!hostSteps()?.goto && args.step === 'scripts') { // no Scripts step outside ChatSlide: the notes here ARE the script
       const targets = slides.value.map(x => x.id)
-      const written = await writeNotes(targets, text)
-      if (!written.length) fail(t('The speaker notes could not be written.'))
+      const { written, blank } = await writeNotes(targets, text)
+      if (!written.length) {
+        if (blank === targets.length) fail(t('There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.'))
+        fail(t('The speaker notes could not be written.'))
+      }
+      touched(written)
       return t('Wrote the speaker notes (the script) for {p0} page(s).', { p0: written.length }, written.length)
     }
     if (!hostSteps()?.goto) fail(t('That step is not available here: open this project in ChatSlide.'))
