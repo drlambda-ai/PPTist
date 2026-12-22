@@ -502,7 +502,7 @@ if (!(window as any).__deckFetchRetry) {
         const r = await fetch0(input, init)
         if (!isJsonTool || await readable(r)) return r
         await new Promise(ok => setTimeout(ok, 800))
-        return fetch0(input, init)
+        return await fetch0(input, init)
       }
       catch (e) {
         if (!(e instanceof TypeError) || !url.includes('/api/tools/')) throw e
@@ -2431,7 +2431,7 @@ const writeNotes = async (ids: string[], instruction: string) => {
     // talked about "this picture" instead of the slide's points (replay 2026-11-23)
     const painted = paintedPicture(sl).src ? (await paintedLines(sl)).map(l => l.text).join('\n') : ''
     const currentNotes = stripTags(sl.remark || '', ' ').trim()
-    const hasSlideContent = sl.elements.some((e: any) => elText(e) || e.type === 'chart' || e.type === 'table' || (!isFlat(sl) && e.type === 'image'))
+    const hasSlideContent = sl.elements.some((e: any) => elText(e) || e.type === 'chart' || e.type === 'table' || (!isFlat(sl) && !onlyFullPicture(sl) && e.type === 'image'))
     if (!hasSlideContent && !painted && !currentNotes) {
       blank++
       continue
@@ -5658,7 +5658,7 @@ const deckTurn = async (text: string): Promise<void> => {
       const picPages = c.action === 'edit_all_pages'
         ? slides.value.map((x, k) => (pictures(x).some(e => !isBackdrop(e)) ? k + 1 : 0)).filter(Boolean) : []
       const noPicsNote = c.action === 'edit_all_pages'
-        ? `\n(Note: edit_all_pages updated text and layout only; it did NOT change or add any images. If the user also asked to update, include, or change images/pictures, ${picPages.length ? `call change_image with all_pictures: true and every_page: true on the pages that have content pictures (${picPages.join(', ')})` : 'call add_image'} next.)` : ''
+        ? `\n(Note: edit_all_pages updated text and layout only; it did NOT change or add any images. Only if the user also asked to update, include, or change images/pictures: ${picPages.length ? `call change_image (with every_page: true and all_pictures: true across ${picPages.join(', ')} ONLY when they meant deck-wide images; if they named specific slide(s) or one picture, target ONLY what they named with every_page: false)` : 'call add_image'} next.)` : ''
       if ((c.action === 'find_papers' || c.action === 'web_search') && memo) found.set(String(c.args?.query || '').trim(), memo)
       // pages from the user's file: told only "Added 3 page(s)", the router asked for a 0-page add of "the remaining
       // topics" twice more instead of the font and the restyle the same message wanted (replay, 2026-11-23)
