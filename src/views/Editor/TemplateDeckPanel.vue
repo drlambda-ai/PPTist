@@ -494,17 +494,23 @@ if (!(window as any).__deckFetchRetry) {
   const readable = async (r: Response) => !r.ok || await r.clone().json().then(() => true, () => false)
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String((input as any).url || input)
-    try {
-      const r = await fetch0(input, init)
-      if (!jsonTool(url) || await readable(r)) return r
-      await new Promise(ok => setTimeout(ok, 800))
-      return fetch0(input, init)
+    const isJsonTool = jsonTool(url)
+    const delays = isJsonTool ? [1500, 3500] : [1500]
+    let lastErr: unknown
+    for (let attempt = 0; attempt <= delays.length; attempt++) {
+      try {
+        const r = await fetch0(input, init)
+        if (!isJsonTool || await readable(r)) return r
+        await new Promise(ok => setTimeout(ok, 800))
+        return fetch0(input, init)
+      }
+      catch (e) {
+        if (!(e instanceof TypeError) || !url.includes('/api/tools/')) throw e
+        lastErr = e
+        if (attempt < delays.length) await new Promise(r => setTimeout(r, delays[attempt]))
+      }
     }
-    catch (e) {
-      if (!(e instanceof TypeError) || !url.includes('/api/tools/')) throw e
-      await new Promise(r => setTimeout(r, 1500))
-      return fetch0(input, init)
-    }
+    throw lastErr
   }
 }
 const close = () => mainStore.setTemplateDeckPanelState(false)
