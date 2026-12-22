@@ -233,7 +233,7 @@ const TOOLS = [
     element: { type: 'string', description: 'Which element or elements, as the user described them (e.g. "the photo", "image 2", "the title and the photo")' },
     copy: { type: 'boolean', description: 'true = keep the original too (copy), false = move' },
   }, ['from', 'to', 'element', 'copy']),
-  fn('add_image', 'Insert a NEW additional picture on a page without removing existing ones (for replacing/swapping existing pictures on a page that already has pictures, use change_image instead). Accepts a stock photo, a real picture from Wikimedia for medical subjects and real named things, or AI-generated, at a given place.', {
+  fn('add_image', 'Insert a NEW additional picture on a page without removing existing ones (for replacing/swapping existing pictures on a page that already has pictures, use change_image instead). Accepts a stock photo, a real picture from Wikimedia for medical subjects and real named things, or AI-generated, at a given place. When the user asks for more images across the presentation or especially in specific sections/topics ("add more images, especially the sections about X", "تصویراشو بیشتر کن بخصوص بخش هایی که مربوط به..."), inspect the Deck listing (including "(slide notes: ...)" on flat-image slides), choose the 3 to 5 slides that most directly match those sections/topics (skip general intro/conclusion slides unless asked), and call add_image on each of those 3–5 slides (one per round, 1 focused photo per slide with items: [], page_named: true, never repeating a slide already given a photo this turn), then finish — NEVER pile multiple images onto an unrelated current slide alone.', {
     index: page,
     query: { type: 'string', description: 'Search words (English; for wikimedia the exact name of the real thing) or the image-generation prompt' },
     source: { type: 'string', enum: ['photo', 'wikimedia', 'ai', 'attached'], description: SOURCE },
@@ -556,7 +556,7 @@ Rules:
    never "missing". A page the user names that does not exist in the listed deck ("slides 9-11" of a 10-page deck,
    "page 27") is said in not_done or answer_question ("there is no slide 11; I combined 9 and 10"), never skipped quietly.
    "More images / more pictures / less text" = add_image on content pages (first those with no picture, then one more
-   on the others), after the text edit; shortening text alone does not satisfy "more images". Pictures, drawings or
+   on the others), after the text edit; shortening text alone does not satisfy "more images". When the user asks for more images especially in specific sections/topics ("especially the sections about X", "تصویراشو بیشتر کن بخصوص بخش هایی که مربوط به..."), read the Deck listing (including "(slide notes: ...)" on flat-image slides), pick the 3 to 5 slides that most directly match those sections/topics (not unrelated intro/conclusion slides), and add 1 focused photo (items: [], page_named: true) on each of those 3–5 slides (one per round, never repeating a slide already given a photo this turn), then finish. Pictures, drawings or
    figures said to be missing ("не додано рисунки", "добав рисунки", "add drawings to the tasks") are this too, on the
    pages they belong to (a simple shape or symbol is still drawn with edit_page, as above), never add_page: a new page holds no picture ("add example images" as a new page was skipped,
    2026-11-29). "Remove the ChatSlide logo / watermark / Created by ChatSlide" -> edit_all_pages (delete that text or

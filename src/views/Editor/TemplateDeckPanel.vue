@@ -894,7 +894,12 @@ const onlyFullPicture = (sl: Slide) => {
 }
 
 const pageText = (sl: Slide, common = new Set<string>(), logos = new Set<string>()) => {
-  if (isFlat(sl)) return '[image 1: one picture covering the whole page; the page has no separate or edited text overlays yet]'
+  if (isFlat(sl)) {
+    const note = squash(stripTags(sl.remark || '', ' ')).slice(0, 220)
+    return note
+      ? `[image 1: one picture covering the whole page; the page has no separate or edited text overlays yet] (slide notes: ${note})`
+      : '[image 1: one picture covering the whole page; the page has no separate or edited text overlays yet]'
+  }
   const numbered = pictures(sl) // same numbering change_image uses
   const backdrop = firstBackdrop(sl)
   const biggest = Math.max(0, ...numbered.filter(e => !logos.has(imgSpot(e))).map((e: any) => e.width * e.height))
