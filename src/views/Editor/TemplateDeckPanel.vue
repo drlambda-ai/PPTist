@@ -5110,6 +5110,9 @@ const deckTurn = async (text: string): Promise<void> => {
   const picturedPages = new Set<string>() // pages that got a picture for an every-page request in this message
   let picNudgedAt = 0 // picturedPages.size when the router was last sent back for the pages left
   let everyPageAction = 'add_image' // which every-page picture step this message runs: a replace lists only pages with a picture
+  let everyPageSaidBg = false // true only when an every-page change_image explicitly targeted background pictures
+  let everyPageAllPics = false // keeps all_pictures: true across subsequent rounds of a plural every_page change_image
+  const needsEveryPagePic = (x: Slide, act: string, bg: boolean) => act === 'add_image' || (bg ? pictures(x).length > 0 : pictures(x).some(e => !isBackdrop(e)))
   const ADDS = ['add_page', 'add_chart_page', 'add_table_page', 'add_diagram', 'expand_page']
   const adds = (c: any) => ADDS.includes(c.action) && !(Number(c.args?.on_page) > 0) // a table ON a page adds no page
   // pages this message animated (an earlier step's arguments, as logged in done); none listed means every page
@@ -5286,10 +5289,10 @@ const deckTurn = async (text: string): Promise<void> => {
     }
     // "pictures on every slide": a finish with pages still without one goes back to the router, once per page done
     // (it stopped after page 1 in 1 of 5 runs although told which pages were left); no progress, no second nudge
-    const picLeft = picturedPages.size ? slides.value.map((x, k) => (idsAtStart.has(x.id) && !picturedPages.has(x.id) && (everyPageAction === 'add_image' || pictures(x).length) ? k + 1 : 0)).filter(Boolean) : []
+    const picLeft = picturedPages.size ? slides.value.map((x, k) => (idsAtStart.has(x.id) && !picturedPages.has(x.id) && needsEveryPagePic(x, everyPageAction, everyPageSaidBg) ? k + 1 : 0)).filter(Boolean) : []
     if (!work.length && picLeft.length && picturedPages.size > picNudgedAt) {
       picNudgedAt = picturedPages.size
-      done.push(`not finished: every page was asked for a picture; pages still to do: ${picLeft.join(', ')}. Call ${everyPageAction} for the next one, on that page's own topic.`)
+      done.push(`not finished: every page was asked for a picture; pages still to do: ${picLeft.join(', ')}. Call ${everyPageAction}${everyPageAction === 'change_image' && everyPageAllPics ? ' with all_pictures: true' : ''} for the next one, on that page's own topic.`)
       continue
     }
     const left = calls.find((c: any) => c.action === 'finish')?.args?.not_done
@@ -5556,6 +5559,9 @@ const deckTurn = async (text: string): Promise<void> => {
           done.push(`find_papers ${JSON.stringify({ query: topic })} -> ${got}\n${found.get(topic)}`)
         }
         if (topic && found.get(topic)) c.args = { ...c.args, instruction: `${c.args.instruction}\n\nThe sources found for it. The reference list holds only these, each written out in full (authors, year, title, journal, DOI or link), in the format the user asked for; never a placeholder or a note about the list:\n${found.get(topic)}` }
+        if (c.action === 'change_image' && c.args?.every_page && everyPageAllPics && !c.args?.all_pictures) {
+          c.args = { ...c.args, all_pictures: true }
+        }
         reply = await runCall(text, c.action, c.args || {}, ids)
       }
       catch (e0) {
@@ -5612,16 +5618,27 @@ const deckTurn = async (text: string): Promise<void> => {
       // the same for "replace the pictures on all slides": change_image touched page 2 and stopped (2026-11-14); only
       // pages that have a picture to replace are listed
       const everyPage = (c.action === 'add_image' || c.action === 'change_image') && c.args?.every_page
-      if (everyPage) { picturedPages.add(ids[Number(c.args?.index) - 1]); everyPageAction = c.action }
+      if (everyPage) {
+        picturedPages.add(ids[Number(c.args?.index) - 1])
+        everyPageAction = c.action
+        everyPageSaidBg = c.action === 'change_image' && !!saidBackground(text, c.args?.said_background)
+        if (c.action === 'change_image' && c.args?.all_pictures) everyPageAllPics = true
+      }
       const left = everyPage
-        ? slides.value.map((x, k) => (idsAtStart.has(x.id) && !picturedPages.has(x.id) && (c.action === 'add_image' || pictures(x).length) ? k + 1 : 0)).filter(Boolean) : []
-      const rest = left.length ? `\n(Every page was asked for: pages still without a ${c.action === 'add_image' ? 'new' : 'replaced'} picture: ${left.join(', ')}. Call ${c.action} for the next one, on that page's own topic.)` : ''
+        ? slides.value.map((x, k) => (idsAtStart.has(x.id) && !picturedPages.has(x.id) && needsEveryPagePic(x, c.action, everyPageSaidBg) ? k + 1 : 0)).filter(Boolean) : []
+      const rest = left.length
+        ? `\n(Every page was asked for: pages still without a ${c.action === 'add_image' ? 'new' : 'replaced'} picture: ${left.join(', ')}. Call ${c.action}${c.action === 'change_image' && everyPageAllPics ? ' with all_pictures: true' : ''} for the next one, on that page's own topic.)`
+        : (everyPage && c.action === 'change_image' ? '\n(All pages with content pictures have now been updated; do NOT call change_image on pages without content pictures.)' : '')
+      const picPages = c.action === 'edit_all_pages'
+        ? slides.value.map((x, k) => (pictures(x).some(e => !isBackdrop(e)) ? k + 1 : 0)).filter(Boolean) : []
+      const noPicsNote = c.action === 'edit_all_pages'
+        ? `\n(Note: edit_all_pages updated text and layout only; it did NOT change or add any images. If the user also asked to update, include, or change images/pictures, ${picPages.length ? `call change_image with all_pictures: true and every_page: true on the pages that have content pictures (${picPages.join(', ')})` : 'call add_image'} next.)` : ''
       if ((c.action === 'find_papers' || c.action === 'web_search') && memo) found.set(String(c.args?.query || '').trim(), memo)
       // pages from the user's file: told only "Added 3 page(s)", the router asked for a 0-page add of "the remaining
       // topics" twice more instead of the font and the restyle the same message wanted (replay, 2026-11-23)
       const filledAll = c.action === 'add_page' && c.args?.fill_from_file && filledThisTurn
         ? '\n(Every part of the user\'s file now has its page in the deck: nothing of the file is left to add. Go on with the other parts of the message.)' : ''
-      done.push(`${c.action} ${JSON.stringify(c.args || {})} -> ${reply}${offered}${memo ? `\n${memo}` : ''}${rest}${filledAll}`)
+      done.push(`${c.action} ${JSON.stringify(c.args || {})} -> ${reply}${offered}${memo ? `\n${memo}` : ''}${rest}${noPicsNote}${filledAll}`)
       memo = ''
       const perPageUndo = c.action === 'undo' && perPageUndoChanged
       if ((!['answer_question', 'ask_user', 'say_unable', 'undo', 'redo', 'download_deck', 'read_file', 'web_search', 'find_papers', 'read_link', 'go_to_page', 'open_design'].includes(c.action) || perPageUndo) && !askedThisTurn) changed = true
