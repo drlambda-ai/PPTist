@@ -1446,19 +1446,24 @@ const paintedPicture = (sl: Slide): { src: string, box?: { left: number, top: nu
   const pic = onlyFullPicture(sl) ? sl.elements.find((e: any) => e.type === 'image') as any : null
   return pic ? { src: pic.src || '', box: pic } : { src: '' }
 }
+const paintedKey = (sl: Slide): string => {
+  const { src, box } = paintedPicture(sl)
+  if (!src) return ''
+  const { width: W, height: H } = slideSize()
+  let hash = 0x811c9dc5
+  for (let i = 0; i < src.length; i++) hash = Math.imul(hash ^ src.charCodeAt(i), 0x01000193)
+  return `${(hash >>> 0).toString(36)}|${src.length}|${W}x${H}|${box ? [box.left, box.top, box.width, box.height].join(',') : ''}`
+}
 const paintedLines = (sl: Slide): Promise<PaintedLine[]> => {
   const { src, box } = paintedPicture(sl)
   // a link, or a picture small enough to send (a request body is capped at 4.5MB)
   if (!src.startsWith('https://') && !(['png', 'jpeg', 'webp'].some(k => src.startsWith(`data:image/${k};base64,`)) && src.length < 3_000_000)) return Promise.resolve([])
   const { width: W, height: H } = slideSize()
-  // keyed by the whole picture (two JPEG data URLs of one length share their first characters, and then one slide
-  // was given the other's lines)
-  let hash = 0x811c9dc5
-  for (let i = 0; i < src.length; i++) hash = Math.imul(hash ^ src.charCodeAt(i), 0x01000193)
-  const key = `${(hash >>> 0).toString(36)}|${src.length}|${W}x${H}|${box ? [box.left, box.top, box.width, box.height].join(',') : ''}`
+  // keyed by the whole picture + its canvas geometry so reused images at different placements keep distinct boxes
+  const key = paintedKey(sl)
   const known = (read: Promise<PaintedLine[]>) => read.then((lines) => {
-    if (lines.length) paintedKnown.set(src, lines)
-    else if (!(paintedVisuals.get(src)?.length) && paintedRead.get(key) === read) paintedRead.delete(key) // unread (a failed call, blank slide): asked again next time
+    if (lines.length) paintedKnown.set(key, lines)
+    else if (!(paintedVisuals.get(key)?.length) && paintedRead.get(key) === read) paintedRead.delete(key) // unread (a failed call, blank slide): asked again next time
   })
   const had = paintedRead.get(key)
   if (had) { known(had); return had }
@@ -1490,7 +1495,7 @@ const paintedLines = (sl: Slide): Promise<PaintedLine[]> => {
       }))
       .filter((v: PaintedVisual) => v.width > 0 && v.height > 0 && v.width * v.height <= W * H * 0.6)
       .slice(0, 30)
-    if (visuals.length) paintedVisuals.set(src, visuals)
+    if (visuals.length) paintedVisuals.set(key, visuals)
     const lines = (Array.isArray(got) ? got : []).map((l: any) => ({ x: toNum(l?.x), y: toNum(l?.y), w: toNum(l?.w), h: toNum(l?.h), text: squash(String(l?.text || '')).slice(0, 160),
         look: [tinycolor(String(l?.color || '')).isValid() ? `letters ${tinycolor(String(l.color)).toHexString()}` : '', l?.bold === true ? 'bold' : '', ['sans', 'serif', 'script', 'mono'].includes(l?.face) ? String(l.face) : ''].filter(Boolean).join(', ') }))
       .filter(l => l.text && [l.x, l.y, l.w, l.h].every(Number.isFinite) && l.w > 0 && l.h > 0).slice(0, 60)
@@ -2212,8 +2217,8 @@ const freeBox = (sl: Slide, want: { left: number, top: number, width: number, he
   // on a page that is one flat picture the text and visual cards/icons are painted in it: both are taken (two pictures
   // asked for "the space above the page number" covered text, 2026-11-20; add_image on a flat 3-card PDF slide covered
   // the middle card's icon and the user deleted it 21s later, 2026-12-22)
-  const paintedSrc = paintedPicture(sl).src
-  for (const e of [...sl.elements, ...(paintedKnown.get(paintedSrc) || []), ...(paintedVisuals.get(paintedSrc) || [])] as any[]) {
+  const pKey = paintedKey(sl)
+  for (const e of [...sl.elements, ...(paintedKnown.get(pKey) || []), ...(paintedVisuals.get(pKey) || [])] as any[]) {
     if (!e.width || !e.height || e.width * e.height > W * H * 0.6) continue
     for (let r = Math.max(0, Math.floor(e.top / rh)); r < Math.min(R, Math.ceil((e.top + e.height) / rh)); r++) {
       for (let c = Math.max(0, Math.floor(e.left / cw)); c < Math.min(C, Math.ceil((e.left + e.width) / cw)); c++) busyCell[r][c] = true
@@ -5136,18 +5141,20 @@ const deckTurn = async (text: string): Promise<void> => {
   // in it, in the percent of the slide its picture boxes use ("in the space above the page number 02" had no place,
   // 2026-11-13; add_image landed on a painted card+icon when only text lines were reported, 2026-12-22)
   const paintedAtSend = await (async () => {
-    const pSrc = startSl ? paintedPicture(startSl).src : ''
-    if (!startSl || !pSrc) return ''
+    const pKey = startSl ? paintedKey(startSl) : ''
+    if (!startSl || !pKey) return ''
     const { width: W, height: H } = slideSize()
-    const linesStr = (await paintedLines(startSl)).map((l) =>
-      `"${l.text.split('"').join('\'').slice(0, 80)}" (${[l.left / W, l.top / H, l.width / W, l.height / H].map(v => Math.round(v * 100)).join(', ')})`
-    ).join('; ').slice(0, 1800)
-    const vis = paintedVisuals.get(pSrc) || []
+    const readLines = await paintedLines(startSl)
+    const vis = paintedVisuals.get(pKey) || []
     const visStr = vis.length
       ? `Painted cards/icons/graphics (occupied — do not cover with add_image): ${vis.map(v =>
         `"${v.label.split('"').join('\'').slice(0, 40)}" (${[v.left / W, v.top / H, v.width / W, v.height / H].map(x => Math.round(x * 100)).join(', ')})`
       ).join('; ').slice(0, 800)}`
       : ''
+    const lineBudget = Math.max(1800, 2800 - (visStr ? visStr.length + 1 : 0))
+    const linesStr = readLines.map((l) =>
+      `"${l.text.split('"').join('\'').slice(0, 80)}" (${[l.left / W, l.top / H, l.width / W, l.height / H].map(v => Math.round(v * 100)).join(', ')})`
+    ).join('; ').slice(0, lineBudget)
     return [linesStr, visStr].filter(Boolean).join('\n')
   })()
   let pendingInstead = '', nudged = false // what an undo said the user wants instead, until a change does it
@@ -5698,7 +5705,8 @@ const deckTurn = async (text: string): Promise<void> => {
       done.push(`${c.action} ${JSON.stringify(c.args || {})} -> ${reply}${offered}${memo ? `\n${memo}` : ''}${rest}${noPicsNote}${filledAll}`)
       memo = ''
       const perPageUndo = c.action === 'undo' && perPageUndoChanged
-      if ((!['answer_question', 'ask_user', 'say_unable', 'undo', 'redo', 'download_deck', 'read_file', 'web_search', 'find_papers', 'read_link', 'go_to_page', 'open_design'].includes(c.action) || perPageUndo) && !askedThisTurn) changed = true
+      const deferredNav = c.action === 'open_refund' || (c.action === 'open_step' && !!pendingGoto)
+      if ((!['answer_question', 'ask_user', 'say_unable', 'undo', 'redo', 'download_deck', 'read_file', 'web_search', 'find_papers', 'read_link', 'go_to_page', 'open_design'].includes(c.action) && !deferredNav || perPageUndo) && !askedThisTurn) changed = true
     }
     // showing a page goes on with the rest of the message: "show the picture on page 4 and enlarge the text in the whole
     // presentation" showed page 4 and stopped (2026-11-15); the router finishes when nothing is left
@@ -5780,13 +5788,19 @@ const deckTurn = async (text: string): Promise<void> => {
   const langSource = prevUser || text
   const [said, feeSaid] = await finalize(langSource, reply, shown, s.pending !== pendingAtStart && s.pending?.localize ? s.pending : null, fee)
   say('assistant', said + feeSaid)
-  recordTurn(text, said, done, true)
+  const rt = recordTurn(text, said, done, true)
   const gotoStep = pendingGoto
   pendingGoto = ''
-  if (gotoStep) await hostSteps()?.goto?.(gotoStep)
+  if (gotoStep) {
+    await Promise.all([
+      saveNow().catch(() => undefined),
+      Promise.race([rt, new Promise(ok => setTimeout(ok, 1500))]),
+    ])
+    await hostSteps()?.goto?.(gotoStep).catch((e) => console.error('[open_step] goto failed:', e))
+  }
 }
 
-let pendingGoto = '' // deferred open_step / open_refund navigation so reply, save(), and recordTurn finish before unload
+let pendingGoto = '' // deferred open_step / open_refund navigation so reply, saveNow(), and recordTurn finish before unload
 
 // the router's input for the turn's first routed call, kept in the turn record so a new router version can be replayed
 // on exactly what production read, without a browser (scripts/deck-eval/route_eval.py)
@@ -5798,13 +5812,16 @@ const routerAsked = (body: Record<string, unknown>) => {
 
 // ChatSlide keeps a record of every chat turn for review: the message, the reply, and what each step did (step,
 // arguments, result), so a complaint like "I don't see a change" can be traced to the edit before it. Never charged.
-const recordTurn = (message: string, reply: string, steps: string[], ok: boolean) => {
-  if (!chatslide) return
-  fetch('/api/record_turn', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
-    body: JSON.stringify({ message, reply, ok, page: slideIndex.value + 1, start: slides.value.findIndex(x => x.id === currentAtSend) + 1, pages: slides.value.length, steps: steps.map(d => d.split('\n')[0].slice(0, 400)).slice(0, 30), router: routerInput }),
-  }).catch(() => undefined)
+const recordTurn = (message: string, reply: string, steps: string[], ok: boolean): Promise<void> => {
+  if (!chatslide) return Promise.resolve()
+  const body = JSON.stringify({ message, reply, ok, page: slideIndex.value + 1, start: slides.value.findIndex(x => x.id === currentAtSend) + 1, pages: slides.value.length, steps: steps.map(d => d.split('\n')[0].slice(0, 400)).slice(0, 30), router: routerInput })
   routerInput = null
+  // browsers reject keepalive fetch bodies over 64 KiB, so only enable it when safely under the cap
+  const bytes = new TextEncoder().encode(body).length
+  return fetch('/api/record_turn', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, ...(bytes < 60_000 ? { keepalive: true } : {}),
+    body,
+  }).then(() => undefined, () => undefined)
 }
 
 // "Apply to the whole deck" repeats an edit_page instruction the router wrote for one page, and its topic went onto

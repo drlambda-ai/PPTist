@@ -67,26 +67,32 @@ OCR_MAX_TILES = 10
 
 
 def _page_images(path, n):
-    """Non-tiny embedded pictures on page n (list of bytes). pypdf only: no renderer."""
+    """Non-tiny embedded pictures on page n as (list_of_bytes, omitted_count). Keeps the largest images so
+    preceding decorative graphics never crowd out the main scan, while preserving page order."""
     from pypdf import PdfReader
     try:
         imgs = [im.data for im in PdfReader(path).pages[n - 1].images if im.data]
         if not imgs:
-            return []
+            return [], 0
         large = [d for d in imgs if len(d) >= 8_000]
-        return (large or [max(imgs, key=len)])[:8]
+        picked = large or [max(imgs, key=len)]
+        if len(picked) <= OCR_MAX_TILES:
+            return picked, 0
+        top_idx = set(sorted(range(len(picked)), key=lambda i: len(picked[i]), reverse=True)[:OCR_MAX_TILES])
+        return [picked[i] for i in range(len(picked)) if i in top_idx], len(picked) - len(top_idx)
     except Exception:
-        return []
+        return [], 0
 
 
 def _page_image(path, n):
     """Largest embedded picture on page n (bytes, or None for a blank/text page)."""
-    imgs = _page_images(path, n)
+    imgs, _ = _page_images(path, n)
     return max(imgs, key=len) if imgs else None
 
 
 def _has_image(path, n):
-    return bool(_page_images(path, n))
+    imgs, _ = _page_images(path, n)
+    return bool(imgs)
 
 
 def _ocr_tiles(img, max_tiles=OCR_MAX_TILES):
@@ -146,17 +152,23 @@ def _ocr_pdf(path, page_numbers):
               "output only [UNREADABLE]. Output only the transcription, nothing else.")
 
     def ocr_tile(tile):
-        buf = io.BytesIO()
-        tile.save(buf, "PNG")
-        b64 = base64.b64encode(buf.getvalue()).decode()
-        r = client.responses.create(
-            model=model,
-            input=[{"role": "user", "content": [
-                {"type": "input_text", "text": prompt},
-                {"type": "input_image", "image_url": f"data:image/png;base64,{b64}"},
-            ]}],
-        )
-        return (r.output_text or "").strip()
+        try:
+            buf = io.BytesIO()
+            tile.save(buf, "PNG")
+            b64 = base64.b64encode(buf.getvalue()).decode()
+            r = client.responses.create(
+                model=model,
+                input=[{"role": "user", "content": [
+                    {"type": "input_text", "text": prompt},
+                    {"type": "input_image", "image_url": f"data:image/png;base64,{b64}"},
+                ]}],
+            )
+            txt = (r.output_text or "").strip()
+            if not txt or txt.upper() == "[UNREADABLE]":
+                return None, "unreadable"
+            return txt, "ok"
+        except Exception as e:  # noqa: BLE001 - isolate one tile's failure so other tiles survive
+            return None, f"error:{type(e).__name__}"
 
     out = {}
     for k, n in enumerate(page_numbers):
@@ -166,8 +178,9 @@ def _ocr_pdf(path, page_numbers):
         try:
             tiles = []
             too_large = False
-            truncated = False
-            for raw in _page_images(path, n):
+            raws, omitted = _page_images(path, n)
+            truncated = omitted > 0
+            for raw in raws:
                 remaining = OCR_MAX_TILES - len(tiles)
                 if remaining <= 0:
                     truncated = True
@@ -184,15 +197,19 @@ def _ocr_pdf(path, page_numbers):
                 out[n] = "[page could not be read: picture too large]" if too_large else "[page could not be read: no image]"
                 continue
             if len(tiles) == 1:
-                parts = [ocr_tile(tiles[0])]
+                results = [ocr_tile(tiles[0])]
             else:
                 with ThreadPoolExecutor(max_workers=min(4, len(tiles))) as pool:
-                    parts = list(pool.map(ocr_tile, tiles))
-            readable = [p for p in parts if p and p.strip().upper() != "[UNREADABLE]"]
+                    results = list(pool.map(ocr_tile, tiles))
+            readable = [txt for txt, st in results if st == "ok" and txt]
+            missed = [st for _, st in results if st != "ok"]
             if not readable:
-                out[n] = "[page could not be read: image unreadable or too low resolution]"
+                first_err = next((st.split(":", 1)[1] for st in missed if st.startswith("error:")), "")
+                out[n] = f"[page could not be read: {first_err}]" if first_err else "[page could not be read: image unreadable or too low resolution]"
             else:
                 text = "\n".join(readable)
+                if missed:
+                    text += "\n[some strips on this page could not be read]"
                 if truncated:
                     text += f"\n[truncated: only the first {OCR_MAX_TILES} strips of this page were transcribed]"
                 out[n] = text
