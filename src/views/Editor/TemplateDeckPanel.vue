@@ -4669,12 +4669,12 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       return t('Wrote the speaker notes (the script) for {p0} page(s).', { p0: written.length }, written.length)
     }
     if (!hostSteps()?.goto) fail(t('That step is not available here: open this project in ChatSlide.'))
-    await hostSteps()!.goto!(args.step)
+    pendingGoto = String(args.step || '')
     return t('Opening {p0}.', { p0: ({ video: t('the Video step'), scripts: t('the Scripts step'), outlines: t('the Outlines step'), dashboard: t('your Dashboard, where a new project starts') } as Record<string, string>)[args.step] || args.step })
   }
   if (action === 'open_refund') {
     if (!hostSteps()?.goto) return t('You can request a refund at https://app.chatslide.ai/refund')
-    await hostSteps()!.goto!('refund')
+    pendingGoto = 'refund'
     return t('Opening the refund page.')
   }
   if (action === 'apply_theme') {
@@ -5087,6 +5087,7 @@ const deckTurn = async (text: string): Promise<void> => {
   deleteAnswered = s.deleteAsked && !noKeepBtn ? s.deleteAsked : []
   s.deleteAsked = undefined
   askedThisTurn = false
+  pendingGoto = ''
   userText = text
   editedThisTurn.clear()
   unchangedSaid.clear()
@@ -5701,7 +5702,7 @@ const deckTurn = async (text: string): Promise<void> => {
     }
     // showing a page goes on with the rest of the message: "show the picture on page 4 and enlarge the text in the whole
     // presentation" showed page 4 and stopped (2026-11-15); the router finishes when nothing is left
-    if (askedThisTurn || work.every((c: any) => ['answer_question', 'ask_user', 'say_unable', 'open_design'].includes(c.action))) break // a question is asked/answered once
+    if (askedThisTurn || pendingGoto || work.every((c: any) => ['answer_question', 'ask_user', 'say_unable', 'open_design'].includes(c.action))) break // a question is asked/answered once
   }
   if (pendingAtStart && s.pending === pendingAtStart) { // answered; but never wipe a NEW question asked this turn
     s.pending = null
@@ -5780,7 +5781,12 @@ const deckTurn = async (text: string): Promise<void> => {
   const [said, feeSaid] = await finalize(langSource, reply, shown, s.pending !== pendingAtStart && s.pending?.localize ? s.pending : null, fee)
   say('assistant', said + feeSaid)
   recordTurn(text, said, done, true)
+  const gotoStep = pendingGoto
+  pendingGoto = ''
+  if (gotoStep) await hostSteps()?.goto?.(gotoStep)
 }
+
+let pendingGoto = '' // deferred open_step / open_refund navigation so reply, save(), and recordTurn finish before unload
 
 // the router's input for the turn's first routed call, kept in the turn record so a new router version can be replayed
 // on exactly what production read, without a browser (scripts/deck-eval/route_eval.py)
@@ -5795,7 +5801,7 @@ const routerAsked = (body: Record<string, unknown>) => {
 const recordTurn = (message: string, reply: string, steps: string[], ok: boolean) => {
   if (!chatslide) return
   fetch('/api/record_turn', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
     body: JSON.stringify({ message, reply, ok, page: slideIndex.value + 1, start: slides.value.findIndex(x => x.id === currentAtSend) + 1, pages: slides.value.length, steps: steps.map(d => d.split('\n')[0].slice(0, 400)).slice(0, 30), router: routerInput }),
   }).catch(() => undefined)
   routerInput = null

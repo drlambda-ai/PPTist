@@ -63,52 +63,139 @@ def to_text(name, raw):
 
 
 OCR_PAGES = 10
+OCR_MAX_TILES = 10
+
+
+def _page_images(path, n):
+    """Non-tiny embedded pictures on page n (list of bytes). pypdf only: no renderer."""
+    from pypdf import PdfReader
+    try:
+        imgs = [im.data for im in PdfReader(path).pages[n - 1].images if im.data]
+        if not imgs:
+            return []
+        large = [d for d in imgs if len(d) >= 8_000]
+        return (large or [max(imgs, key=len)])[:8]
+    except Exception:
+        return []
 
 
 def _page_image(path, n):
-    """The picture a scanned page consists of (bytes, or None for a blank/text page). pypdf only: no renderer."""
-    from pypdf import PdfReader
-    try:
-        imgs = PdfReader(path).pages[n - 1].images
-        return max((im.data for im in imgs), key=len) if imgs else None
-    except Exception:
-        return None
+    """Largest embedded picture on page n (bytes, or None for a blank/text page)."""
+    imgs = _page_images(path, n)
+    return max(imgs, key=len) if imgs else None
 
 
 def _has_image(path, n):
-    return _page_image(path, n) is not None
+    return bool(_page_images(path, n))
+
+
+def _ocr_tiles(img, max_tiles=OCR_MAX_TILES):
+    """Split an ultra-tall or ultra-wide scanned image into legible overlapping tiles instead of shrinking the
+    short side to <100 px via thumbnail((1600, 1600)) (prod 2026-12-21, 1:25 vehicle report PDF). Returns
+    (tiles, truncated), or (None, False) when the image exceeds the pixel guard."""
+    from PIL import Image
+    w, h = img.size
+    if w <= 0 or h <= 0 or w * h > 40_000_000:
+        return None, False
+    if max(w, h) <= 2.5 * max(1, min(w, h)):
+        img.thumbnail((1600, 1600))
+        return [img.convert("RGB")], False
+    tile, overlap = 1600, 120
+    step = tile - overlap
+    rgb = img.convert("RGB")
+    if h > w * 2.5:
+        tw = min(w, 1400)
+        th = max(1, round(h * tw / w))
+        if tw < w:
+            rgb = rgb.resize((tw, th), Image.Resampling.LANCZOS)
+        tiles, y, covered = [], 0, 0
+        while y < th and len(tiles) < max_tiles:
+            y2 = min(th, y + tile)
+            tiles.append(rgb.crop((0, y, tw, y2)))
+            covered = y2
+            if y2 >= th:
+                break
+            y += step
+        return tiles, covered < th
+    th = min(h, 1400)
+    tw = max(1, round(w * th / h))
+    if th < h:
+        rgb = rgb.resize((tw, th), Image.Resampling.LANCZOS)
+    tiles, x, covered = [], 0, 0
+    while x < tw and len(tiles) < max_tiles:
+        x2 = min(tw, x + tile)
+        tiles.append(rgb.crop((x, 0, x2, th)))
+        covered = x2
+        if x2 >= tw:
+            break
+        x += step
+    return tiles, covered < tw
 
 
 def _ocr_pdf(path, page_numbers):
-    """{page n: text} for scanned pages, read from the page picture by a vision model. The first OCR_PAGES pages
+    """{page n: text} for scanned pages, read from the page picture(s) by a vision model. The first OCR_PAGES pages
     only; a page that fails keeps a note instead of losing the others."""
     import base64
+    from concurrent.futures import ThreadPoolExecutor
     from openai import OpenAI
     from PIL import Image
     client = OpenAI(timeout=60, max_retries=1)
+    model = os.environ.get("OCR_MODEL", "gpt-5.4-mini")
+    prompt = ("Transcribe every piece of text on this scanned page exactly as written, keeping line breaks; write "
+              "table rows as cells separated by ' | '. If the image has no readable text or is too blurry to read, "
+              "output only [UNREADABLE]. Output only the transcription, nothing else.")
+
+    def ocr_tile(tile):
+        buf = io.BytesIO()
+        tile.save(buf, "PNG")
+        b64 = base64.b64encode(buf.getvalue()).decode()
+        r = client.responses.create(
+            model=model,
+            input=[{"role": "user", "content": [
+                {"type": "input_text", "text": prompt},
+                {"type": "input_image", "image_url": f"data:image/png;base64,{b64}"},
+            ]}],
+        )
+        return (r.output_text or "").strip()
+
     out = {}
     for k, n in enumerate(page_numbers):
         if k >= OCR_PAGES:
             out[n] = f"[not read: only the first {OCR_PAGES} scanned pages are transcribed]"
             continue
         try:
-            img = Image.open(io.BytesIO(_page_image(path, n)))  # lazy: the header only, no pixels yet
-            if img.width * img.height > 40_000_000:
-                out[n] = "[page could not be read: picture too large]"
+            tiles = []
+            too_large = False
+            truncated = False
+            for raw in _page_images(path, n):
+                remaining = OCR_MAX_TILES - len(tiles)
+                if remaining <= 0:
+                    truncated = True
+                    break
+                img = Image.open(io.BytesIO(raw))  # lazy: header only until decoded
+                got, cut = _ocr_tiles(img, max_tiles=remaining)
+                if got is None:
+                    too_large = True
+                    continue
+                tiles.extend(got)
+                if cut:
+                    truncated = True
+            if not tiles:
+                out[n] = "[page could not be read: picture too large]" if too_large else "[page could not be read: no image]"
                 continue
-            img.thumbnail((1600, 1600))  # at most 1600 px on the long side, decoded once at reduced size
-            img = img.convert("RGB")
-            buf = io.BytesIO()
-            img.save(buf, "PNG")
-            b64 = base64.b64encode(buf.getvalue()).decode()
-            r = client.responses.create(
-                model=os.environ.get("OCR_MODEL", "gpt-5.4-mini"),
-                input=[{"role": "user", "content": [
-                    {"type": "input_text", "text": "Transcribe every piece of text on this scanned page exactly as written, keeping line breaks; write table rows as cells separated by ' | '. Output only the transcription, nothing else."},
-                    {"type": "input_image", "image_url": f"data:image/png;base64,{b64}"},
-                ]}],
-            )
-            out[n] = (r.output_text or "").strip()
+            if len(tiles) == 1:
+                parts = [ocr_tile(tiles[0])]
+            else:
+                with ThreadPoolExecutor(max_workers=min(4, len(tiles))) as pool:
+                    parts = list(pool.map(ocr_tile, tiles))
+            readable = [p for p in parts if p and p.strip().upper() != "[UNREADABLE]"]
+            if not readable:
+                out[n] = "[page could not be read: image unreadable or too low resolution]"
+            else:
+                text = "\n".join(readable)
+                if truncated:
+                    text += f"\n[truncated: only the first {OCR_MAX_TILES} strips of this page were transcribed]"
+                out[n] = text
         except Exception as e:  # noqa: BLE001 - one page's failure is reported in place
             out[n] = f"[page could not be read: {type(e).__name__}]"
     return out
