@@ -1,0 +1,7 @@
+Codex-Review: passed
+Reviewer: OpenAI Codex CLI
+Reviewed-At: 2026-12-23T11:12:31Z
+Fixed: #1 saveNow before goto; #2 keepalive <60 KiB guard + bounded await; #3 isolate goto error from duplicate recordTurn; #4 exclude deferred nav from changed/renumber; #5 prioritize largest embedded scans in _page_images with omission flag; #8 per-tile OCR exception/unreadable isolation; #9 geometry-aware paintedKey cache; #10 dynamic paintedAtSend text budget
+Declined-By: Antigravity
+Declined: #6 deduplicate 120px overlap text — heuristic text merging risks deleting genuine repeated rows in tables/reports; downstream LLM deduplicates safely.
+Declined: #7 horizontal row reassembly on >2.5:1 wide scans — speculative without pixel layout coords; panoramic wide scans are rare diagrams, not wide spreadsheets.
