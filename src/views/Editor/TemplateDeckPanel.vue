@@ -1437,8 +1437,10 @@ const groundOf = (src: string, lines: { x: number, y: number, w: number, h: numb
   img.onerror = () => ok([])
   img.src = src
 })
+type PaintedVisual = { left: number, top: number, width: number, height: number, label: string }
 const paintedRead = new Map<string, Promise<PaintedLine[]>>() // by picture, for this session
 const paintedKnown = new Map<string, PaintedLine[]>() // the lines already read, by slide picture: where a new picture must not go
+const paintedVisuals = new Map<string, PaintedVisual[]>() // painted cards, icons, charts and photos on a flat slide: also off-limits to freeBox
 const paintedPicture = (sl: Slide): { src: string, box?: { left: number, top: number, width: number, height: number } } => {
   if (sl.background?.type === 'image' && sl.background.image?.imported) return { src: sl.background.image.src || '' }
   const pic = onlyFullPicture(sl) ? sl.elements.find((e: any) => e.type === 'image') as any : null
@@ -1456,7 +1458,7 @@ const paintedLines = (sl: Slide): Promise<PaintedLine[]> => {
   const key = `${(hash >>> 0).toString(36)}|${src.length}|${W}x${H}|${box ? [box.left, box.top, box.width, box.height].join(',') : ''}`
   const known = (read: Promise<PaintedLine[]>) => read.then((lines) => {
     if (lines.length) paintedKnown.set(src, lines)
-    else if (paintedRead.get(key) === read) paintedRead.delete(key) // unread (a failed call, no text): asked again next time
+    else if (!(paintedVisuals.get(src)?.length) && paintedRead.get(key) === read) paintedRead.delete(key) // unread (a failed call, blank slide): asked again next time
   })
   const had = paintedRead.get(key)
   if (had) { known(had); return had }
@@ -1473,8 +1475,22 @@ const paintedLines = (sl: Slide): Promise<PaintedLine[]> => {
     const at = box ? { left: box.left, top: box.top, width: box.width, height: box.height }
       : { left: (W - size.w * k) / 2, top: (H - size.h * k) / 2, width: size.w * k, height: size.h * k }
     const r = await fetch('/api/tools/ask_json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: src,
-      instruction: 'This picture is one presentation slide. List every line of text painted in it, top to bottom, each with the box its letters fill, in percent of the picture (x = left edge, y = top edge, w = width, h = height, each 0-100), the colour of its letters, whether they are bold, and the kind of typeface (sans, serif, script or mono). JSON {"lines": [{"text": "...", "x": 0, "y": 0, "w": 0, "h": 0, "color": "#RRGGBB", "bold": false, "face": "sans"}]}' }) })
-    const got = r.ok ? (await r.json().catch(() => ({})))?.lines : null
+      instruction: 'This picture is one presentation slide. List (1) "lines": every line of text painted in it, top to bottom, each with the box its letters fill, in percent of the picture (x = left edge, y = top edge, w = width, h = height, each 0-100), the colour of its letters, whether they are bold, and the kind of typeface (sans, serif, script or mono); and (2) "visuals": every distinct non-text painted graphic, card, panel, icon, illustration, photo, chart or diagram on the slide (excluding the plain full-slide background), each with a short label and its full outer bounding box in percent (x, y, w, h, each 0-100). JSON {"lines": [{"text": "...", "x": 0, "y": 0, "w": 0, "h": 0, "color": "#RRGGBB", "bold": false, "face": "sans"}], "visuals": [{"label": "...", "x": 0, "y": 0, "w": 0, "h": 0}]}' }) })
+    const parsed = r.ok ? await r.json().catch(() => ({})) : null
+    const got = parsed?.lines
+    const visuals = (Array.isArray(parsed?.visuals) ? parsed.visuals : []).map((v: any) => ({
+      label: squash(String(v?.label || 'graphic')).slice(0, 60),
+      x: toNum(v?.x), y: toNum(v?.y), w: toNum(v?.w), h: toNum(v?.h),
+    }))
+      .filter((v: any) => [v.x, v.y, v.w, v.h].every(Number.isFinite) && v.w > 0 && v.h > 0)
+      .map((v: any) => ({
+        label: v.label || 'graphic',
+        left: Math.round(at.left + (v.x / 100) * at.width), top: Math.round(at.top + (v.y / 100) * at.height),
+        width: Math.round((v.w / 100) * at.width), height: Math.round((v.h / 100) * at.height),
+      }))
+      .filter((v: PaintedVisual) => v.width > 0 && v.height > 0 && v.width * v.height <= W * H * 0.6)
+      .slice(0, 30)
+    if (visuals.length) paintedVisuals.set(src, visuals)
     const lines = (Array.isArray(got) ? got : []).map((l: any) => ({ x: toNum(l?.x), y: toNum(l?.y), w: toNum(l?.w), h: toNum(l?.h), text: squash(String(l?.text || '')).slice(0, 160),
         look: [tinycolor(String(l?.color || '')).isValid() ? `letters ${tinycolor(String(l.color)).toHexString()}` : '', l?.bold === true ? 'bold' : '', ['sans', 'serif', 'script', 'mono'].includes(l?.face) ? String(l.face) : ''].filter(Boolean).join(', ') }))
       .filter(l => l.text && [l.x, l.y, l.w, l.h].every(Number.isFinite) && l.w > 0 && l.h > 0).slice(0, 60)
@@ -2193,9 +2209,11 @@ const freeBox = (sl: Slide, want: { left: number, top: number, width: number, he
       }
     }
   }
-  // on a page that is one flat picture the text is painted in it: its lines are taken too (two pictures asked for
-  // "the space above the page number" covered the page's text, replay 2026-11-20)
-  for (const e of [...sl.elements, ...(paintedKnown.get(paintedPicture(sl).src) || [])] as any[]) {
+  // on a page that is one flat picture the text and visual cards/icons are painted in it: both are taken (two pictures
+  // asked for "the space above the page number" covered text, 2026-11-20; add_image on a flat 3-card PDF slide covered
+  // the middle card's icon and the user deleted it 21s later, 2026-12-22)
+  const paintedSrc = paintedPicture(sl).src
+  for (const e of [...sl.elements, ...(paintedKnown.get(paintedSrc) || []), ...(paintedVisuals.get(paintedSrc) || [])] as any[]) {
     if (!e.width || !e.height || e.width * e.height > W * H * 0.6) continue
     for (let r = Math.max(0, Math.floor(e.top / rh)); r < Math.min(R, Math.ceil((e.top + e.height) / rh)); r++) {
       for (let c = Math.max(0, Math.floor(e.left / cw)); c < Math.min(C, Math.ceil((e.left + e.width) / cw)); c++) busyCell[r][c] = true
@@ -5113,12 +5131,24 @@ const deckTurn = async (text: string): Promise<void> => {
     const tx = elText(e)
     return tx ? `the text "${tx.slice(0, 80)}"` : `a ${e.type}`
   }).join('; ') : ''
-  // the page on screen is one flat picture: the router is told the lines painted in it and where they are, in the
-  // percent of the slide its picture boxes use ("in the space above the page number 02" had no place, 2026-11-13)
-  const paintedAtSend = startSl && paintedPicture(startSl).src ? (await paintedLines(startSl)).map((l) => {
+  // the page on screen is one flat picture: the router is told both the lines of text and any painted cards/icons/visuals
+  // in it, in the percent of the slide its picture boxes use ("in the space above the page number 02" had no place,
+  // 2026-11-13; add_image landed on a painted card+icon when only text lines were reported, 2026-12-22)
+  const paintedAtSend = await (async () => {
+    const pSrc = startSl ? paintedPicture(startSl).src : ''
+    if (!startSl || !pSrc) return ''
     const { width: W, height: H } = slideSize()
-    return `"${l.text.split('"').join('\'').slice(0, 80)}" (${[l.left / W, l.top / H, l.width / W, l.height / H].map(v => Math.round(v * 100)).join(', ')})`
-  }).join('; ').slice(0, 2500) : ''
+    const linesStr = (await paintedLines(startSl)).map((l) =>
+      `"${l.text.split('"').join('\'').slice(0, 80)}" (${[l.left / W, l.top / H, l.width / W, l.height / H].map(v => Math.round(v * 100)).join(', ')})`
+    ).join('; ').slice(0, 1800)
+    const vis = paintedVisuals.get(pSrc) || []
+    const visStr = vis.length
+      ? `Painted cards/icons/graphics (occupied — do not cover with add_image): ${vis.map(v =>
+        `"${v.label.split('"').join('\'').slice(0, 40)}" (${[v.left / W, v.top / H, v.width / W, v.height / H].map(x => Math.round(x * 100)).join(', ')})`
+      ).join('; ').slice(0, 800)}`
+      : ''
+    return [linesStr, visStr].filter(Boolean).join('\n')
+  })()
   let pendingInstead = '', nudged = false // what an undo said the user wants instead, until a change does it
   let offerOrder = '' // the page order when a whole-deck offer was made in this message
   let failed = 0 // steps of this message that failed
