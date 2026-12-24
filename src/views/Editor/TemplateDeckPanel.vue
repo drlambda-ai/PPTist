@@ -4713,7 +4713,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
         touched(ids)
         return t('Applied a new theme to {p0} page(s).', { p0: ids.length }, ids.length)
       }
-      applyPresetTheme({ background: args.background, fontColor: args.font_color, fontname: args.font || '', colors: args.colors }, true, ids.length < slides.value.length ? ids : undefined)
+      applyPresetTheme({ background: args.background, fontColor: args.font_color, fontname: args.font || '', colors: args.colors }, true, ids.length < slides.value.length ? ids : undefined, ids.length === slides.value.length || args.deck_theme === true)
       for (const id of ids) fixContrast(id, args.font_color)
       touched(ids)
       return ids.length < slides.value.length ? (ids.length === 1 ? t('Applied a new theme to page {p0}.', { p0: pos(ids[0]) + 1 }) : t('Applied a new theme to {p0} page(s).', { p0: ids.length }, ids.length)) : t('Applied a new theme to the whole deck.')
@@ -5224,7 +5224,7 @@ const deckTurn = async (text: string): Promise<void> => {
           }, { action: 'finish', args: { not_done: '' } }]
         : [...(pendingAtStart.like ? [{ action: 'match_look', args: { from: pendingAtStart.like, pages: pendingAtStart.pages || [], more: pendingAtStart.repeat.some(c => c.action !== 'set_font_size') } }] : []),
             ...pendingAtStart.repeat.filter(c => allAtOnce.includes(c.action) && !(pendingAtStart.like && c.action === 'set_font_size')).map(c => ({ action: c.action,
-              args: { ...c.args, pages: pendingAtStart.pages || [], page_named: true, whole_deck_option: '' } })),
+              args: { ...c.args, pages: pendingAtStart.pages || [], page_named: true, whole_deck_option: '', ...(c.action === 'apply_theme' && c.args?.each_page_different !== true ? { deck_theme: true } : {}) } })),
             ...(pendingAtStart.pages || []).flatMap(pg => pendingAtStart.repeat!.filter(c => !allAtOnce.includes(c.action)).map(c => ({ action: c.action,
               args: { ...c.args, index: pg, pages: [pg], page_named: true, whole_deck_option: '' } }))), { action: 'finish', args: { not_done: '' } }])
     : []

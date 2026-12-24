@@ -263,13 +263,19 @@ export default () => {
     const oldColors = getSlideAllColors(slide)
     const themeColorMap: Record<string, string> = {}
 
+    const gradStops = slide.background?.type === 'gradient' && slide.background.gradient?.colors?.length
+      ? slide.background.gradient.colors.map(s => tinycolor(s.color)).filter(c => c.isValid())
+      : []
     const oldBg = slide.background?.type === 'solid' && slide.background.color
       ? slide.background.color
       : (fallbackOldBg || theme.value.backgroundColor)
     const oldBgColor = tinycolor(oldBg)
     const newBgColor = newBackground ? tinycolor(newBackground) : null
-    const canMapSurface = oldBgColor.isValid() && !!newBgColor?.isValid()
-    const oldBgL = oldBgColor.toHsl().l
+    const hasOldBgL = gradStops.length > 0 || oldBgColor.isValid()
+    const canMapSurface = hasOldBgL && !!newBgColor?.isValid()
+    const oldBgL = gradStops.length > 0
+      ? gradStops.reduce((sum, c) => sum + c.toHsl().l, 0) / gradStops.length
+      : oldBgColor.toHsl().l
 
     const isNeutralSurface = (color: string) => {
       if (!canMapSurface) return false
@@ -283,14 +289,16 @@ export default () => {
     const surfaceShade = (idx: number, wasLighter: boolean) => {
       const b = newBgColor!
       if (b.isDark()) {
-        return tinycolor.mix(b, '#ffffff', Math.min(22, 10 + idx * 5)).toHexString()
+        return tinycolor.mix(b, '#ffffff', Math.min(28, 10 + idx * 5)).toHexString()
       }
-      if (b.toHsl().l >= 0.94) {
-        return wasLighter && idx === 0
-          ? '#ffffff'
-          : tinycolor.mix(b, '#0f172a', Math.min(12, 4 + idx * 3)).toHexString()
+      const bL = b.toHsl().l
+      if (bL >= 0.94) {
+        if (wasLighter && bL < 0.99) {
+          return idx === 0 ? '#ffffff' : tinycolor.mix(b, '#ffffff', Math.max(40, 80 - idx * 15)).toHexString()
+        }
+        return tinycolor.mix(b, '#0f172a', Math.min(18, 4 + idx * 3)).toHexString()
       }
-      return tinycolor.mix(b, '#ffffff', Math.max(35, 70 - idx * 20)).toHexString()
+      return tinycolor.mix(b, '#ffffff', Math.max(25, 70 - idx * 15)).toHexString()
     }
 
     const accentOldColors: string[] = []
@@ -384,9 +392,9 @@ export default () => {
   
   // 应用预置主题
   // only: restyle just these slides and keep the deck's theme ("a new theme on the cover only, the rest as it was")
-  const applyPresetTheme = (presetTheme: PresetTheme, resetSlides = false, only?: string[]) => {
+  const applyPresetTheme = (presetTheme: PresetTheme, resetSlides = false, only?: string[], syncDeckTheme = !only) => {
     const prevBg = slidesStore.theme.backgroundColor
-    if (!only) slidesStore.setTheme({
+    if (syncDeckTheme) slidesStore.setTheme({
       backgroundColor: presetTheme.background,
       themeColors: presetTheme.colors,
       fontColor: presetTheme.fontColor,
