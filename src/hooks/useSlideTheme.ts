@@ -258,40 +258,80 @@ export default () => {
   }
   
   // 创建原颜色与新颜色的对应关系表
-  const createSlideThemeColorMap = (slide: Slide, _newColors: string[]): Record<string, string> => {
+  const createSlideThemeColorMap = (slide: Slide, _newColors: string[], newBackground?: string, fallbackOldBg?: string): Record<string, string> => {
     const newColors = [..._newColors]
     const oldColors = getSlideAllColors(slide)
     const themeColorMap: Record<string, string> = {}
-  
-    if (oldColors.length > newColors.length) {
-      const analogous = tinycolor(newColors[0]).analogous(oldColors.length - newColors.length + 10)
+
+    const oldBg = slide.background?.type === 'solid' && slide.background.color
+      ? slide.background.color
+      : (fallbackOldBg || theme.value.backgroundColor)
+    const oldBgColor = tinycolor(oldBg)
+    const newBgColor = newBackground ? tinycolor(newBackground) : null
+    const canMapSurface = oldBgColor.isValid() && !!newBgColor?.isValid()
+    const oldBgL = oldBgColor.toHsl().l
+
+    const isNeutralSurface = (color: string) => {
+      if (!canMapSurface) return false
+      const c = tinycolor(color)
+      if (!c.isValid()) return false
+      const rgb = c.toRgb()
+      const chroma = Math.max(rgb.r, rgb.g, rgb.b) - Math.min(rgb.r, rgb.g, rgb.b)
+      return chroma <= 36 && Math.abs(c.toHsl().l - oldBgL) <= 0.18
+    }
+
+    const surfaceShade = (idx: number, wasLighter: boolean) => {
+      const b = newBgColor!
+      if (b.isDark()) {
+        return tinycolor.mix(b, '#ffffff', Math.min(22, 10 + idx * 5)).toHexString()
+      }
+      if (b.toHsl().l >= 0.94) {
+        return wasLighter && idx === 0
+          ? '#ffffff'
+          : tinycolor.mix(b, '#0f172a', Math.min(12, 4 + idx * 3)).toHexString()
+      }
+      return tinycolor.mix(b, '#ffffff', Math.max(35, 70 - idx * 20)).toHexString()
+    }
+
+    const accentOldColors: string[] = []
+    let surfaceIdx = 0
+    for (const color of oldColors) {
+      if (isNeutralSurface(color)) {
+        const wasLighter = tinycolor(color).toHsl().l >= oldBgL
+        themeColorMap[color] = surfaceShade(surfaceIdx++, wasLighter)
+      }
+      else accentOldColors.push(color)
+    }
+
+    if (accentOldColors.length > newColors.length) {
+      const analogous = tinycolor(newColors[0]).analogous(accentOldColors.length - newColors.length + 10)
       const otherColors = analogous.map(item => item.toHexString()).slice(1)
       newColors.push(...otherColors)
     }
-    for (let i = 0; i < oldColors.length; i++) {
-      themeColorMap[oldColors[i]] = newColors[i]
+    for (let i = 0; i < accentOldColors.length; i++) {
+      themeColorMap[accentOldColors[i]] = newColors[i]
     }
   
     return themeColorMap
   }
   
   // 设置幻灯片主题
-  const setSlideTheme = (slide: Slide, theme: PresetTheme) => {
-    const colorMap = createSlideThemeColorMap(slide, theme.colors)
+  const setSlideTheme = (slide: Slide, presetTheme: PresetTheme, fallbackOldBg?: string) => {
+    const isImportedFlat = slide.background?.type === 'image' && !!slide.background.image?.imported && !slide.elements.some((e: any) => e.type !== 'shape' || !!e.text?.content)
+    const colorMap = createSlideThemeColorMap(slide, presetTheme.colors, isImportedFlat ? undefined : presetTheme.background, fallbackOldBg)
 
     // a theme without a font keeps the deck's fonts (the built-in themes have none; before, they reset every font)
-    const keepFont = (html: string) => (theme.fontname ? html.replace(/font-family: .+?;/g, '') : html)
+    const keepFont = (html: string) => (presetTheme.fontname ? html.replace(/font-family: .+?;/g, '') : html)
     const getColor = (color: string) => {
       const alpha = tinycolor(color).getAlpha()
       const _color = colorMap[tinycolor(color).setAlpha(1).toRgbString()]
       return _color ? tinycolor(_color).setAlpha(alpha).toRgbString() : color
     }
   
-    const isImportedFlat = slide.background?.type === 'image' && !!slide.background.image?.imported && !slide.elements.some((e: any) => e.type !== 'shape' || !!e.text?.content)
     if (!isImportedFlat) {
       slide.background = {
         type: 'solid',
-        color: theme.background,
+        color: presetTheme.background,
       }
     }
     for (const el of slide.elements) {
@@ -299,15 +339,15 @@ export default () => {
         if (el.fill) el.fill = getColor(el.fill)
         if (el.gradient) delete el.gradient
         if (el.text) {
-          el.text.defaultColor = theme.fontColor
-          if (theme.fontname) el.text.defaultFontName = theme.fontname
+          el.text.defaultColor = presetTheme.fontColor
+          if (presetTheme.fontname) el.text.defaultFontName = presetTheme.fontname
           if (el.text.content) el.text.content = keepFont(el.text.content.replace(/color: .+?;/g, ''))
         }
       }
       if (el.type === 'text') {
         if (el.fill) el.fill = getColor(el.fill)
-        el.defaultColor = theme.fontColor
-        if (theme.fontname) el.defaultFontName = theme.fontname
+        el.defaultColor = presetTheme.fontColor
+        if (presetTheme.fontname) el.defaultFontName = presetTheme.fontname
         if (el.content) el.content = keepFont(el.content.replace(/color: .+?;/g, ''))
       }
       if (el.type === 'image' && el.colorMask) {
@@ -318,49 +358,50 @@ export default () => {
         for (const rowCells of el.data) {
           for (const cell of rowCells) {
             if (cell.style) {
-              cell.style.color = theme.fontColor
-              if (theme.fontname) cell.style.fontname = theme.fontname
+              cell.style.color = presetTheme.fontColor
+              if (presetTheme.fontname) cell.style.fontname = presetTheme.fontname
             }
           }
         }
       }
       if (el.type === 'chart') {
-        el.themeColors = [...theme.colors]
-        el.textColor = theme.fontColor
+        el.themeColors = [...presetTheme.colors]
+        el.textColor = presetTheme.fontColor
       }
       if (el.type === 'line') el.color = getColor(el.color)
       if (el.type === 'audio') el.color = getColor(el.color)
-      if (el.type === 'latex') el.color = theme.fontColor
+      if (el.type === 'latex') el.color = presetTheme.fontColor
 
       if ('outline' in el && el.outline) {
-        if (theme.outline) el.outline = { ...theme.outline }
-        if (theme.borderColor) el.outline.color = theme.borderColor
+        if (presetTheme.outline) el.outline = { ...presetTheme.outline }
+        if (presetTheme.borderColor) el.outline.color = presetTheme.borderColor
       }
-      if ('shadow' in el && el.shadow && theme.shadow) {
-        el.shadow = theme.shadow
+      if ('shadow' in el && el.shadow && presetTheme.shadow) {
+        el.shadow = presetTheme.shadow
       }
     }
   }
   
   // 应用预置主题
   // only: restyle just these slides and keep the deck's theme ("a new theme on the cover only, the rest as it was")
-  const applyPresetTheme = (theme: PresetTheme, resetSlides = false, only?: string[]) => {
+  const applyPresetTheme = (presetTheme: PresetTheme, resetSlides = false, only?: string[]) => {
+    const prevBg = slidesStore.theme.backgroundColor
     if (!only) slidesStore.setTheme({
-      backgroundColor: theme.background,
-      themeColors: theme.colors,
-      fontColor: theme.fontColor,
+      backgroundColor: presetTheme.background,
+      themeColors: presetTheme.colors,
+      fontColor: presetTheme.fontColor,
       outline: {
         width: 2,
         style: 'solid',
-        color: theme.borderColor,
+        color: presetTheme.borderColor,
       },
-      ...(theme.fontname ? { fontName: theme.fontname } : {}),
+      ...(presetTheme.fontname ? { fontName: presetTheme.fontname } : {}),
     })
 
     if (resetSlides) {
       const newSlides: Slide[] = JSON.parse(JSON.stringify(slides.value))
       for (const slide of newSlides) {
-        if (!only || only.includes(slide.id)) setSlideTheme(slide, theme)
+        if (!only || only.includes(slide.id)) setSlideTheme(slide, presetTheme, prevBg)
       }
       slidesStore.setSlides(newSlides)
       addHistorySnapshot()
