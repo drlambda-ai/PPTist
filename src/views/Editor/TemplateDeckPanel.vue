@@ -5192,7 +5192,7 @@ const deckTurn = async (text: string): Promise<void> => {
   // asking the router again (asked to re-plan it, the router redid page 1 and stopped, 2026-11-11)
   // a font change takes every page in one step: page by page, identical lines merged and the reply listed 4 changes
   // for 9 pages, and the user asked again (2026-11-17)
-  const allAtOnce = ['set_font_size', 'set_font', 'set_text_style']
+  const allAtOnce = ['set_font_size', 'set_font', 'set_text_style', 'apply_theme']
   const singleEditRepeat = pendingAtStart?.repeat?.length === 1 && pendingAtStart.repeat[0].action === 'edit_page'
     && (pendingAtStart.pages?.length || 0) > 1
     && !pendingAtStart.like
@@ -5722,7 +5722,7 @@ const deckTurn = async (text: string): Promise<void> => {
   // "we can change and ask a follow-up question"). "Add historical images" / "too much text" changed one page silently.
   // edit_page has its own offer (whole_deck_option, set by the router when the request could mean the deck): adding facts
   // to one slide got a pointless 'the same on the other pages?' (2026-11-11). set_background: one pass per message
-  const perPage = ['add_image', 'change_image', 'set_font_size', 'set_font', 'set_text_style', 'remove_images']
+  const perPage = ['add_image', 'change_image', 'set_font_size', 'set_font', 'set_text_style', 'remove_images', 'apply_theme']
   let followUp = ''
   const offerLine = t('Done on this page. Want the same on the other pages?')
   // a message that changed the text look of the page it was sent on, and no other page, shaped that page
@@ -5746,7 +5746,7 @@ const deckTurn = async (text: string): Promise<void> => {
     // the router learns which pages are left and what was done here, so it neither redoes this page nor skips one
     s.pending = { request: text, question: `${followUp} (the other pages: ${others.join(', ')})`, options: [t('Do the same on the other {p0} pages', { p0: others.length })], done: done.slice(-30), offer: true, localize: true,
       repeat: ran.map(c => ({ action: c.action, args: c.args })), pages: others,
-      like: shapedBefore && ran.every(c => allAtOnce.includes(c.action)) ? here : undefined }
+      like: shapedBefore && ran.every(c => allAtOnce.includes(c.action) && c.action !== 'apply_theme') ? here : undefined }
     save()
   }
   // each page's final outcome only: a "not changed" line goes when a later step changed its pages, and names only
