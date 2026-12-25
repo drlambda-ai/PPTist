@@ -2289,10 +2289,10 @@ const saidLately = () => {
 }
 // Stock photos the picture service has looked at: the first `fits` of them show what was asked. The service failing:
 // the plain search in its own order, as before.
-const stockPhotos = async (query: string, landscape: boolean, avoid: string[]): Promise<{ data?: { src: string }[], fits?: number }> => {
+const stockPhotos = async (query: string, landscape: boolean, avoid: string[], backdrop = false): Promise<{ data?: { src: string }[], fits?: number }> => {
   const orientation = landscape ? 'landscape' : 'portrait'
   try {
-    const r = await fetch('/api/tools/research', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'stock', query, want: saidLately(), orientation, avoid: avoid.filter(u => u.startsWith('http')) }) })
+    const r = await fetch('/api/tools/research', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'stock', query, want: saidLately(), orientation, avoid: avoid.filter(u => u.startsWith('http')), backdrop }) })
     if (r.ok) return await r.json()
   }
   catch { /* the plain search below */ }
@@ -2300,7 +2300,7 @@ const stockPhotos = async (query: string, landscape: boolean, avoid: string[]): 
 }
 // none of the photos looked at shows what was asked: the nearest one goes on the slide, said as such, with the AI picture on offer
 const nearestNote = () => t('No stock photo shows exactly that, so this is the nearest one. I can draw it with AI instead (10 credits): just say so.')
-const findPicture = async (query: string, source: string, landscape: boolean, avoid: string[] = [], reuse = false) => {
+const findPicture = async (query: string, source: string, landscape: boolean, avoid: string[] = [], reuse = false, backdrop = false) => {
   pictureNote = ''
   if (source === 'direct') { // a picture file already chosen from a website: only the paid add_site_pictures step may place one
     if (!directAllowed) fail(t('Real pictures from a brand or company website are a paid feature. Upgrade your plan and I will take them from the site.'))
@@ -2325,7 +2325,7 @@ const findPicture = async (query: string, source: string, landscape: boolean, av
     const r = await (await fetch('/api/tools/research', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'wikimedia', query, nearest, avoid, want: saidLately() }) })).json()
     if (!r.src && specific) fail(t('Wikimedia Commons has no free picture of {p0}, and a stock photo would show something else. Would you like to upload one? Attach it with the 📎 icon and I will put it on the slide.', { p0: query.slice(0, 60) }))
     if (!r.src) { // no match: a stock photo, said plainly; a question here stopped a turn with three more pictures to add
-      const sp = await stockPhotos(query, landscape, avoid).catch(() => ({ data: [] } as Awaited<ReturnType<typeof stockPhotos>>))
+      const sp = await stockPhotos(query, landscape, avoid, backdrop).catch(() => ({ data: [] } as Awaited<ReturnType<typeof stockPhotos>>))
       const found = (sp.data || []).map((x: any) => x.src), alt = found.find((u: string) => u && !avoid.includes(u))
       if (!alt) askBack(t('Wikimedia Commons has no picture of "{p0}". Should I use a stock photo or generate one instead?', { p0: query }))
       pictureSource = 'photo'
@@ -2339,7 +2339,7 @@ const findPicture = async (query: string, source: string, landscape: boolean, av
   }
   if (source === 'photo') {
     // a few results, so "all the pictures" with similar searches do not get the same photo twice
-    const r = await stockPhotos(query, landscape, avoid)
+    const r = await stockPhotos(query, landscape, avoid, backdrop)
     const found = (r.data || []).map((x: any) => x.src), src = found.find((u: string) => u && !avoid.includes(u))
     if (src && r.fits !== undefined && found.indexOf(src) >= r.fits) pictureNote = nearestNote()
     if (src) return src as string
@@ -2405,7 +2405,7 @@ const changeImage = async (text: string, slideId: string, image: number, query: 
   // picture 0 = the full-slide backdrop ("change the background picture"); 1.. = the content pictures
   const el = sl && (image === 0 ? firstBackdrop(sl) : pictures(sl)[Math.max(0, (image || 1) - 1)])
   if (!sl || !el) fail(t('That page has no picture.'))
-  const src = await findPicture(query, source, el.width >= el.height, sl.elements.filter((e: any) => e.type === 'image').map((e: any) => e.src))
+  const src = await findPicture(query, source, el.width >= el.height, sl.elements.filter((e: any) => e.type === 'image').map((e: any) => e.src), false, isBackdrop(el))
   if (!src) fail(t('Could not get a picture.'))
   // the new picture fills the old frame cropped to it, centred, never stretched (the template's frame stays as designed)
   const ratio = await imageRatio(src), frame = el.width / el.height
@@ -4522,7 +4522,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     if (args.photo_query) {
       busy.value = t('Finding a picture…')
       // never the photo already there ("change the background", then "again", gave the same one, 2026-11-12)
-      const src = await findPicture(args.photo_query, 'photo', true, [...usedBackgrounds, ...slides.value.map(x => x.background?.image?.src).filter(Boolean) as string[]], true)
+      const src = await findPicture(args.photo_query, 'photo', true, [...usedBackgrounds, ...slides.value.map(x => x.background?.image?.src).filter(Boolean) as string[]], true, true)
       if (!src) fail(t('Could not get a background picture.'))
       usedBackgrounds.add(src)
       background = { type: 'image', image: { src, size: 'cover' } }

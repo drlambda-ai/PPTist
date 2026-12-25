@@ -130,19 +130,33 @@ const wikimedia = async (query: string, nearest = false, avoid: string[] = [], w
 // Model (2026-11-19, 5 real requests, 15 photos each, ~1,300 tokens in): gpt-6.1-terra picked the Los Angeles
 // sidewalk tents for US city poverty and the crowded crossings for "full of pedestrians" (about $0.002 a look);
 // gpt-6-luna ($0.0003) picked Ohio suburbs and two silhouettes; gpt-5.4-mini ($0.002) an Istanbul street.
-const stock = async (query: string, want: string, orientation: string, avoid: string[]) => {
+const stock = async (query: string, want: string, orientation: string, avoid: string[], backdrop = false) => {
   const found = async (q: string) => ((await stockSearch({ query: q, per_page: 15, orientation })).data as any[]).filter(p => p.src)
   const fresh = (list: any[]) => list.filter(p => !avoid.includes(p.src)) // never a picture already on the page
+  const rewrite = async () => {
+    const out = JSON.parse(await chat([{ role: 'user', content: `A stock photo search returned no usable photos.\nUser request:\n${want}\nOriginal query: ${query}\n${backdrop ? 'The photo is a full-slide cover/background behind title text: unless the user asked for a person, prefer a clean scene (workspace, desk, architecture, landscape, abstract) without close-up faces or text.\n' : ''}Give 2 to 4 concise positive English keywords a stock photo library would file such a photo under (never negative words like "no", "without", or "not"). Return JSON {"query": "..."}` }], { model: 'gpt-6-luna', jsonMode: true, maxTokens: 300 }))
+    return String(out.query || '').trim()
+  }
+  const backdropRule = backdrop
+    ? '\nThis photo is a full-slide cover or background behind slide title text. Unless the user explicitly asked for a person, people, face, portrait, or team, reject photos featuring people or human faces/portraits and reject photos with prominent printed text, signs, or paper binders/documents; prefer clean, professional, people-free scenes (workspace, desk, architecture, landscape, abstract) with visual room behind overlaid title text.'
+    : ''
   const look = async (list: any[]) => {
-    const content = [{ type: 'text', text: `A presentation slide needs a picture.\nWhat the user wrote (any language; the latest message is last and wins):\n${want}\nThe editor's search words for this picture (they only say which picture of the message this is; the user's words decide what it must show): ${query}\n\nBelow are ${list.length} stock photos, numbered from 0, each with its caption. Look at each photo.\n"fits": the photos that show what the user asked for, with everything their words require (the subject, the place or country, how many people, what must NOT be in it), best first; [] when none really shows it.\n"nearest": the one closest photo when fits is [].\n"search": when fits is [], 2 to 4 other English words a stock photo library would file such a photo under; else "".\nReturn JSON {"fits": [numbers], "nearest": number, "search": "..."}` },
+    const content = [{ type: 'text', text: `A presentation slide needs a picture.\nWhat the user wrote (any language; the latest message is last and wins):\n${want}\nThe editor's search words for this picture (they only say which picture of the message this is; the user's words decide what it must show): ${query}${backdropRule}\n\nBelow are ${list.length} stock photos, numbered from 0, each with its caption. Look at each photo.\n"fits": the photos that show what the user asked for, with everything their words require (the subject, the place or country, how many people, what must NOT be in it), best first; [] when none really shows it.\n"nearest": the one closest photo when fits is [].\n"search": when fits is [], 2 to 4 concise positive English words a stock photo library would file such a photo under (never negative words like "no" or "without"); else "".\nReturn JSON {"fits": [numbers], "nearest": number, "search": "..."}` },
       ...list.flatMap((p, k) => [{ type: 'text', text: `${k}: ${String(p.alt || '').slice(0, 160)}` }, { type: 'image_url', image_url: { url: p.thumb || p.src, detail: 'low' } }])]
     const out = JSON.parse(await chat([{ role: 'user', content }], { model: LOOK_MODEL, jsonMode: true, maxTokens: 4000 }))
     const at = (xs: unknown) => [...new Set((Array.isArray(xs) ? xs : [xs]).map(Number))].filter(k => Number.isInteger(k) && !!list[k])
     return { fits: at(out.fits), nearest: at(out.nearest), search: String(out.search || '').trim() }
   }
-  const first = await found(query)
+  let first = await found(query)
   const ordered = (list: any[], lead: number[]) => [...lead.map(k => list[k]), ...list.filter((_, k) => !lead.includes(k)), ...first.filter(p => avoid.includes(p.src))]
   let list = fresh(first)
+  if (!list.length) {
+    const altQuery = await rewrite().catch(() => '')
+    if (altQuery && altQuery.toLowerCase() !== query.trim().toLowerCase()) {
+      const retried = await found(altQuery).catch(() => [] as any[])
+      if (retried.length) { first = retried; list = fresh(first) }
+    }
+  }
   if (!list.length) return { data: first } // nothing new to look at: the search's own order
   try {
     let seen = await look(list)
@@ -257,14 +271,14 @@ const siteImages = async (what: string, url: string, brand: string, count: numbe
 async function handler(req: any, res: any) {
   if (req.method !== 'POST') { res.status(405).json({ error: 'POST only' }); return }
   try {
-    const { kind = '', query = '', nearest = false, url = '', brand = '', count = 3, avoid = [], want = '', orientation = 'landscape' } = await readBody(req)
+    const { kind = '', query = '', nearest = false, url = '', brand = '', count = 3, avoid = [], want = '', orientation = 'landscape', backdrop = false } = await readBody(req)
     if (kind === 'site_images') { res.status(200).json(await siteImages(String(query).slice(0, 300), String(url).trim().slice(0, 2000), String(brand).slice(0, 120), Math.min(Math.max(Number(count) || 3, 1), 4), (Array.isArray(avoid) ? avoid : []).slice(0, 200).map(String))); return }
     if (!String(query).trim()) { res.status(400).json({ error: 'query required' }); return }
     if (kind === 'web') res.status(200).json(await web(String(query).slice(0, 500)))
     else if (kind === 'scholar') res.status(200).json(await scholar(String(query).slice(0, 300)))
     else if (kind === 'url') res.status(200).json(await readUrl(String(query).trim().slice(0, 2000)))
     else if (kind === 'wikimedia') res.status(200).json(await wikimedia(String(query).slice(0, 200), nearest === true, Array.isArray(avoid) ? avoid.map(String) : [], String(want).slice(-1500)))
-    else if (kind === 'stock') res.status(200).json(await stock(String(query).slice(0, 300), String(want).slice(-1500), orientation === 'portrait' ? 'portrait' : 'landscape', (Array.isArray(avoid) ? avoid : []).slice(0, 200).map(String)))
+    else if (kind === 'stock') res.status(200).json(await stock(String(query).slice(0, 300), String(want).slice(-1500), orientation === 'portrait' ? 'portrait' : 'landscape', (Array.isArray(avoid) ? avoid : []).slice(0, 200).map(String), backdrop === true))
     else res.status(400).json({ error: 'kind must be web, scholar, url, wikimedia or stock' })
   }
   catch (e: any) {
