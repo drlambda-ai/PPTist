@@ -84,6 +84,28 @@ export const REMIXABLE_LAYOUT_IDS = [
   'academic-references',
 ] as const
 
+export const COVER_REMIXABLE_LAYOUT_IDS = [
+  'section-divider',
+  'title-content',
+  'title-cover',
+  'closing',
+] as const
+
+export const COVER_VISUAL_REMIXABLE_LAYOUT_IDS = [
+  'visual-left',
+  'visual-right',
+  'title-content',
+  'title-cover',
+  'section-divider',
+] as const
+
+export function getRemixLayoutIds(outline: SlideOutline): readonly string[] {
+  if (outline.items.length === 0 && (outline.title || outline.subtitle)) {
+    return outline.imageSrc ? COVER_VISUAL_REMIXABLE_LAYOUT_IDS : COVER_REMIXABLE_LAYOUT_IDS
+  }
+  return REMIXABLE_LAYOUT_IDS
+}
+
 export const SWITCHABLE_LAYOUT_IDS = [
   'bento-grid',
   'two-columns',
@@ -1703,6 +1725,7 @@ export function reflowSlideToLayout(
   const titleText = outline.title || tr('Slide Title')
   const subtitleText = outline.subtitle
   const items = outline.items
+  const hasRealText = Boolean(outline.title || subtitleText)
   const f = createLayoutFactory(theme, slide.background, {
     viewportSize,
     viewportRatio,
@@ -1753,7 +1776,158 @@ export function reflowSlideToLayout(
   let slideType: SlideType = 'content'
 
   switch (layoutId) {
+    case 'title-cover': {
+      slideType = 'cover'
+      if (outline.imageSrc) {
+        elements = [
+          rect(60, 140, 88, 6, tokens.badgeFill, { radius: 3 }),
+          textBox(60, 166, 456, 152, [
+            { text: titleText, size: 38, color: tokens.textOnBg, bold: true },
+          ], { textType: 'title', lineHeight: 1.18 }),
+          ...(subtitleText
+            ? [
+                textBox(60, 328, 456, 108, [
+                  { text: subtitleText, size: 19, color: tokens.mutedOnBg },
+                ], { textType: 'subtitle', defaultColor: tokens.mutedOnBg, lineHeight: 1.4 }),
+              ]
+            : []),
+          rect(544, 92, 396, 378, tokens.visualBg, { radius: 14, outlineColor: tokens.borderColor }),
+          imageElement(outline.imageSrc, 556, 104, 372, 354, 10),
+        ]
+      }
+      else {
+        elements = [
+          rect(440, 152, 120, 6, tokens.badgeFill, { radius: 3 }),
+          textBox(100, 178, 800, 136, [
+            { text: titleText, size: 42, color: tokens.textOnBg, bold: true, align: 'center' },
+          ], { textType: 'title', lineHeight: 1.18 }),
+          ...(subtitleText
+            ? [
+                textBox(140, 326, 720, 96, [
+                  { text: subtitleText, size: 20, color: tokens.mutedOnBg, align: 'center' },
+                ], { textType: 'subtitle', defaultColor: tokens.mutedOnBg, lineHeight: 1.4 }),
+              ]
+            : []),
+        ]
+      }
+      break
+    }
+
+    case 'section-divider': {
+      slideType = 'transition'
+      if (outline.imageSrc) {
+        elements = [
+          rect(0, 0, 18, 562.5, tokens.badgeFill),
+          rect(72, 148, 72, 5, tokens.badgeFill, { radius: 2.5 }),
+          textBox(72, 174, 464, 144, [
+            { text: titleText, size: 36, color: tokens.textOnBg, bold: true },
+          ], { textType: 'title', lineHeight: 1.2 }),
+          ...(subtitleText
+            ? [
+                textBox(72, 328, 464, 104, [
+                  { text: subtitleText, size: 18, color: tokens.mutedOnBg },
+                ], { textType: 'subtitle', defaultColor: tokens.mutedOnBg, lineHeight: 1.4 }),
+              ]
+            : []),
+          rect(564, 92, 376, 378, tokens.visualBg, { radius: 14, outlineColor: tokens.borderColor }),
+          imageElement(outline.imageSrc, 576, 104, 352, 354, 10),
+        ]
+      }
+      else {
+        elements = [
+          rect(0, 0, 18, 562.5, tokens.badgeFill),
+          rect(84, 176, 72, 5, tokens.badgeFill, { radius: 2.5 }),
+          textBox(84, 200, 820, 132, [
+            { text: titleText, size: 40, color: tokens.textOnBg, bold: true },
+          ], { textType: 'title', lineHeight: 1.2 }),
+          ...(subtitleText
+            ? [
+                textBox(84, 344, 760, 92, [
+                  { text: subtitleText, size: 20, color: tokens.mutedOnBg },
+                ], { textType: 'subtitle', defaultColor: tokens.mutedOnBg, lineHeight: 1.4 }),
+              ]
+            : []),
+        ]
+      }
+      break
+    }
+
+    case 'closing': {
+      slideType = 'end'
+      if (outline.imageSrc) {
+        elements = [
+          rect(60, 92, 880, 378, tokens.surfaceColor, { radius: 16, outlineColor: tokens.borderColor }),
+          rect(60, 92, 880, 6, tokens.badgeFill),
+          textBox(100, 162, 432, 144, [
+            { text: titleText, size: 36, color: tokens.textOnCard, bold: true },
+          ], { textType: 'title', defaultColor: tokens.textOnCard, lineHeight: 1.2 }),
+          ...(subtitleText
+            ? [
+                textBox(100, 318, 432, 104, [
+                  { text: subtitleText, size: 18, color: tokens.mutedOnCard },
+                ], { textType: 'subtitle', defaultColor: tokens.mutedOnCard, lineHeight: 1.4 }),
+              ]
+            : []),
+          imageElement(outline.imageSrc, 560, 122, 344, 318, 12),
+        ]
+      }
+      else {
+        elements = [
+          rect(72, 96, 856, 366, tokens.surfaceColor, { radius: 16, outlineColor: tokens.borderColor }),
+          rect(72, 96, 856, 6, tokens.badgeFill),
+          textBox(124, 176, 752, 132, [
+            { text: titleText, size: 40, color: tokens.textOnCard, bold: true, align: 'center' },
+          ], { textType: 'title', defaultColor: tokens.textOnCard, lineHeight: 1.2 }),
+          ...(subtitleText
+            ? [
+                textBox(152, 320, 696, 92, [
+                  { text: subtitleText, size: 19, color: tokens.mutedOnCard, align: 'center' },
+                ], { textType: 'subtitle', defaultColor: tokens.mutedOnCard, lineHeight: 1.4 }),
+              ]
+            : []),
+        ]
+      }
+      break
+    }
+
     case 'title-content': {
+      if (items.length === 0 && hasRealText) {
+        if (outline.imageSrc) {
+          elements = [
+            rect(60, 96, 512, 374, tokens.surfaceColor, { radius: 12, outlineColor: tokens.borderColor }),
+            rect(60, 96, 512, 6, tokens.badgeFill),
+            textBox(92, 152, 448, 148, [
+              { text: titleText, size: 34, color: tokens.textOnCard, bold: true },
+            ], { textType: 'title', defaultColor: tokens.textOnCard, lineHeight: 1.2 }),
+            ...(subtitleText
+              ? [
+                  textBox(92, 312, 448, 116, [
+                    { text: subtitleText, size: 18, color: tokens.mutedOnCard },
+                  ], { textType: 'subtitle', defaultColor: tokens.mutedOnCard, lineHeight: 1.4 }),
+                ]
+              : []),
+            rect(596, 96, 344, 374, tokens.visualBg, { radius: 12, outlineColor: tokens.borderColor }),
+            imageElement(outline.imageSrc, 608, 108, 320, 350, 10),
+          ]
+        }
+        else {
+          elements = [
+            rect(60, 100, 880, 364, tokens.surfaceColor, { radius: 14, outlineColor: tokens.borderColor }),
+            rect(60, 100, 8, 364, tokens.badgeFill),
+            textBox(108, 164, 784, 136, [
+              { text: titleText, size: 38, color: tokens.textOnCard, bold: true },
+            ], { textType: 'title', defaultColor: tokens.textOnCard, lineHeight: 1.2 }),
+            ...(subtitleText
+              ? [
+                  textBox(108, 314, 784, 104, [
+                    { text: subtitleText, size: 20, color: tokens.mutedOnCard },
+                  ], { textType: 'subtitle', defaultColor: tokens.mutedOnCard, lineHeight: 1.4 }),
+                ]
+              : []),
+          ]
+        }
+        break
+      }
       elements = [...headerElements(titleText, undefined, subtitleText)]
       if (outline.imageSrc) {
         elements.push(
@@ -2314,6 +2488,7 @@ export function reflowSlideToLayout(
     }
 
     case 'visual-left': {
+      const titleOnly = items.length === 0 && hasRealText
       elements = [
         ...(outline.imageSrc
           ? [
@@ -2327,44 +2502,77 @@ export function reflowSlideToLayout(
                 { text: tr('Visual'), size: 16, color: tokens.visualText, bold: true, align: 'center' },
               ], { defaultColor: tokens.visualText, lineHeight: 1.2 }),
             ]),
-        rect(512, 68, 56, 5, tokens.badgeFill, { radius: 2.5 }),
-        textBox(512, 86, 428, subtitleText ? 54 : 64, [
-          { text: titleText, size: 28, color: tokens.textOnBg, bold: true },
-        ], { textType: 'title', lineHeight: 1.2 }),
-        ...(subtitleText
+        ...(titleOnly
           ? [
-              textBox(512, 144, 428, 30, [
-                { text: subtitleText, size: 14, color: tokens.mutedOnBg },
-              ], { textType: 'subtitle', defaultColor: tokens.mutedOnBg, lineHeight: 1.3 }),
+              rect(512, 148, 56, 5, tokens.badgeFill, { radius: 2.5 }),
+              textBox(512, 170, 428, 148, [
+                { text: titleText, size: 34, color: tokens.textOnBg, bold: true },
+              ], { textType: 'title', lineHeight: 1.2 }),
+              ...(subtitleText
+                ? [
+                    textBox(512, 330, 428, 112, [
+                      { text: subtitleText, size: 18, color: tokens.mutedOnBg },
+                    ], { textType: 'subtitle', defaultColor: tokens.mutedOnBg, lineHeight: 1.4 }),
+                  ]
+                : []),
             ]
-          : []),
-        textBox(512, subtitleText ? 186 : 172, 428, subtitleText ? 304 : 316, bulletParagraphs(items, 17, tokens.textOnBg), {
-          defaultColor: tokens.textOnBg,
-          lineHeight: 1.75,
-          textType: 'content',
-        }),
+          : [
+              rect(512, 68, 56, 5, tokens.badgeFill, { radius: 2.5 }),
+              textBox(512, 86, 428, subtitleText ? 54 : 64, [
+                { text: titleText, size: 28, color: tokens.textOnBg, bold: true },
+              ], { textType: 'title', lineHeight: 1.2 }),
+              ...(subtitleText
+                ? [
+                    textBox(512, 144, 428, 30, [
+                      { text: subtitleText, size: 14, color: tokens.mutedOnBg },
+                    ], { textType: 'subtitle', defaultColor: tokens.mutedOnBg, lineHeight: 1.3 }),
+                  ]
+                : []),
+              textBox(512, subtitleText ? 186 : 172, 428, subtitleText ? 304 : 316, bulletParagraphs(items, 17, tokens.textOnBg), {
+                defaultColor: tokens.textOnBg,
+                lineHeight: 1.75,
+                textType: 'content',
+              }),
+            ]),
       ]
       break
     }
 
     case 'visual-right': {
+      const titleOnly = items.length === 0 && hasRealText
       elements = [
-        rect(60, 68, 56, 5, tokens.badgeFill, { radius: 2.5 }),
-        textBox(60, 86, 428, subtitleText ? 54 : 64, [
-          { text: titleText, size: 28, color: tokens.textOnBg, bold: true },
-        ], { textType: 'title', lineHeight: 1.2 }),
-        ...(subtitleText
+        ...(titleOnly
           ? [
-              textBox(60, 144, 428, 30, [
-                { text: subtitleText, size: 14, color: tokens.mutedOnBg },
-              ], { textType: 'subtitle', defaultColor: tokens.mutedOnBg, lineHeight: 1.3 }),
+              rect(60, 148, 56, 5, tokens.badgeFill, { radius: 2.5 }),
+              textBox(60, 170, 428, 148, [
+                { text: titleText, size: 34, color: tokens.textOnBg, bold: true },
+              ], { textType: 'title', lineHeight: 1.2 }),
+              ...(subtitleText
+                ? [
+                    textBox(60, 330, 428, 112, [
+                      { text: subtitleText, size: 18, color: tokens.mutedOnBg },
+                    ], { textType: 'subtitle', defaultColor: tokens.mutedOnBg, lineHeight: 1.4 }),
+                  ]
+                : []),
             ]
-          : []),
-        textBox(60, subtitleText ? 186 : 172, 428, subtitleText ? 304 : 316, bulletParagraphs(items, 17, tokens.textOnBg), {
-          defaultColor: tokens.textOnBg,
-          lineHeight: 1.75,
-          textType: 'content',
-        }),
+          : [
+              rect(60, 68, 56, 5, tokens.badgeFill, { radius: 2.5 }),
+              textBox(60, 86, 428, subtitleText ? 54 : 64, [
+                { text: titleText, size: 28, color: tokens.textOnBg, bold: true },
+              ], { textType: 'title', lineHeight: 1.2 }),
+              ...(subtitleText
+                ? [
+                    textBox(60, 144, 428, 30, [
+                      { text: subtitleText, size: 14, color: tokens.mutedOnBg },
+                    ], { textType: 'subtitle', defaultColor: tokens.mutedOnBg, lineHeight: 1.3 }),
+                  ]
+                : []),
+              textBox(60, subtitleText ? 186 : 172, 428, subtitleText ? 304 : 316, bulletParagraphs(items, 17, tokens.textOnBg), {
+                defaultColor: tokens.textOnBg,
+                lineHeight: 1.75,
+                textType: 'content',
+              }),
+            ]),
         ...(outline.imageSrc
           ? [
               rect(528, 62, 412, 438, tokens.visualBg, { radius: 14, outlineColor: tokens.borderColor }),

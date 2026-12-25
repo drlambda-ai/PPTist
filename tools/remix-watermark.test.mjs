@@ -463,3 +463,115 @@ test('isPlainTextBoxElement handles none/transparent colors, rejects styled text
   assert.ok(footer.top >= 510, 'preserved byline moved out of card band into footer margin')
   assert.ok(!footer.text.content.toLowerCase().includes('#ffffff'), 'white text on light remixed background gets contrast-safe color')
 })
+
+test('remixing a cover slide keeps title, subtitle, and byline without injecting generic placeholder bullets', () => {
+  const { extractSlideOutline, getRemixLayoutIds, reflowSlideToLayout } = loadTsModule('src/configs/layouts.ts')
+  const theme = {
+    themeColors: ['#8b5cf6', '#f97316', '#10b981', '#0ea5e9', '#ec4899', '#eab308'],
+    fontColor: '#1e293b',
+    fontName: 'Inter',
+    backgroundColor: '#ffffff',
+    shadow: { h: 0, v: 0, blur: 0, color: '#000000' },
+    outline: { width: 1, color: '#e2e8f0', style: 'solid' },
+  }
+  const placeholderSnippets = [
+    'Add your first key point here',
+    'Support with concise evidence or details',
+    'Highlight the main takeaway for your audience',
+  ]
+
+  const textOnlyCover = {
+    id: 'cover-seed-swap',
+    type: 'cover',
+    elements: [
+      {
+        id: 'title-1',
+        type: 'text',
+        left: 100,
+        top: 180,
+        width: 800,
+        height: 110,
+        rotate: 0,
+        textType: 'title',
+        content: '<p><span style="font-size: 44px;">ChatSlide QA: Library Seed Swap</span></p>',
+      },
+      {
+        id: 'subtitle-1',
+        type: 'text',
+        left: 140,
+        top: 310,
+        width: 720,
+        height: 52,
+        rotate: 0,
+        textType: 'subtitle',
+        content: '<p><span style="font-size: 20px;">Volunteer Quick-Start Guide</span></p>',
+      },
+      {
+        id: 'byline-1',
+        type: 'text',
+        left: 650,
+        top: 430,
+        width: 260,
+        height: 32,
+        rotate: 0,
+        content: '<p><span style="font-size: 16px;">Created by Theo Marlow</span></p>',
+      },
+    ],
+  }
+
+  const outline = extractSlideOutline(textOnlyCover, { viewportHeight: 562.5 })
+  assert.equal(outline.items.length, 0)
+  const coverLayouts = getRemixLayoutIds(outline)
+  assert.ok(coverLayouts.includes('title-content'))
+  assert.ok(coverLayouts.includes('title-cover'))
+  assert.ok(!coverLayouts.includes('three-cards'), 'cover remix cycle excludes multi-card boilerplate layouts')
+
+  for (const layoutId of [...coverLayouts, 'visual-left', 'visual-right']) {
+    const remixed = reflowSlideToLayout(textOnlyCover, layoutId, theme, 1000, 0.5625, { outline })
+    const allText = remixed.elements
+      .map(el => (el.type === 'text' ? el.content : el.type === 'shape' ? el.text?.content || '' : ''))
+      .join('\n')
+    assert.ok(allText.includes('ChatSlide QA: Library Seed Swap'), `${layoutId} keeps cover title`)
+    assert.ok(allText.includes('Volunteer Quick-Start Guide'), `${layoutId} keeps cover subtitle`)
+    assert.ok(allText.includes('Created by Theo Marlow'), `${layoutId} preserves cover byline`)
+    for (const placeholder of placeholderSnippets) {
+      assert.ok(!allText.includes(placeholder), `${layoutId} must not add placeholder bullet: ${placeholder}`)
+    }
+    const reExtracted = extractSlideOutline(remixed, { viewportHeight: 562.5 })
+    assert.equal(reExtracted.title, 'ChatSlide QA: Library Seed Swap', `${layoutId} re-extracts title`)
+    assert.equal(reExtracted.items.length, 0, `${layoutId} re-extracts zero fake items`)
+    assert.equal(reExtracted.watermarks?.length, 1, `${layoutId} keeps byline as watermark`)
+  }
+
+  const coverWithImage = {
+    ...textOnlyCover,
+    id: 'cover-with-img',
+    elements: [
+      ...textOnlyCover.elements,
+      {
+        id: 'img-1',
+        type: 'image',
+        left: 560,
+        top: 100,
+        width: 360,
+        height: 300,
+        rotate: 0,
+        src: 'https://example.com/seeds.jpg',
+        fixedRatio: true,
+      },
+    ],
+  }
+  const imgOutline = extractSlideOutline(coverWithImage, { viewportHeight: 562.5 })
+  const imgLayouts = getRemixLayoutIds(imgOutline)
+  assert.ok(imgLayouts.includes('visual-left') && imgLayouts.includes('visual-right'))
+  for (const layoutId of imgLayouts) {
+    const remixed = reflowSlideToLayout(coverWithImage, layoutId, theme, 1000, 0.5625, { outline: imgOutline })
+    const allText = remixed.elements
+      .map(el => (el.type === 'text' ? el.content : el.type === 'shape' ? el.text?.content || '' : ''))
+      .join('\n')
+    for (const placeholder of placeholderSnippets) {
+      assert.ok(!allText.includes(placeholder), `${layoutId} (with image) must not add placeholder bullet`)
+    }
+    assert.ok(remixed.elements.some(el => el.type === 'image' && el.src === 'https://example.com/seeds.jpg'), `${layoutId} keeps cover image`)
+  }
+})

@@ -3,10 +3,10 @@ import { useMainStore, useSlidesStore } from '@/store'
 import type { PPTElement, Slide } from '@/types/slides'
 import {
   extractSlideOutline,
+  getRemixLayoutIds,
   hasNonReflowableElements,
   LAYOUT_NAME_KEYS,
   reflowSlideToLayout,
-  REMIXABLE_LAYOUT_IDS,
   type SlideOutline,
 } from '@/configs/layouts'
 import { stripHtmlTags } from '@/utils/plainText'
@@ -78,8 +78,9 @@ export default function useRemixSlideLayout() {
           appliedSignature: currentSig,
         }
 
-    const nextCursor = (entry.cursor + 1) % REMIXABLE_LAYOUT_IDS.length
-    const nextLayoutId = REMIXABLE_LAYOUT_IDS[nextCursor]
+    const layoutIds = getRemixLayoutIds(entry.outline)
+    const nextCursor = (entry.cursor + 1) % layoutIds.length
+    const nextLayoutId = layoutIds[nextCursor]
 
     const remixed = reflowSlideToLayout(
       slide,
