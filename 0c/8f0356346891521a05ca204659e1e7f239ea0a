@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: Antigravity research subagent
+Reviewed-At: 2026-12-25T16:36:50Z
+Fixed: Added tracked loadeddata fallback and unmount cleanup in VideoPlayer; snapshotted target element ID, added request cancellation, listener cleanup, and try/catch around canvas.toDataURL in VideoStylePanel.
