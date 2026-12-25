@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: Antigravity research subagent
+Reviewed-At: 2026-12-25T16:24:12Z
+Fixed: Tightened hasClassicEdgeSpan in resolveSavedViewportSize so 1000x562.5 margined slides are not misclassified as 960; enabled 1280x720 widescreen extent recovery without session metadata and added full-bleed extent sanity check; prefixed deck_ for Windows reserved names including dotted/space-before-dot stems; stripped C1/bidi control chars and sanitized ext in buildExportFilename; validated positive finite width in useImport and used computePptxExportMetrics slide dimensions in useExport.
