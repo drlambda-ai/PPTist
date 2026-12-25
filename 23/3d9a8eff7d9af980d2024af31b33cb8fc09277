@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: Antigravity research subagent (a6593c94)
+Range: 0c8f0356346891521a05ca204659e1e7f239ea0a..233d9a8eff7d9af980d2024af31b33cb8fc09277
+Findings: 1 HIGH (deckViewport.ts legacy 1280 inference) fixed in ea83b11430351410aab05ed8dee868fa06b83389
