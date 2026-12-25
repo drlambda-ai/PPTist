@@ -445,13 +445,13 @@ export default () => {
           slidesStore.setSlides(slides, (theme || {}))
           if (title) slidesStore.setTitle(title)
           if (aspectRatio !== viewportRatio.value) slidesStore.setViewportRatio(aspectRatio)
-          if (width && width !== viewportSize) slidesStore.setViewportSize(width)
+          if (typeof width === 'number' && Number.isFinite(width) && width > 0 && width !== viewportSize.value) slidesStore.setViewportSize(width)
           addHistorySnapshot()
         }
         else if (isEmptySlide.value) {
           slidesStore.setSlides(slides, (theme || {}))
           if (aspectRatio !== viewportRatio.value) slidesStore.setViewportRatio(aspectRatio)
-          if (width && width !== viewportSize) slidesStore.setViewportSize(width)
+          if (typeof width === 'number' && Number.isFinite(width) && width > 0 && width !== viewportSize.value) slidesStore.setViewportSize(width)
           addHistorySnapshot()
         }
         else addSlidesFromData(slides)
@@ -479,13 +479,13 @@ export default () => {
           slidesStore.setSlides(slides, (theme || {}))
           if (title) slidesStore.setTitle(title)
           if (aspectRatio !== viewportRatio.value) slidesStore.setViewportRatio(aspectRatio)
-          if (width && width !== viewportSize) slidesStore.setViewportSize(width)
+          if (typeof width === 'number' && Number.isFinite(width) && width > 0 && width !== viewportSize.value) slidesStore.setViewportSize(width)
           addHistorySnapshot()
         }
         else if (isEmptySlide.value) {
           slidesStore.setSlides(slides, (theme || {}))
           if (aspectRatio !== viewportRatio.value) slidesStore.setViewportRatio(aspectRatio)
-          if (width && width !== viewportSize) slidesStore.setViewportSize(width)
+          if (typeof width === 'number' && Number.isFinite(width) && width > 0 && width !== viewportSize.value) slidesStore.setViewportSize(width)
           addHistorySnapshot()
         }
         else addSlidesFromData(slides)

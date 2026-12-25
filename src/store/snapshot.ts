@@ -43,6 +43,7 @@ export const useSnapshotStore = defineStore('snapshot', {
         slides: JSON.parse(JSON.stringify(slidesStore.slides)),
         theme: JSON.parse(JSON.stringify(slidesStore.theme)),
         viewportRatio: slidesStore.viewportRatio,
+        viewportSize: slidesStore.viewportSize,
       }
       await db.snapshots.add(newFirstSnapshot)
       this.setSnapshotCursor(0)
@@ -53,19 +54,19 @@ export const useSnapshotStore = defineStore('snapshot', {
     addSnapshot() {
       const slidesStore = useSlidesStore()
       // the deck as it is now, not when the queue gets to it: queued edits B and C were both recorded as C
-      const snapshot = { index: slidesStore.slideIndex, slides: JSON.parse(JSON.stringify(slidesStore.slides)), theme: JSON.parse(JSON.stringify(slidesStore.theme)), viewportRatio: slidesStore.viewportRatio }
+      const snapshot = { index: slidesStore.slideIndex, slides: JSON.parse(JSON.stringify(slidesStore.slides)), theme: JSON.parse(JSON.stringify(slidesStore.theme)), viewportRatio: slidesStore.viewportRatio, viewportSize: slidesStore.viewportSize }
       adding = adding.then(() => this.addSnapshotNow(snapshot)).catch(() => undefined)
       return adding
     },
 
-    async addSnapshotNow(snapshot: { index: number, slides: any[], theme?: any, viewportRatio?: number }) {
+    async addSnapshotNow(snapshot: { index: number, slides: any[], theme?: any, viewportRatio?: number, viewportSize?: number }) {
       const slidesStore = useSlidesStore()
 
       // 获取当前indexeddb中全部快照的ID
       const allKeys = await db.snapshots.orderBy('id').keys()
       if (allKeys.length && this.snapshotCursor === allKeys.length - 1) {
         const latest = await db.snapshots.get(allKeys[this.snapshotCursor] as number)
-        if (latest && JSON.stringify([latest.slides, latest.theme, latest.viewportRatio]) === JSON.stringify([snapshot.slides, snapshot.theme, snapshot.viewportRatio])) return
+        if (latest && JSON.stringify([latest.slides, latest.theme, latest.viewportRatio, latest.viewportSize]) === JSON.stringify([snapshot.slides, snapshot.theme, snapshot.viewportRatio, snapshot.viewportSize])) return
       }
   
       let needDeleteKeys: IndexableTypeArray = []
@@ -118,6 +119,7 @@ export const useSnapshotStore = defineStore('snapshot', {
       // the theme and page size of that state too (a restored saved version changes them along with the slides)
       if (snapshot.theme && JSON.stringify(snapshot.theme) !== JSON.stringify(slidesStore.theme)) slidesStore.setTheme(snapshot.theme)
       if (snapshot.viewportRatio && snapshot.viewportRatio !== slidesStore.viewportRatio) slidesStore.setViewportRatio(snapshot.viewportRatio)
+      if (snapshot.viewportSize && snapshot.viewportSize !== slidesStore.viewportSize) slidesStore.setViewportSize(snapshot.viewportSize)
       slidesStore.setSlides(slides)
       slidesStore.updateSlideIndex(slideIndex)
       this.setSnapshotCursor(snapshotCursor)
@@ -140,6 +142,7 @@ export const useSnapshotStore = defineStore('snapshot', {
       // the theme and page size of that state too (a restored saved version changes them along with the slides)
       if (snapshot.theme && JSON.stringify(snapshot.theme) !== JSON.stringify(slidesStore.theme)) slidesStore.setTheme(snapshot.theme)
       if (snapshot.viewportRatio && snapshot.viewportRatio !== slidesStore.viewportRatio) slidesStore.setViewportRatio(snapshot.viewportRatio)
+      if (snapshot.viewportSize && snapshot.viewportSize !== slidesStore.viewportSize) slidesStore.setViewportSize(snapshot.viewportSize)
       slidesStore.setSlides(slides)
       slidesStore.updateSlideIndex(slideIndex)
       this.setSnapshotCursor(snapshotCursor)

@@ -27,6 +27,7 @@ import { deleteDiscardedDB } from '@/utils/database'
 import { isPC } from '@/utils/common'
 import { loadGoogleFonts } from '@/utils/font'
 import { collectDeckFonts } from '@/utils/deckStyleHelpers'
+import { resolveSavedViewportRatio, resolveSavedViewportSize } from '@/utils/deckViewport'
 import api from '@/services'
 import { exportLocked, host } from '@/embed'
 
@@ -90,6 +91,8 @@ onMounted(async () => {
     if (url.protocol !== 'https:' || !url.hostname.endsWith('.public.blob.vercel-storage.com')) return
     const saved = await (await fetch(url)).json()
     if (saved.theme) slidesStore.setTheme(saved.theme)
+    slidesStore.setViewportRatio(resolveSavedViewportRatio(saved))
+    slidesStore.setViewportSize(resolveSavedViewportSize(saved))
     slidesStore.setSlides(saved.slides || [])
     loadGoogleFonts(collectDeckFonts(saved.slides || [], saved.theme?.fontName))
     screenStore.setScreening(true)

@@ -14,6 +14,7 @@ export interface Snapshot {
   slides: Slide[]
   theme?: SlideTheme // with the slides: Undo of a version restore brings the old theme and page size back too
   viewportRatio?: number
+  viewportSize?: number
 }
 
 const databaseNamePrefix = 'PPTist'

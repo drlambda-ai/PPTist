@@ -14,8 +14,8 @@ export interface ChatSlideHost {
   canExportKeynote?: () => boolean // false: ChatSlide shows its Pro upgrade prompt
   downloadBlob?: (blob: Blob, filename: string) => void // trigger download on top-level window to avoid iframe blank-tab quirks
   exported?: (format: string) => void // a file was saved: ChatSlide records it (an export counts against eligibility)
-  load: () => Promise<{ session: any, slides: any[], theme: any, viewportRatio?: number } | null>
-  save: (state: { session: any, slides: any[], theme: any, viewportRatio?: number }) => Promise<void>
+  load: () => Promise<{ session: any, slides: any[], theme: any, viewportRatio?: number, viewportSize?: number } | null>
+  save: (state: { session: any, slides: any[], theme: any, viewportRatio?: number, viewportSize?: number }) => Promise<void>
   // the deck back into the project; returns the picture links of the pages it uploaded, by key
   sync: (pages: { key: string, url?: string, image?: Blob, text: string, notes: string }[]) => Promise<Record<string, string>>
   flush?: () => Promise<void> // set by the editor: sync now

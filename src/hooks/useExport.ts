@@ -14,6 +14,8 @@ import { encrypt } from '@/utils/crypto'
 import { svg2Base64 } from '@/utils/svg2Base64'
 import message from '@/utils/message'
 import { triggerBlobDownload } from '@/utils/downloadBlob'
+import { computePptxExportMetrics } from '@/utils/deckViewport'
+import { buildExportFilename } from '@/utils/exportFilename'
 import { host } from '@/embed'
 
 import BaseLatexElement from '@/views/components/element/LatexElement/BaseLatexElement.vue'
@@ -58,10 +60,10 @@ export default () => {
   const defaultFontSize = 16
 
   const ratioPx2Inch = computed(() => {
-    return 96 * (viewportSize.value / 960)
+    return computePptxExportMetrics(viewportSize.value, viewportRatio.value).ratioPx2Inch
   })
   const ratioPx2Pt = computed(() => {
-    return 96 / 72 * (viewportSize.value / 960)
+    return computePptxExportMetrics(viewportSize.value, viewportRatio.value).ratioPx2Pt
   })
 
   const exporting = ref(false)
@@ -139,11 +141,12 @@ export default () => {
     if (viewportRatio.value === 0.625) pptx.layout = 'LAYOUT_16x10'
     else if (viewportRatio.value === 0.75) pptx.layout = 'LAYOUT_4x3'
     else {
+      const { slideWidthInches, slideHeightInches } = computePptxExportMetrics(viewportSize.value, viewportRatio.value)
       const layoutName = 'PPTIST_CUSTOM_LAYOUT'
       pptx.defineLayout({
         name: layoutName,
-        width: viewportSize.value / ratioPx2Inch.value,
-        height: viewportSize.value * viewportRatio.value / ratioPx2Inch.value,
+        width: slideWidthInches,
+        height: slideHeightInches,
       })
       pptx.layout = layoutName
     }
@@ -166,7 +169,7 @@ export default () => {
       if (ignoreWebfont) config.fontEmbedCSS = ''
 
       toImage(domRef, config).then(async dataUrl => {
-        const fileName = `${title.value}.${format}`
+        const fileName = buildExportFilename(title.value, format)
         const blob = await fetch(dataUrl).then(r => r.blob())
         saveBlob(blob, fileName)
         exporting.value = false
@@ -203,6 +206,7 @@ export default () => {
         promiseArr.push(promiseFunc)
       }
 
+      const { slideWidthInches, slideHeightInches } = computePptxExportMetrics(viewportSize.value, viewportRatio.value)
       const imgs = await Promise.all(promiseArr.map(func => func()))
       for (const data of imgs) {
         const pptxSlide = pptx.addSlide()
@@ -210,11 +214,11 @@ export default () => {
           data,
           x: 0,
           y: 0,
-          w: viewportSize.value / ratioPx2Inch.value,
-          h: viewportSize.value * viewportRatio.value / ratioPx2Inch.value,
+          w: slideWidthInches,
+          h: slideHeightInches,
         })
       }
-      const fileName = `${title.value}.pptx`
+      const fileName = buildExportFilename(title.value, 'pptx')
       const blob = await writePptxWithTimeout(pptx)
       recordExportSuccess(blob, fileName)
       saveBlob(blob, fileName)
@@ -241,7 +245,7 @@ export default () => {
       theme: theme.value,
       slides: _slides,
     }
-    const fileName = `${title.value}.pptist`
+    const fileName = buildExportFilename(title.value, 'pptist')
     const blob = new Blob([encrypt(JSON.stringify(json))], { type: '' })
     saveBlob(blob, fileName)
     host?.exported?.('pptist')
@@ -257,7 +261,7 @@ export default () => {
       theme: theme.value,
       slides: slides.value,
     }
-    const fileName = `${title.value}.json`
+    const fileName = buildExportFilename(title.value, 'json')
     const blob = new Blob([JSON.stringify(json)], { type: '' })
     saveBlob(blob, fileName)
     host?.exported?.('json')
@@ -626,12 +630,13 @@ export default () => {
         const background = slide.background
         if (background.type === 'image' && background.image) {
           if (isSVGImage(background.image.src)) {
+            const { slideWidthInches, slideHeightInches } = computePptxExportMetrics(viewportSize.value, viewportRatio.value)
             pptxSlide.addImage({
               data: background.image.src,
               x: 0,
               y: 0,
-              w: viewportSize.value / ratioPx2Inch.value,
-              h: viewportSize.value * viewportRatio.value / ratioPx2Inch.value,
+              w: slideWidthInches,
+              h: slideHeightInches,
             })
           }
           else if (isBase64Image(background.image.src)) {
@@ -1135,7 +1140,7 @@ export default () => {
         }
       }
       }
-      const fileName = `${title.value}.pptx`
+      const fileName = buildExportFilename(title.value, 'pptx')
       const blob = await writePptxWithTimeout(pptx)
       recordExportSuccess(blob, fileName)
       saveBlob(blob, fileName)

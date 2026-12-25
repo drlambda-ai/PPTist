@@ -166,6 +166,8 @@ import { useMainStore, useSlidesStore, useSnapshotStore } from '@/store'
 import { db } from '@/utils/database'
 import { ToolbarStates } from '@/types/toolbar'
 import { triggerBlobDownload } from '@/utils/downloadBlob'
+import { resolveSavedViewportRatio, resolveSavedViewportSize } from '@/utils/deckViewport'
+import { sanitizeExportFilenameStem } from '@/utils/exportFilename'
 import { jpegsToPdf, type JpegPage } from '@/utils/imagesToPdf'
 // @ts-expect-error no declaration for the bundle path (see utils/normalizePptx.ts)
 import JSZip from 'jszip/dist/jszip.min.js'
@@ -328,7 +330,7 @@ const save = () => {
       savePending = false
       saving = (async () => {
         await externalizeImages().catch(() => undefined) // pictures saved as files: the deck file stays small and loads fast
-        await chatslide!.save({ session: JSON.parse(JSON.stringify(s)), slides: slides.value, theme: theme.value, viewportRatio: viewportRatio.value })
+        await chatslide!.save({ session: JSON.parse(JSON.stringify(s)), slides: slides.value, theme: theme.value, viewportRatio: viewportRatio.value, viewportSize: viewportSize.value })
       })().then(() => { saveFailed = false }, () => { // said once (saying saves again): the next edit retries
         // and never under itself: on a line that drops and comes back every save after a good one said it again, 22
         // times in a row in one user's chat (2026-11-18)
@@ -344,6 +346,7 @@ const save = () => {
     // PPTist keeps no slides across reloads; a generated deck is kept here (a template deck reloads from its .pptx)
     if (s.mode === 'native' || s.edited) {
       localStorage.setItem(`${SLIDES_KEY}-theme`, JSON.stringify(theme.value)) // tiny, first: chart/table colours follow it after a reload
+      localStorage.setItem(`${SLIDES_KEY}-viewport`, JSON.stringify({ viewportSize: viewportSize.value, viewportRatio: viewportRatio.value }))
       localStorage.setItem(SLIDES_KEY, JSON.stringify(slides.value))
     }
   }
@@ -370,7 +373,7 @@ const saveNow = async () => {
   if (!waiting && !saveFailed) return
   await externalizeImages().catch(() => undefined)
   try {
-    await chatslide.save({ session: JSON.parse(JSON.stringify(s)), slides: JSON.parse(JSON.stringify(slides.value)), theme: theme.value, viewportRatio: viewportRatio.value })
+    await chatslide.save({ session: JSON.parse(JSON.stringify(s)), slides: JSON.parse(JSON.stringify(slides.value)), theme: theme.value, viewportRatio: viewportRatio.value, viewportSize: viewportSize.value })
   }
   catch (e) {
     saveFailed = true // the next restore must try this save again, not skip it
@@ -5066,7 +5069,8 @@ const deckTurn = async (text: string): Promise<void> => {
     // one Undo step, theme and page size included: the deck on screen is recorded first, then the restored one
     await snapshotStore.addSnapshot()
     if (saved.theme) slidesStore.setTheme(saved.theme)
-    if (saved.viewportRatio) slidesStore.setViewportRatio(saved.viewportRatio)
+    slidesStore.setViewportRatio(resolveSavedViewportRatio(saved))
+    slidesStore.setViewportSize(resolveSavedViewportSize(saved))
     slidesStore.setSlides(saved.slides)
     slidesStore.updateSlideIndex(0)
     deckBeforeCreate = null // Undo steps back to the deck that was on screen, by the snapshot
@@ -6100,7 +6104,7 @@ const downloadRendered = (format: 'pdf' | 'images', progress: (i: number, n: num
       await img.decode()
       shots.push({ bytes: new Uint8Array(await (await fetch(url)).arrayBuffer()), width: img.naturalWidth, height: img.naturalHeight })
     }
-    const name = slidesStore.title || 'deck'
+    const name = sanitizeExportFilenameStem(slidesStore.title, 'deck')
     const save = (blob: Blob, filename: string) => (chatslide?.downloadBlob ? chatslide.downloadBlob(blob, filename) : triggerBlobDownload(blob, filename))
     if (format === 'pdf') save(jpegsToPdf(shots), `${name}.pdf`)
     else {
@@ -6272,7 +6276,8 @@ onMounted(() => {
         if (s.pending?.repeat?.some((c: any) => c.action === 'restore_original')) s.pending = null
         if (saved.theme) slidesStore.setTheme(saved.theme)
         healThemeFromSlides(saved.slides, saved.theme)
-        if (saved.viewportRatio) slidesStore.setViewportRatio(saved.viewportRatio)
+        slidesStore.setViewportRatio(resolveSavedViewportRatio(saved))
+        slidesStore.setViewportSize(resolveSavedViewportSize(saved))
         slidesStore.setSlides(saved.slides)
         loadGoogleFonts(collectDeckFonts(saved.slides, saved.theme?.fontName || theme.value.fontName))
         slidesStore.updateSlideIndex(0)
@@ -6304,6 +6309,7 @@ onMounted(() => {
               viewportRatio: vectorSpec.viewportRatio ?? viewportRatio.value,
             })
             if (built.slides.length > 0) {
+              if (vectorSpec.viewportSize) slidesStore.setViewportSize(vectorSpec.viewportSize)
               if (vectorSpec.viewportRatio) slidesStore.setViewportRatio(vectorSpec.viewportRatio)
               slidesStore.setTheme(built.theme)
               slidesStore.setSlides(built.slides)
@@ -6380,7 +6386,7 @@ onMounted(() => {
       // the loaded deck is where Undo stops (not the blank page shown while it loaded)
       await db.snapshots.clear()
       await snapshotStore.initSnapshotDatabase()
-      watch([slides, theme], save, { deep: true }) // manual edits are saved too
+      watch([slides, theme, viewportSize, viewportRatio], save, { deep: true }) // manual edits are saved too
     })
     return
   }
@@ -6408,6 +6414,18 @@ onMounted(() => {
   }
   catch { /* nothing saved */ }
   if (saved?.length) {
+    let savedViewport: { viewportSize?: number, viewportRatio?: number } | null = null
+    try {
+      savedViewport = JSON.parse(localStorage.getItem(`${SLIDES_KEY}-viewport`) || 'null')
+    }
+    catch { /* no saved viewport */ }
+    slidesStore.setViewportRatio(resolveSavedViewportRatio({ viewportRatio: savedViewport?.viewportRatio }))
+    slidesStore.setViewportSize(resolveSavedViewportSize({
+      viewportSize: savedViewport?.viewportSize,
+      viewportRatio: savedViewport?.viewportRatio,
+      session: s,
+      slides: saved,
+    }))
     slidesStore.setSlides(saved)
     let savedTheme: any = null
     try {
