@@ -32,7 +32,7 @@
 </template>
 
 <script lang="ts" setup>
-import type { Ref } from 'vue'
+import { onBeforeUnmount, type Ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMainStore, useSlidesStore } from '@/store'
 import type { PPTVideoElement } from '@/types/slides'
@@ -64,35 +64,105 @@ const setVideoPoster = (files: FileList) => {
   getImageDataURL(imageFile).then(dataURL => updateVideo({ poster: dataURL }))
 }
 
+let isUnmounted = false
+let posterRequestId = 0
+let cleanupPosterCapture: (() => void) | null = null
+
+onBeforeUnmount(() => {
+  isUnmounted = true
+  cleanupPosterCapture?.()
+  cleanupPosterCapture = null
+})
+
 // 获取视频首帧作为预览封面
 const setVideoPosterFromFirstFrame = () => {
+  const targetId = handleVideoElement.value?.id
+  const src = handleVideoElement.value?.src
+  if (!targetId || !src) return
+
+  cleanupPosterCapture?.()
+  cleanupPosterCapture = null
+
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
+  if (!ctx) return
 
+  const requestId = ++posterRequestId
   const video = document.createElement('video')
   video.crossOrigin = 'anonymous'
   video.preload = 'metadata'
   video.muted = true
   video.playsInline = true
 
-  video.addEventListener('error', () => {
-    updateVideo({ poster: '' })
-  })
+  let frameCallbackId: number | null = null
+  const cleanup = () => {
+    video.removeEventListener('error', onError)
+    video.removeEventListener('loadedmetadata', onLoadedMetadata)
+    video.removeEventListener('loadeddata', captureFirstFrame)
+    if (frameCallbackId !== null && typeof video.cancelVideoFrameCallback === 'function') {
+      video.cancelVideoFrameCallback(frameCallbackId)
+      frameCallbackId = null
+    }
+    video.removeAttribute('src')
+    video.load()
+    if (cleanupPosterCapture === cleanup) cleanupPosterCapture = null
+  }
+  cleanupPosterCapture = cleanup
 
-  video.addEventListener('loadedmetadata', () => {
-    video!.requestVideoFrameCallback(() => {
+  const isActiveTarget = () =>
+    !isUnmounted && requestId === posterRequestId && handleElement.value?.id === targetId
+
+  const captureFirstFrame = () => {
+    frameCallbackId = null
+    if (!isActiveTarget() || !video.videoWidth || !video.videoHeight) {
+      cleanup()
+      return
+    }
+    let poster = ''
+    try {
       canvas.width = video.videoWidth
       canvas.height = video.videoHeight
-      ctx!.drawImage(video, 0, 0, canvas.width, canvas.height)
-
-      const poster = canvas.toDataURL('image/jpeg', 0.8)
-      video.remove()
-      canvas.remove()
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+      poster = canvas.toDataURL('image/jpeg', 0.8)
+    }
+    catch {
+      cleanup()
+      return
+    }
+    cleanup()
+    if (isActiveTarget() && poster) {
       updateVideo({ poster })
-    })
-  }, { once: true })
+    }
+  }
 
-  video.src = handleVideoElement.value.src
+  const onError = () => {
+    const shouldClear = isActiveTarget()
+    cleanup()
+    if (shouldClear) {
+      updateVideo({ poster: '' })
+    }
+  }
+
+  const onLoadedMetadata = () => {
+    if (!isActiveTarget()) {
+      cleanup()
+      return
+    }
+    if (typeof video.requestVideoFrameCallback === 'function') {
+      frameCallbackId = video.requestVideoFrameCallback(captureFirstFrame)
+    }
+    else if (video.readyState >= 2) {
+      captureFirstFrame()
+    }
+    else {
+      video.addEventListener('loadeddata', captureFirstFrame, { once: true })
+    }
+  }
+
+  video.addEventListener('error', onError, { once: true })
+  video.addEventListener('loadedmetadata', onLoadedMetadata, { once: true })
+
+  video.src = src
 }
 </script>
 

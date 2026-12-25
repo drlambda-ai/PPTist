@@ -372,16 +372,50 @@ const autoHideController = () => {
 }
 
 const bgCanvasRef = useTemplateRef<HTMLCanvasElement>('bgCanvasRef')
+let isUnmounted = false
+let loadedMetadataVideo: HTMLVideoElement | null = null
+let onLoadedMetadata: (() => void) | null = null
+let onLoadedData: (() => void) | null = null
+let videoFrameCallbackId: number | null = null
+
 onMounted(() => {
-  if (!bgCanvasRef.value || !videoRef.value) return
-  const ctx = bgCanvasRef.value.getContext('2d')
+  const video = videoRef.value
+  const canvas = bgCanvasRef.value
+  if (!canvas || !video) return
+  const ctx = canvas.getContext('2d')
   if (!ctx) return
 
-  videoRef.value.addEventListener('loadedmetadata', () => {
-    videoRef.value!.requestVideoFrameCallback(() => {
-      ctx.drawImage(videoRef.value!, 0, 0, bgCanvasRef.value!.width, bgCanvasRef.value!.height)
-    })
-  }, { once: true })
+  const drawFrame = () => {
+    if (isUnmounted) return
+    const currentVideo = videoRef.value
+    const currentCanvas = bgCanvasRef.value
+    if (!currentVideo || !currentCanvas) return
+    ctx.drawImage(currentVideo, 0, 0, currentCanvas.width, currentCanvas.height)
+  }
+
+  onLoadedMetadata = () => {
+    if (isUnmounted) return
+    const currentVideo = videoRef.value
+    if (!currentVideo) return
+    if (typeof currentVideo.requestVideoFrameCallback === 'function') {
+      videoFrameCallbackId = currentVideo.requestVideoFrameCallback(() => {
+        videoFrameCallbackId = null
+        drawFrame()
+      })
+    }
+    else if (currentVideo.readyState >= 2) {
+      drawFrame()
+    }
+    else {
+      onLoadedData = () => {
+        onLoadedData = null
+        drawFrame()
+      }
+      currentVideo.addEventListener('loadeddata', onLoadedData, { once: true })
+    }
+  }
+  loadedMetadataVideo = video
+  video.addEventListener('loadedmetadata', onLoadedMetadata, { once: true })
 })
 
 watch(() => props.src, () => {
@@ -390,6 +424,24 @@ watch(() => props.src, () => {
 })
 
 onBeforeUnmount(() => {
+  isUnmounted = true
+  if (loadedMetadataVideo && onLoadedMetadata) {
+    loadedMetadataVideo.removeEventListener('loadedmetadata', onLoadedMetadata)
+  }
+  if (loadedMetadataVideo && onLoadedData) {
+    loadedMetadataVideo.removeEventListener('loadeddata', onLoadedData)
+  }
+  if (
+    videoFrameCallbackId !== null &&
+    loadedMetadataVideo &&
+    typeof loadedMetadataVideo.cancelVideoFrameCallback === 'function'
+  ) {
+    loadedMetadataVideo.cancelVideoFrameCallback(videoFrameCallbackId)
+  }
+  loadedMetadataVideo = null
+  onLoadedMetadata = null
+  onLoadedData = null
+  videoFrameCallbackId = null
   clearTimeout(autoHideControllerTimer.value)
   playback.dispose()
 })
