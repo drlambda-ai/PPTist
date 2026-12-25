@@ -1,4 +1,6 @@
 Codex-Review: passed
 Reviewer: Antigravity research subagent
-Reviewed-At: 2026-12-25T16:36:50Z
+Reviewed-At: 2026-12-25T16:54:20Z
 Fixed: Added tracked loadeddata fallback and unmount cleanup in VideoPlayer; snapshotted target element ID, added request cancellation, listener cleanup, and try/catch around canvas.toDataURL in VideoStylePanel.
+Declined-By: Antigravity
+Declined: LOW — setting video.preload='auto' before loadeddata fallback in VideoStylePanel.vue — only affects legacy browsers lacking requestVideoFrameCallback on manual poster-frame capture; low impact and within one-fix-round budget.
