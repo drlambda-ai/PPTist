@@ -1,7 +1,7 @@
 /* eslint-env node */
 import { test } from 'node:test'
 import { Buffer } from 'node:buffer'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 
@@ -185,6 +185,63 @@ test('resolveSavedViewportSize handles missing session metadata with full-bleed 
     ],
   }
   assert.equal(resolveSavedViewportSize(sharedWidescreenDeck), 1280)
+
+  // Decorative off-canvas bleed shapes must NOT veto an exact full-bleed 960x540 match
+  const classicWithDecorativeBleed = {
+    session: { mode: '', edited: true },
+    viewportRatio: 0.5625,
+    slides: [
+      {
+        id: 'cover',
+        elements: [
+          { type: 'image', left: 0, top: 0, width: 960, height: 540 },
+          { type: 'text', left: 60, top: 180, width: 640, height: 96 },
+        ],
+      },
+      {
+        id: 'slide-2',
+        elements: [
+          { type: 'shape', left: 750, top: 350, width: 300, height: 300 },
+          { type: 'text', left: 48, top: 80, width: 860, height: 320 },
+        ],
+      },
+    ],
+  }
+  assert.equal(resolveSavedViewportSize(classicWithDecorativeBleed), 960)
+
+  // A single vertically overflowing text box on a legacy 960x540 classic deck must stay 960, never 1280
+  const classicWithTextOverflow = {
+    session: { mode: '', edited: true },
+    viewportRatio: 0.5625,
+    slides: [
+      {
+        id: 'slide-1',
+        elements: [
+          { type: 'text', left: 48, top: 120, width: 864, height: 452 },
+        ],
+      },
+    ],
+  }
+  assert.equal(resolveSavedViewportSize(classicWithTextOverflow), 960)
+
+  // Built-in 1000x562.5 mock templates (slides.json + template_1..8.json) must NEVER be misclassified as 1280
+  const mockDir = new URL('../public/mocks/', import.meta.url)
+  const deckMockFiles = readdirSync(mockDir).filter(
+    (f) => f === 'slides.json' || (f.startsWith('template_') && f.endsWith('.json')),
+  )
+  let checkedMocks = 0
+  for (const name of deckMockFiles) {
+    const raw = JSON.parse(readFileSync(new URL(name, mockDir), 'utf8'))
+    const slides = Array.isArray(raw) ? raw : raw?.slides
+    assert.ok(Array.isArray(slides) && slides.length > 0, `public/mocks/${name} must contain slides`)
+    assert.equal(
+      resolveSavedViewportSize({ viewportRatio: 0.5625, slides }),
+      1000,
+      `public/mocks/${name} must resolve to 1000`,
+    )
+    checkedMocks += 1
+  }
+  assert.ok(checkedMocks >= 9, `expected >= 9 built-in mock decks checked, got ${checkedMocks}`)
 })
 
 test('buildExportFilename sanitizes short titles with colons and caps raw 280-char prompts safely', () => {
