@@ -573,5 +573,61 @@ test('remixing a cover slide keeps title, subtitle, and byline without injecting
       assert.ok(!allText.includes(placeholder), `${layoutId} (with image) must not add placeholder bullet`)
     }
     assert.ok(remixed.elements.some(el => el.type === 'image' && el.src === 'https://example.com/seeds.jpg'), `${layoutId} keeps cover image`)
+    assert.equal(remixed.type, 'cover', `${layoutId} preserves original cover slide type`)
+    const reExtracted = extractSlideOutline(remixed, { viewportHeight: 562.5 })
+    assert.equal(reExtracted.items.length, 0, `${layoutId} (with image) re-extracts zero fake items`)
+    assert.equal(reExtracted.imageSrc, 'https://example.com/seeds.jpg', `${layoutId} re-extracts cover image`)
   }
+  assert.ok(imgLayouts.includes('closing'), 'image cover cycle includes closing layout')
+
+  // Template-style cover where subtitle uses textType: 'content' + eyebrow text
+  const templateCover = {
+    id: 'tpl-cover',
+    type: 'cover',
+    elements: [
+      { id: 'eyebrow', type: 'text', left: 80, top: 138, width: 240, height: 30, rotate: 0, content: '<p><span style="font-size: 14px;">COMMUNITY</span></p>' },
+      { id: 't1', type: 'text', left: 80, top: 182, width: 800, height: 90, rotate: 0, textType: 'title', content: '<p><span style="font-size: 44px;">Library Seed Swap</span></p>' },
+      { id: 'sub', type: 'text', left: 80, top: 306, width: 760, height: 54, rotate: 0, textType: 'content', content: '<p><span style="font-size: 18px;">A plain-English guide for first-time volunteers</span></p>' },
+      { id: 'src', type: 'text', left: 80, top: 520, width: 420, height: 28, rotate: 0, textType: 'footer', content: '<p><span style="font-size: 13px;">Source: Neighborhood Library Guide</span></p>' },
+    ],
+  }
+  const tplOutline = extractSlideOutline(templateCover, { viewportHeight: 562.5 })
+  assert.equal(tplOutline.items.length, 0, 'template cover content-typed subtitle stays out of items')
+  assert.ok(tplOutline.subtitle?.includes('A plain-English guide for first-time volunteers'))
+  assert.equal(tplOutline.references?.length, 1)
+  assert.ok(!getRemixLayoutIds(tplOutline).includes('three-cards'))
+  const tplRemixed = reflowSlideToLayout(templateCover, 'title-content', theme, 1000, 0.5625, { outline: tplOutline })
+  const tplText = tplRemixed.elements.map(el => (el.type === 'text' ? el.content : '')).join('\n')
+  assert.ok(tplText.includes('Source: Neighborhood Library Guide'), 'cover reference footer is preserved')
+  for (const placeholder of placeholderSnippets) {
+    assert.ok(!tplText.includes(placeholder), `template cover must not emit ${placeholder}`)
+  }
+
+  // Image-only slide and subtitle-only outline never fabricate "Slide Title" or placeholder bullets
+  const photoOnly = {
+    id: 'photo-only',
+    elements: [
+      { id: 'img-only', type: 'image', left: 100, top: 60, width: 700, height: 420, rotate: 0, src: 'https://example.com/photo.jpg', fixedRatio: true },
+    ],
+  }
+  const photoOutline = extractSlideOutline(photoOnly, { viewportHeight: 562.5 })
+  assert.ok(getRemixLayoutIds(photoOutline).includes('visual-left'))
+  const photoRemixed = reflowSlideToLayout(photoOnly, 'title-content', theme, 1000, 0.5625, { outline: photoOutline })
+  const photoText = photoRemixed.elements.map(el => (el.type === 'text' ? el.content : '')).join('\n')
+  assert.ok(!photoText.includes('Slide Title'), 'photo-only slide must not fabricate Slide Title')
+  for (const placeholder of placeholderSnippets) {
+    assert.ok(!photoText.includes(placeholder), `photo-only slide must not emit ${placeholder}`)
+  }
+
+  const subtitleOnlyRemixed = reflowSlideToLayout(
+    { id: 'sub-only', elements: [] },
+    'title-content',
+    theme,
+    1000,
+    0.5625,
+    { outline: { title: '', subtitle: 'Standalone Cover Tagline', items: [] } },
+  )
+  const subOnlyText = subtitleOnlyRemixed.elements.map(el => (el.type === 'text' ? el.content : '')).join('\n')
+  assert.ok(subOnlyText.includes('Standalone Cover Tagline'))
+  assert.ok(!subOnlyText.includes('Slide Title'), 'subtitle-only outline must not fabricate Slide Title')
 })

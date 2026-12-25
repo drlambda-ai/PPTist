@@ -97,10 +97,11 @@ export const COVER_VISUAL_REMIXABLE_LAYOUT_IDS = [
   'title-content',
   'title-cover',
   'section-divider',
+  'closing',
 ] as const
 
 export function getRemixLayoutIds(outline: SlideOutline): readonly string[] {
-  if (outline.items.length === 0 && (outline.title || outline.subtitle)) {
+  if (outline.items.length === 0 && (outline.title || outline.subtitle || outline.imageSrc)) {
     return outline.imageSrc ? COVER_VISUAL_REMIXABLE_LAYOUT_IDS : COVER_REMIXABLE_LAYOUT_IDS
   }
   return REMIXABLE_LAYOUT_IDS
@@ -1521,7 +1522,7 @@ export function extractSlideOutline(
   // Pick title block
   let titleIdx = blocks.findIndex(b => b.textType === 'title')
   if (titleIdx < 0 && blocks.length) {
-    let bestScore = -1
+    let bestScore = -Infinity
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i]
       if (b.textType === 'footer' || isReferenceText(b.lines[0])) continue
@@ -1566,6 +1567,25 @@ export function extractSlideOutline(
 
   const items: SlideOutlineItem[] = []
   const used = new Set<number>()
+
+  // Cover, transition, and closing slides commonly tag their subtitle as `content` or untyped text.
+  // Keep those non-bullet blocks as subtitle text so remixing them does not promote them into bullets.
+  const isCoverOrDivider = slide.type === 'cover' || slide.type === 'transition' || slide.type === 'end'
+  if (
+    isCoverOrDivider
+    && remaining.length > 0
+    && remaining.length <= 2
+    && !remaining.some(b => b.textType === 'itemTitle' || b.textType === 'item' || b.lines.length > 2)
+  ) {
+    const titleTop = titleIdx >= 0 ? blocks[titleIdx].el.top : -Infinity
+    const belowOrSame = remaining.filter(b => b.el.top >= titleTop)
+    const subtitleBlocks = belowOrSame.length ? belowOrSame : remaining
+    const joinedSubtitle = subtitleBlocks.map(b => stripLeadingBullet(b.lines.join(' '))).filter(Boolean).join(' · ')
+    if (joinedSubtitle) {
+      subtitle = subtitle ? `${subtitle} · ${joinedSubtitle}` : joinedSubtitle
+    }
+    remaining.forEach((_, idx) => used.add(idx))
+  }
 
   // Pair itemTitle + closest item below/beside it
   for (let i = 0; i < remaining.length; i++) {
@@ -1726,6 +1746,26 @@ export function reflowSlideToLayout(
   const subtitleText = outline.subtitle
   const items = outline.items
   const hasRealText = Boolean(outline.title || subtitleText)
+  const hasRealContent = Boolean(hasRealText || outline.imageSrc)
+  const coverTitleText = outline.title || subtitleText || ''
+  const coverSubtitleText = outline.title ? subtitleText : undefined
+  const coverTitleMetrics = (widthPx: number, baseFontPx: number) => {
+    const len = coverTitleText.length
+    const fontSize = len > 68 ? Math.max(24, baseFontPx - 8) : (len > 44 ? Math.max(28, baseFontPx - 4) : baseFontPx)
+    const charsPerLine = Math.max(12, Math.floor((widthPx - 20) / (fontSize * 0.56)))
+    const lines = Math.min(5, Math.max(1, Math.ceil(len / charsPerLine)))
+    const height = Math.round(lines * fontSize * 1.24 + 28)
+    return { fontSize, height }
+  }
+  const coverReferenceElements = (): PPTElement[] => {
+    if (!outline.references?.length) return []
+    const top = outline.watermarks?.length ? 478 : 514
+    return [
+      textBox(60, top, 880, 34, [
+        { text: outline.references.join(' · '), size: 13, color: tokens.mutedOnBg },
+      ], { defaultColor: tokens.mutedOnBg, lineHeight: 1.3, textType: 'footer' }),
+    ]
+  }
   const f = createLayoutFactory(theme, slide.background, {
     viewportSize,
     viewportRatio,
@@ -1778,36 +1818,49 @@ export function reflowSlideToLayout(
   switch (layoutId) {
     case 'title-cover': {
       slideType = 'cover'
-      if (outline.imageSrc) {
+      if (!hasRealText && outline.imageSrc) {
         elements = [
-          rect(60, 140, 88, 6, tokens.badgeFill, { radius: 3 }),
-          textBox(60, 166, 456, 152, [
-            { text: titleText, size: 38, color: tokens.textOnBg, bold: true },
+          rect(112, 64, 776, 408, tokens.visualBg, { radius: 16, outlineColor: tokens.borderColor }),
+          imageElement(outline.imageSrc, 126, 78, 748, 380, 12),
+          ...coverReferenceElements(),
+        ]
+      }
+      else if (outline.imageSrc) {
+        const tm = coverTitleMetrics(456, 38)
+        const titleTop = coverSubtitleText ? Math.max(108, Math.round(230 - tm.height / 2)) : Math.max(128, Math.round(268 - tm.height / 2))
+        elements = [
+          rect(60, titleTop - 24, 88, 6, tokens.badgeFill, { radius: 3 }),
+          textBox(60, titleTop, 456, tm.height, [
+            { text: coverTitleText || titleText, size: tm.fontSize, color: tokens.textOnBg, bold: true },
           ], { textType: 'title', lineHeight: 1.18 }),
-          ...(subtitleText
+          ...(coverSubtitleText
             ? [
-                textBox(60, 328, 456, 108, [
-                  { text: subtitleText, size: 19, color: tokens.mutedOnBg },
+                textBox(60, titleTop + tm.height + 12, 456, Math.max(64, 466 - (titleTop + tm.height + 12)), [
+                  { text: coverSubtitleText, size: 19, color: tokens.mutedOnBg },
                 ], { textType: 'subtitle', defaultColor: tokens.mutedOnBg, lineHeight: 1.4 }),
               ]
             : []),
           rect(544, 92, 396, 378, tokens.visualBg, { radius: 14, outlineColor: tokens.borderColor }),
           imageElement(outline.imageSrc, 556, 104, 372, 354, 10),
+          ...coverReferenceElements(),
         ]
       }
       else {
+        const tm = coverTitleMetrics(800, 42)
+        const titleTop = coverSubtitleText ? Math.max(120, Math.round(234 - tm.height / 2)) : Math.max(146, Math.round(268 - tm.height / 2))
         elements = [
-          rect(440, 152, 120, 6, tokens.badgeFill, { radius: 3 }),
-          textBox(100, 178, 800, 136, [
-            { text: titleText, size: 42, color: tokens.textOnBg, bold: true, align: 'center' },
+          rect(440, titleTop - 26, 120, 6, tokens.badgeFill, { radius: 3 }),
+          textBox(100, titleTop, 800, tm.height, [
+            { text: coverTitleText || titleText, size: tm.fontSize, color: tokens.textOnBg, bold: true, align: 'center' },
           ], { textType: 'title', lineHeight: 1.18 }),
-          ...(subtitleText
+          ...(coverSubtitleText
             ? [
-                textBox(140, 326, 720, 96, [
-                  { text: subtitleText, size: 20, color: tokens.mutedOnBg, align: 'center' },
+                textBox(140, titleTop + tm.height + 12, 720, Math.max(64, 466 - (titleTop + tm.height + 12)), [
+                  { text: coverSubtitleText, size: 20, color: tokens.mutedOnBg, align: 'center' },
                 ], { textType: 'subtitle', defaultColor: tokens.mutedOnBg, lineHeight: 1.4 }),
               ]
             : []),
+          ...coverReferenceElements(),
         ]
       }
       break
@@ -1815,38 +1868,52 @@ export function reflowSlideToLayout(
 
     case 'section-divider': {
       slideType = 'transition'
-      if (outline.imageSrc) {
+      if (!hasRealText && outline.imageSrc) {
         elements = [
           rect(0, 0, 18, 562.5, tokens.badgeFill),
-          rect(72, 148, 72, 5, tokens.badgeFill, { radius: 2.5 }),
-          textBox(72, 174, 464, 144, [
-            { text: titleText, size: 36, color: tokens.textOnBg, bold: true },
+          rect(84, 72, 832, 396, tokens.visualBg, { radius: 14, outlineColor: tokens.borderColor }),
+          imageElement(outline.imageSrc, 98, 86, 804, 368, 10),
+          ...coverReferenceElements(),
+        ]
+      }
+      else if (outline.imageSrc) {
+        const tm = coverTitleMetrics(464, 36)
+        const titleTop = coverSubtitleText ? Math.max(108, Math.round(232 - tm.height / 2)) : Math.max(132, Math.round(268 - tm.height / 2))
+        elements = [
+          rect(0, 0, 18, 562.5, tokens.badgeFill),
+          rect(72, titleTop - 24, 72, 5, tokens.badgeFill, { radius: 2.5 }),
+          textBox(72, titleTop, 464, tm.height, [
+            { text: coverTitleText || titleText, size: tm.fontSize, color: tokens.textOnBg, bold: true },
           ], { textType: 'title', lineHeight: 1.2 }),
-          ...(subtitleText
+          ...(coverSubtitleText
             ? [
-                textBox(72, 328, 464, 104, [
-                  { text: subtitleText, size: 18, color: tokens.mutedOnBg },
+                textBox(72, titleTop + tm.height + 12, 464, Math.max(64, 466 - (titleTop + tm.height + 12)), [
+                  { text: coverSubtitleText, size: 18, color: tokens.mutedOnBg },
                 ], { textType: 'subtitle', defaultColor: tokens.mutedOnBg, lineHeight: 1.4 }),
               ]
             : []),
           rect(564, 92, 376, 378, tokens.visualBg, { radius: 14, outlineColor: tokens.borderColor }),
           imageElement(outline.imageSrc, 576, 104, 352, 354, 10),
+          ...coverReferenceElements(),
         ]
       }
       else {
+        const tm = coverTitleMetrics(820, 40)
+        const titleTop = coverSubtitleText ? Math.max(120, Math.round(236 - tm.height / 2)) : Math.max(150, Math.round(268 - tm.height / 2))
         elements = [
           rect(0, 0, 18, 562.5, tokens.badgeFill),
-          rect(84, 176, 72, 5, tokens.badgeFill, { radius: 2.5 }),
-          textBox(84, 200, 820, 132, [
-            { text: titleText, size: 40, color: tokens.textOnBg, bold: true },
+          rect(84, titleTop - 24, 72, 5, tokens.badgeFill, { radius: 2.5 }),
+          textBox(84, titleTop, 820, tm.height, [
+            { text: coverTitleText || titleText, size: tm.fontSize, color: tokens.textOnBg, bold: true },
           ], { textType: 'title', lineHeight: 1.2 }),
-          ...(subtitleText
+          ...(coverSubtitleText
             ? [
-                textBox(84, 344, 760, 92, [
-                  { text: subtitleText, size: 20, color: tokens.mutedOnBg },
+                textBox(84, titleTop + tm.height + 12, 760, Math.max(64, 466 - (titleTop + tm.height + 12)), [
+                  { text: coverSubtitleText, size: 20, color: tokens.mutedOnBg },
                 ], { textType: 'subtitle', defaultColor: tokens.mutedOnBg, lineHeight: 1.4 }),
               ]
             : []),
+          ...coverReferenceElements(),
         ]
       }
       break
@@ -1854,76 +1921,103 @@ export function reflowSlideToLayout(
 
     case 'closing': {
       slideType = 'end'
-      if (outline.imageSrc) {
+      if (!hasRealText && outline.imageSrc) {
+        elements = [
+          rect(72, 72, 856, 396, tokens.surfaceColor, { radius: 16, outlineColor: tokens.borderColor }),
+          rect(72, 72, 856, 6, tokens.badgeFill),
+          imageElement(outline.imageSrc, 108, 102, 784, 340, 12),
+          ...coverReferenceElements(),
+        ]
+      }
+      else if (outline.imageSrc) {
+        const tm = coverTitleMetrics(432, 36)
+        const titleTop = coverSubtitleText ? Math.max(122, Math.round(234 - tm.height / 2)) : Math.max(146, Math.round(268 - tm.height / 2))
         elements = [
           rect(60, 92, 880, 378, tokens.surfaceColor, { radius: 16, outlineColor: tokens.borderColor }),
           rect(60, 92, 880, 6, tokens.badgeFill),
-          textBox(100, 162, 432, 144, [
-            { text: titleText, size: 36, color: tokens.textOnCard, bold: true },
+          textBox(100, titleTop, 432, tm.height, [
+            { text: coverTitleText || titleText, size: tm.fontSize, color: tokens.textOnCard, bold: true },
           ], { textType: 'title', defaultColor: tokens.textOnCard, lineHeight: 1.2 }),
-          ...(subtitleText
+          ...(coverSubtitleText
             ? [
-                textBox(100, 318, 432, 104, [
-                  { text: subtitleText, size: 18, color: tokens.mutedOnCard },
+                textBox(100, titleTop + tm.height + 12, 432, Math.max(60, 452 - (titleTop + tm.height + 12)), [
+                  { text: coverSubtitleText, size: 18, color: tokens.mutedOnCard },
                 ], { textType: 'subtitle', defaultColor: tokens.mutedOnCard, lineHeight: 1.4 }),
               ]
             : []),
           imageElement(outline.imageSrc, 560, 122, 344, 318, 12),
+          ...coverReferenceElements(),
         ]
       }
       else {
+        const tm = coverTitleMetrics(752, 40)
+        const titleTop = coverSubtitleText ? Math.max(132, Math.round(238 - tm.height / 2)) : Math.max(156, Math.round(270 - tm.height / 2))
         elements = [
           rect(72, 96, 856, 366, tokens.surfaceColor, { radius: 16, outlineColor: tokens.borderColor }),
           rect(72, 96, 856, 6, tokens.badgeFill),
-          textBox(124, 176, 752, 132, [
-            { text: titleText, size: 40, color: tokens.textOnCard, bold: true, align: 'center' },
+          textBox(124, titleTop, 752, tm.height, [
+            { text: coverTitleText || titleText, size: tm.fontSize, color: tokens.textOnCard, bold: true, align: 'center' },
           ], { textType: 'title', defaultColor: tokens.textOnCard, lineHeight: 1.2 }),
-          ...(subtitleText
+          ...(coverSubtitleText
             ? [
-                textBox(152, 320, 696, 92, [
-                  { text: subtitleText, size: 19, color: tokens.mutedOnCard, align: 'center' },
+                textBox(152, titleTop + tm.height + 12, 696, Math.max(60, 444 - (titleTop + tm.height + 12)), [
+                  { text: coverSubtitleText, size: 19, color: tokens.mutedOnCard, align: 'center' },
                 ], { textType: 'subtitle', defaultColor: tokens.mutedOnCard, lineHeight: 1.4 }),
               ]
             : []),
+          ...coverReferenceElements(),
         ]
       }
       break
     }
 
     case 'title-content': {
-      if (items.length === 0 && hasRealText) {
-        if (outline.imageSrc) {
+      if (items.length === 0 && hasRealContent) {
+        if (!hasRealText && outline.imageSrc) {
+          elements = [
+            rect(60, 72, 880, 396, tokens.surfaceColor, { radius: 14, outlineColor: tokens.borderColor }),
+            imageElement(outline.imageSrc, 84, 92, 832, 356, 10),
+            ...coverReferenceElements(),
+          ]
+        }
+        else if (outline.imageSrc) {
+          const tm = coverTitleMetrics(448, 34)
+          const titleTop = coverSubtitleText ? Math.max(122, Math.round(234 - tm.height / 2)) : Math.max(146, Math.round(270 - tm.height / 2))
           elements = [
             rect(60, 96, 512, 374, tokens.surfaceColor, { radius: 12, outlineColor: tokens.borderColor }),
             rect(60, 96, 512, 6, tokens.badgeFill),
-            textBox(92, 152, 448, 148, [
-              { text: titleText, size: 34, color: tokens.textOnCard, bold: true },
+            textBox(92, titleTop, 448, tm.height, [
+              { text: coverTitleText || titleText, size: tm.fontSize, color: tokens.textOnCard, bold: true },
             ], { textType: 'title', defaultColor: tokens.textOnCard, lineHeight: 1.2 }),
-            ...(subtitleText
+            ...(coverSubtitleText
               ? [
-                  textBox(92, 312, 448, 116, [
-                    { text: subtitleText, size: 18, color: tokens.mutedOnCard },
+                  textBox(92, titleTop + tm.height + 12, 448, Math.max(60, 452 - (titleTop + tm.height + 12)), [
+                    { text: coverSubtitleText, size: 18, color: tokens.mutedOnCard },
                   ], { textType: 'subtitle', defaultColor: tokens.mutedOnCard, lineHeight: 1.4 }),
                 ]
               : []),
             rect(596, 96, 344, 374, tokens.visualBg, { radius: 12, outlineColor: tokens.borderColor }),
             imageElement(outline.imageSrc, 608, 108, 320, 350, 10),
+            ...coverReferenceElements(),
           ]
         }
         else {
+          const tm = coverTitleMetrics(784, 38)
+          const titleTop = coverSubtitleText ? Math.max(132, Math.round(238 - tm.height / 2)) : Math.max(158, Math.round(270 - tm.height / 2))
           elements = [
             rect(60, 100, 880, 364, tokens.surfaceColor, { radius: 14, outlineColor: tokens.borderColor }),
             rect(60, 100, 8, 364, tokens.badgeFill),
-            textBox(108, 164, 784, 136, [
-              { text: titleText, size: 38, color: tokens.textOnCard, bold: true },
+            textBox(108, titleTop, 784, tm.height, [
+              { text: coverTitleText || titleText, size: tm.fontSize, color: tokens.textOnCard, bold: true },
             ], { textType: 'title', defaultColor: tokens.textOnCard, lineHeight: 1.2 }),
-            ...(subtitleText
+            ...(coverSubtitleText
               ? [
-                  textBox(108, 314, 784, 104, [
-                    { text: subtitleText, size: 20, color: tokens.mutedOnCard },
+                  textBox(108, titleTop + tm.height + 12, 784, Math.max(60, 446 - (titleTop + tm.height + 12)), [
+                    { text: coverSubtitleText, size: 20, color: tokens.mutedOnCard },
                   ], { textType: 'subtitle', defaultColor: tokens.mutedOnCard, lineHeight: 1.4 }),
                 ]
               : []),
+            ...coverReferenceElements(),
           ]
         }
         break
@@ -2488,34 +2582,39 @@ export function reflowSlideToLayout(
     }
 
     case 'visual-left': {
-      const titleOnly = items.length === 0 && hasRealText
+      const titleOnly = items.length === 0 && hasRealContent
+      const tm = coverTitleMetrics(428, 34)
+      const titleTop = coverSubtitleText ? Math.max(108, Math.round(234 - tm.height / 2)) : Math.max(136, Math.round(268 - tm.height / 2))
       elements = [
         ...(outline.imageSrc
           ? [
-              rect(60, 62, 412, 438, tokens.visualBg, { radius: 14, outlineColor: tokens.borderColor }),
-              imageElement(outline.imageSrc, 72, 74, 388, 414, 12),
+              rect(60, 62, 412, 408, tokens.visualBg, { radius: 14, outlineColor: tokens.borderColor }),
+              imageElement(outline.imageSrc, 72, 74, 388, 384, 12),
             ]
           : [
-              rect(60, 62, 412, 438, tokens.visualBg, { radius: 14, outlineColor: tokens.borderColor }),
-              rect(196, 222, 140, 88, tokens.surfaceColor, { radius: 10, outlineColor: tokens.borderColor }),
-              textBox(196, 250, 140, 34, [
+              rect(60, 62, 412, 408, tokens.visualBg, { radius: 14, outlineColor: tokens.borderColor }),
+              rect(196, 212, 140, 88, tokens.surfaceColor, { radius: 10, outlineColor: tokens.borderColor }),
+              textBox(196, 240, 140, 34, [
                 { text: tr('Visual'), size: 16, color: tokens.visualText, bold: true, align: 'center' },
               ], { defaultColor: tokens.visualText, lineHeight: 1.2 }),
             ]),
         ...(titleOnly
-          ? [
-              rect(512, 148, 56, 5, tokens.badgeFill, { radius: 2.5 }),
-              textBox(512, 170, 428, 148, [
-                { text: titleText, size: 34, color: tokens.textOnBg, bold: true },
-              ], { textType: 'title', lineHeight: 1.2 }),
-              ...(subtitleText
-                ? [
-                    textBox(512, 330, 428, 112, [
-                      { text: subtitleText, size: 18, color: tokens.mutedOnBg },
-                    ], { textType: 'subtitle', defaultColor: tokens.mutedOnBg, lineHeight: 1.4 }),
-                  ]
-                : []),
-            ]
+          ? (hasRealText
+              ? [
+                  rect(512, titleTop - 22, 56, 5, tokens.badgeFill, { radius: 2.5 }),
+                  textBox(512, titleTop, 428, tm.height, [
+                    { text: coverTitleText || titleText, size: tm.fontSize, color: tokens.textOnBg, bold: true },
+                  ], { textType: 'title', lineHeight: 1.2 }),
+                  ...(coverSubtitleText
+                    ? [
+                        textBox(512, titleTop + tm.height + 12, 428, Math.max(60, 466 - (titleTop + tm.height + 12)), [
+                          { text: coverSubtitleText, size: 18, color: tokens.mutedOnBg },
+                        ], { textType: 'subtitle', defaultColor: tokens.mutedOnBg, lineHeight: 1.4 }),
+                      ]
+                    : []),
+                  ...coverReferenceElements(),
+                ]
+              : coverReferenceElements())
           : [
               rect(512, 68, 56, 5, tokens.badgeFill, { radius: 2.5 }),
               textBox(512, 86, 428, subtitleText ? 54 : 64, [
@@ -2539,22 +2638,27 @@ export function reflowSlideToLayout(
     }
 
     case 'visual-right': {
-      const titleOnly = items.length === 0 && hasRealText
+      const titleOnly = items.length === 0 && hasRealContent
+      const tm = coverTitleMetrics(428, 34)
+      const titleTop = coverSubtitleText ? Math.max(108, Math.round(234 - tm.height / 2)) : Math.max(136, Math.round(268 - tm.height / 2))
       elements = [
         ...(titleOnly
-          ? [
-              rect(60, 148, 56, 5, tokens.badgeFill, { radius: 2.5 }),
-              textBox(60, 170, 428, 148, [
-                { text: titleText, size: 34, color: tokens.textOnBg, bold: true },
-              ], { textType: 'title', lineHeight: 1.2 }),
-              ...(subtitleText
-                ? [
-                    textBox(60, 330, 428, 112, [
-                      { text: subtitleText, size: 18, color: tokens.mutedOnBg },
-                    ], { textType: 'subtitle', defaultColor: tokens.mutedOnBg, lineHeight: 1.4 }),
-                  ]
-                : []),
-            ]
+          ? (hasRealText
+              ? [
+                  rect(60, titleTop - 22, 56, 5, tokens.badgeFill, { radius: 2.5 }),
+                  textBox(60, titleTop, 428, tm.height, [
+                    { text: coverTitleText || titleText, size: tm.fontSize, color: tokens.textOnBg, bold: true },
+                  ], { textType: 'title', lineHeight: 1.2 }),
+                  ...(coverSubtitleText
+                    ? [
+                        textBox(60, titleTop + tm.height + 12, 428, Math.max(60, 466 - (titleTop + tm.height + 12)), [
+                          { text: coverSubtitleText, size: 18, color: tokens.mutedOnBg },
+                        ], { textType: 'subtitle', defaultColor: tokens.mutedOnBg, lineHeight: 1.4 }),
+                      ]
+                    : []),
+                  ...coverReferenceElements(),
+                ]
+              : coverReferenceElements())
           : [
               rect(60, 68, 56, 5, tokens.badgeFill, { radius: 2.5 }),
               textBox(60, 86, 428, subtitleText ? 54 : 64, [
@@ -2575,13 +2679,13 @@ export function reflowSlideToLayout(
             ]),
         ...(outline.imageSrc
           ? [
-              rect(528, 62, 412, 438, tokens.visualBg, { radius: 14, outlineColor: tokens.borderColor }),
-              imageElement(outline.imageSrc, 540, 74, 388, 414, 12),
+              rect(528, 62, 412, 408, tokens.visualBg, { radius: 14, outlineColor: tokens.borderColor }),
+              imageElement(outline.imageSrc, 540, 74, 388, 384, 12),
             ]
           : [
-              rect(528, 62, 412, 438, tokens.visualBg, { radius: 14, outlineColor: tokens.borderColor }),
-              rect(664, 222, 140, 88, tokens.surfaceColor, { radius: 10, outlineColor: tokens.borderColor }),
-              textBox(664, 250, 140, 34, [
+              rect(528, 62, 412, 408, tokens.visualBg, { radius: 14, outlineColor: tokens.borderColor }),
+              rect(664, 212, 140, 88, tokens.surfaceColor, { radius: 10, outlineColor: tokens.borderColor }),
+              textBox(664, 240, 140, 34, [
                 { text: tr('Visual'), size: 16, color: tokens.visualText, bold: true, align: 'center' },
               ], { defaultColor: tokens.visualText, lineHeight: 1.2 }),
             ]),
@@ -2636,9 +2740,14 @@ export function reflowSlideToLayout(
     return cloned
   })
 
+  const preservedType: SlideType =
+    slide.type === 'cover' || slide.type === 'transition' || slide.type === 'end'
+      ? slide.type
+      : slideType
+
   return {
     ...slide,
-    type: slideType,
+    type: preservedType,
     background: JSON.parse(JSON.stringify(tokens.baseBackground)),
     elements: [...elements, ...preservedWatermarks],
   }
