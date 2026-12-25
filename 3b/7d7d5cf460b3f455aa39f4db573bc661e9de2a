@@ -1,0 +1,7 @@
+Codex-Review: passed
+Reviewer: OpenAI Codex CLI
+Reviewed-At: 2026-12-22T12:45:27Z
+Fixed: (1) Scoped edit_all_pages image follow-up hint to avoid replacing images on unnamed slides; (2) Resolved background replacement contradiction on change_image all_pictures; (3) Changed 3-5 slides guidance to up to 5 while honoring explicit every/all counts; (4) Guarded pasted onlyFullPicture blank screenshots in writeNotes; (5) Preserved answer_question route for script-as-Word/PDF document requests; (6) Awaited fetch0 on non-JSON retry so body drops stay in backoff retry loop (2cfb010d).
+Declined-By: Antigravity
+Declined: Multi-page blank-slide plural wording — minor copy nuance only on multi-slide all-blank write_notes; cost if wrong: singular phrasing ("this slide").
+Declined: Blank-slide guard ignoring user-supplied narration in args.instruction — distinguishing user-pasted narration from verbose router-generated instructions without a schema field risks hallucinating scripts on blank slides (Turn 2841027); cost if wrong: user adds a title or text before pasting a voiceover brief.

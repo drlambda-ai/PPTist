@@ -1,0 +1,6 @@
+Codex-Review: passed
+Reviewer: Antigravity research subagent
+Reviewed-At: 2026-12-24T10:52:19Z
+Fixed: sync slidesStore.theme on per-page apply_theme deck-wide repeat; avoid white-on-white/inverted surface shading on very light backgrounds; derive oldBgL from gradient stops on gradient-background slides
+Declined-By: Antigravity
+Declined: non-array args.colors guard in TemplateDeckPanel.vue:4687 — pre-existing line outside diff, schema enforces array; worst case is single-turn error

@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: Antigravity research subagent
+Reviewed-At: 2026-12-25T11:53:09Z
+Fixed: clean review on stock cover query/backdrop selection and flat-image paywall/not_done handling; verified with vue-tsc, check:i18n, vite build, and 3-run old-vs-new real-deck E2E replays
