@@ -1206,6 +1206,7 @@
   "The text in {p0} text boxes on page {p1} is back to the size it had before I resized it.": "عاد النص في {p0} من مربعات النص في الصفحة {p1} إلى حجمه قبل أن أغيّره.",
   "I have not resized any text here, so there is no earlier size to go back to.": "لم أغيّر حجم أي نص هنا، لذا لا يوجد حجم سابق للعودة إليه.",
   "A redesign of this page needs the advanced model, on paid plans. Without it I can apply a new theme or make the text bigger.": "إعادة تصميم هذه الصفحة تتطلب النموذج المتقدم في الخطط المدفوعة. بدونه يمكنني تطبيق سمة جديدة أو تكبير النص.",
+  "A redesign of this page needs the advanced model, on paid plans.": "إعادة تصميم هذه الصفحة تتطلب النموذج المتقدم في الخطط المدفوعة.",
   "Apply a new theme to the deck": "تطبيق سمة جديدة على العرض",
   "Make the text bigger": "تكبير النص",
   "Something went wrong on our side; nothing was changed. Please try again.": "حدث خطأ من جانبنا؛ لم يتم تغيير أي شيء. يُرجى المحاولة مرة أخرى.",

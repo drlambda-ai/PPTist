@@ -1206,6 +1206,7 @@
   "The text in {p0} text boxes on page {p1} is back to the size it had before I resized it.": "The text in {p0} text boxes on page {p1} is back to the size it had before I resized it.",
   "I have not resized any text here, so there is no earlier size to go back to.": "I have not resized any text here, so there is no earlier size to go back to.",
   "A redesign of this page needs the advanced model, on paid plans. Without it I can apply a new theme or make the text bigger.": "A redesign of this page needs the advanced model, on paid plans. Without it I can apply a new theme or make the text bigger.",
+  "A redesign of this page needs the advanced model, on paid plans.": "A redesign of this page needs the advanced model, on paid plans.",
   "Apply a new theme to the deck": "Apply a new theme to the deck",
   "Make the text bigger": "Make the text bigger",
   "Something went wrong on our side; nothing was changed. Please try again.": "Something went wrong on our side; nothing was changed. Please try again.",

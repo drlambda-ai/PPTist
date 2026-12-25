@@ -3503,15 +3503,22 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     // design (5 of 5 replays of a real user's request, 2026-11-11); the advanced model redesigned the page (2 of 2).
     // So free users are told plainly and offered what visibly works; paid users get the advanced model.
     if (args.redesign && !canAdvanced) {
-      s.pending = { request: args.instruction, question: '', options: [t('Apply a new theme to the deck'), t('Make the text bigger')], offer: true, localize: true }
-      save()
+      const flatPage = isFlat(slides.value[i]) || onlyFullPicture(slides.value[i])
+      if (!flatPage) {
+        s.pending = { request: args.instruction, question: '', options: [t('Apply a new theme to the deck'), t('Make the text bigger')], offer: true, localize: true }
+        save()
+      }
       offer() // ChatSlide's paywall, once per session
       // the router is told the rest still runs: "cute elements, delete slide 8, the group name on the cover" stopped
       // here, slide 8 and the name not done, and the user asked again (2026-11-17)
       // "write a conclusion, a better design and more text" got neither the conclusion nor the text (2026-11-18): the
       // text the user asked for is its own edit_page, without the design part
-      memo = '(The redesign is not done and is never retried in another call. Go on only with the OTHER parts of the request, if any: text the user asked for on this page (a conclusion, more text) is a new edit_page with redesign false whose instruction asks for that text only, no layout or design words; pages to delete; pictures.)'
-      return t('A redesign of this page needs the advanced model, on paid plans. Without it I can apply a new theme or make the text bigger.')
+      memo = flatPage
+        ? '(The redesign is not done and is never retried in another call. Go on only with the OTHER parts of the request, if any: pages to delete; pictures to add. If no other part remains, call finish with not_done: "" — the user was already told about the paid plan; never repeat it in not_done or plain text.)'
+        : '(The redesign is not done and is never retried in another call. Go on only with the OTHER parts of the request, if any: text the user asked for on this page (a conclusion, more text) is a new edit_page with redesign false whose instruction asks for that text only, no layout or design words; pages to delete; pictures. If no other part remains, call finish with not_done: "" — the user was already told about the paid plan; never repeat it in not_done or plain text.)'
+      return flatPage
+        ? t('A redesign of this page needs the advanced model, on paid plans.')
+        : t('A redesign of this page needs the advanced model, on paid plans. Without it I can apply a new theme or make the text bigger.')
     }
     let upgradeLine = ''
     const pageId = slides.value[i].id

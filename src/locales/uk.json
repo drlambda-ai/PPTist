@@ -1206,6 +1206,7 @@
   "The text in {p0} text boxes on page {p1} is back to the size it had before I resized it.": "Текст у текстових блоках ({p0}) на слайді {p1} знову має розмір, який був до моєї зміни.",
   "I have not resized any text here, so there is no earlier size to go back to.": "Я не змінював розмір тексту тут, тож відновлювати попередній розмір немає звідки.",
   "A redesign of this page needs the advanced model, on paid plans. Without it I can apply a new theme or make the text bigger.": "Для редизайну цієї сторінки потрібна просунута модель на платних тарифах. Без неї я можу застосувати нову тему або збільшити текст.",
+  "A redesign of this page needs the advanced model, on paid plans.": "Для редизайну цієї сторінки потрібна просунута модель на платних тарифах.",
   "Apply a new theme to the deck": "Застосувати нову тему до презентації",
   "Make the text bigger": "Збільшити текст",
   "Something went wrong on our side; nothing was changed. Please try again.": "Щось пішло не так з нашого боку; нічого не було змінено. Будь ласка, спробуйте ще раз.",

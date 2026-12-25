@@ -1206,6 +1206,7 @@
   "The text in {p0} text boxes on page {p1} is back to the size it had before I resized it.": "第 {p1} 頁上 {p0} 個文字方塊中的文字已恢復為我調整前的大小。",
   "I have not resized any text here, so there is no earlier size to go back to.": "我沒有在這裡調整過任何文字的大小，因此沒有先前的大小可供還原。",
   "A redesign of this page needs the advanced model, on paid plans. Without it I can apply a new theme or make the text bigger.": "重新設計此頁面需要進階模型，而且僅限付費方案。沒有它，我可以套用新主題或把文字放大。",
+  "A redesign of this page needs the advanced model, on paid plans.": "重新設計此頁面需要進階模型，而且僅限付費方案。",
   "Apply a new theme to the deck": "為簡報套用新主題",
   "Make the text bigger": "把文字放大",
   "Something went wrong on our side; nothing was changed. Please try again.": "我們這邊出了點問題；沒有任何變更。請再試一次。",

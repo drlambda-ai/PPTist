@@ -1206,6 +1206,7 @@
   "The text in {p0} text boxes on page {p1} is back to the size it had before I resized it.": "Teks di {p0} kotak teks pada halaman {p1} kini kembali ke ukuran sebelum saya mengubahnya.",
   "I have not resized any text here, so there is no earlier size to go back to.": "Saya belum mengubah ukuran teks apa pun di sini, jadi tidak ada ukuran sebelumnya untuk dipulihkan.",
   "A redesign of this page needs the advanced model, on paid plans. Without it I can apply a new theme or make the text bigger.": "Perancangan ulang halaman ini memerlukan model lanjutan, pada paket berbayar. Tanpanya, saya dapat menerapkan tema baru atau memperbesar teks.",
+  "A redesign of this page needs the advanced model, on paid plans.": "Perancangan ulang halaman ini memerlukan model lanjutan, pada paket berbayar.",
   "Apply a new theme to the deck": "Terapkan tema baru ke deck",
   "Make the text bigger": "Perbesar teks",
   "Something went wrong on our side; nothing was changed. Please try again.": "Terjadi kesalahan di pihak kami; tidak ada yang diubah. Silakan coba lagi.",

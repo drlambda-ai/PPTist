@@ -1206,6 +1206,7 @@
   "The text in {p0} text boxes on page {p1} is back to the size it had before I resized it.": "Le texte dans {p0} zones de texte sur la page {p1} a retrouvé sa taille d’avant mon redimensionnement.",
   "I have not resized any text here, so there is no earlier size to go back to.": "Je n’ai redimensionné aucun texte ici, donc il n’y a pas de taille précédente à rétablir.",
   "A redesign of this page needs the advanced model, on paid plans. Without it I can apply a new theme or make the text bigger.": "Une refonte de cette page nécessite le modèle avancé, sur les offres payantes. Sans lui, je peux appliquer un nouveau thème ou agrandir le texte.",
+  "A redesign of this page needs the advanced model, on paid plans.": "Une refonte de cette page nécessite le modèle avancé, sur les offres payantes.",
   "Apply a new theme to the deck": "Appliquer un nouveau thème au deck",
   "Make the text bigger": "Agrandir le texte",
   "Something went wrong on our side; nothing was changed. Please try again.": "Une erreur s’est produite de notre côté ; rien n’a été modifié. Veuillez réessayer.",

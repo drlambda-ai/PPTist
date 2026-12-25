@@ -1206,6 +1206,7 @@
   "The text in {p0} text boxes on page {p1} is back to the size it had before I resized it.": "متنِ {p0} کادر متن در صفحهٔ {p1} به اندازه‌ای که پیش از تغییر اندازه داشت برگشت.",
   "I have not resized any text here, so there is no earlier size to go back to.": "من اندازهٔ هیچ متنی را اینجا تغییر نداده‌ام، پس اندازهٔ قبلی‌ای برای بازگشت وجود ندارد.",
   "A redesign of this page needs the advanced model, on paid plans. Without it I can apply a new theme or make the text bigger.": "بازطراحی این صفحه به مدل پیشرفته در طرح‌های پولی نیاز دارد. بدون آن می‌توانم یک تم جدید اعمال کنم یا متن را بزرگ‌تر کنم.",
+  "A redesign of this page needs the advanced model, on paid plans.": "بازطراحی این صفحه به مدل پیشرفته در طرح‌های پولی نیاز دارد.",
   "Apply a new theme to the deck": "اعمال تم جدید روی ارائه",
   "Make the text bigger": "بزرگ‌تر کردن متن",
   "Something went wrong on our side; nothing was changed. Please try again.": "از سمت ما مشکلی پیش آمد؛ هیچ چیزی تغییر نکرد. لطفاً دوباره تلاش کنید.",
