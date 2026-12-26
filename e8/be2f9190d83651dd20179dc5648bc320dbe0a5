@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: Antigravity research subagent (05b76022)
+Range: ff8ffc111b458132e8b85c0c5e9ca9f1fb682625..e8be2f9190d83651dd20179dc5648bc320dbe0a5
+Findings: replaced cross-origin anchor download with fetch-blob + chatslide.downloadBlob helper; re-verified
