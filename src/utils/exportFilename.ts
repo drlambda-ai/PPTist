@@ -115,6 +115,15 @@ export const sanitizeExportFilenameStem = (
   return stem
 }
 
+export const resolveExportTitle = (
+  hostTitle: string | null | undefined,
+  storeTitle: string | null | undefined,
+): string => {
+  const fromHost = String(hostTitle || '').trim()
+  if (fromHost) return fromHost
+  return String(storeTitle || '').trim()
+}
+
 export const buildExportFilename = (
   rawTitle: string | null | undefined,
   ext: string,

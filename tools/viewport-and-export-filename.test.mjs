@@ -25,6 +25,7 @@ const {
 
 const {
   sanitizeExportFilenameStem,
+  resolveExportTitle,
   buildExportFilename,
 } = await importBundled('src/utils/exportFilename.ts')
 
@@ -285,7 +286,10 @@ test('TemplateDeckPanel, App, snapshot store, and useExport persist/restore view
   assert.ok(panelSource.includes('viewportSize: viewportSize.value'), 'TemplateDeckPanel must save viewportSize')
   assert.ok(panelSource.includes('resolveSavedViewportSize(saved)'), 'TemplateDeckPanel must restore viewportSize')
   assert.ok(panelSource.includes('watch([slides, theme, viewportSize, viewportRatio], save'), 'TemplateDeckPanel must watch viewportSize changes')
-  assert.ok(panelSource.includes('sanitizeExportFilenameStem(slidesStore.title'), 'TemplateDeckPanel downloads must sanitize filename')
+  assert.ok(panelSource.includes('resolveExportTitle(chatslide?.title, slidesStore.title)'), 'TemplateDeckPanel downloads must resolve latest host title')
+  assert.ok(panelSource.includes("buildExportFilename(resolveExportTitle(chatslide?.title, slidesStore.title), 'pptx', 'deck')"), 'TemplateDeckPanel template download must use sanitized deck title')
+  assert.ok(panelSource.includes('await downloadDeckUrl(') && panelSource.includes('chatslide.downloadBlob(blob, filename)'), 'TemplateDeckPanel template download must fetch blob and route via host downloadBlob')
+  assert.equal(panelSource.includes("a.download = 'deck.pptx'"), false, 'TemplateDeckPanel must not hardcode deck.pptx')
 
   const appSource = readFileSync('src/App.vue', 'utf8')
   assert.ok(appSource.includes('resolveSavedViewportSize(saved)'), 'App viewDeck must restore viewportSize')
@@ -296,6 +300,12 @@ test('TemplateDeckPanel, App, snapshot store, and useExport persist/restore view
   assert.ok(snapshotSource.includes('slidesStore.setViewportSize(snapshot.viewportSize)'), 'snapshot undo/redo must restore viewportSize')
 
   const exportSource = readFileSync('src/hooks/useExport.ts', 'utf8')
-  assert.ok(exportSource.includes("buildExportFilename(title.value, 'pptx')"), 'useExport must sanitize PPTX filenames')
+  assert.ok(exportSource.includes("buildExportFilename(resolveExportTitle(host?.title, title.value), 'pptx')"), 'useExport must sanitize PPTX filenames using latest host title')
   assert.equal(exportSource.includes('${title.value}.pptx'), false, 'useExport must not build raw title.pptx filenames')
+})
+
+test('resolveExportTitle prefers non-empty host title over stale store title', () => {
+  assert.equal(resolveExportTitle('ChatSlide QA: Neighborhood Tool Library', 'Long raw prompt...'), 'ChatSlide QA: Neighborhood Tool Library')
+  assert.equal(resolveExportTitle('   ', 'Fallback Store Title'), 'Fallback Store Title')
+  assert.equal(resolveExportTitle(undefined, 'Standalone Title'), 'Standalone Title')
 })

@@ -15,7 +15,7 @@ import { svg2Base64 } from '@/utils/svg2Base64'
 import message from '@/utils/message'
 import { triggerBlobDownload } from '@/utils/downloadBlob'
 import { computePptxExportMetrics } from '@/utils/deckViewport'
-import { buildExportFilename } from '@/utils/exportFilename'
+import { buildExportFilename, resolveExportTitle } from '@/utils/exportFilename'
 import { host } from '@/embed'
 
 import BaseLatexElement from '@/views/components/element/LatexElement/BaseLatexElement.vue'
@@ -169,7 +169,7 @@ export default () => {
       if (ignoreWebfont) config.fontEmbedCSS = ''
 
       toImage(domRef, config).then(async dataUrl => {
-        const fileName = buildExportFilename(title.value, format)
+        const fileName = buildExportFilename(resolveExportTitle(host?.title, title.value), format)
         const blob = await fetch(dataUrl).then(r => r.blob())
         saveBlob(blob, fileName)
         exporting.value = false
@@ -218,7 +218,7 @@ export default () => {
           h: slideHeightInches,
         })
       }
-      const fileName = buildExportFilename(title.value, 'pptx')
+      const fileName = buildExportFilename(resolveExportTitle(host?.title, title.value), 'pptx')
       const blob = await writePptxWithTimeout(pptx)
       recordExportSuccess(blob, fileName)
       saveBlob(blob, fileName)
@@ -238,14 +238,15 @@ export default () => {
   
   // 导出pptist文件（特有 .pptist 后缀文件）
   const exportSpecificFile = (_slides: Slide[]) => {
+    const resolvedTitle = resolveExportTitle(host?.title, title.value)
     const json = {
-      title: title.value,
+      title: resolvedTitle,
       width: viewportSize.value,
       height: viewportSize.value * viewportRatio.value,
       theme: theme.value,
       slides: _slides,
     }
-    const fileName = buildExportFilename(title.value, 'pptist')
+    const fileName = buildExportFilename(resolvedTitle, 'pptist')
     const blob = new Blob([encrypt(JSON.stringify(json))], { type: '' })
     saveBlob(blob, fileName)
     host?.exported?.('pptist')
@@ -254,14 +255,15 @@ export default () => {
   
   // 导出JSON文件
   const exportJSON = () => {
+    const resolvedTitle = resolveExportTitle(host?.title, title.value)
     const json = {
-      title: title.value,
+      title: resolvedTitle,
       width: viewportSize.value,
       height: viewportSize.value * viewportRatio.value,
       theme: theme.value,
       slides: slides.value,
     }
-    const fileName = buildExportFilename(title.value, 'json')
+    const fileName = buildExportFilename(resolvedTitle, 'json')
     const blob = new Blob([JSON.stringify(json)], { type: '' })
     saveBlob(blob, fileName)
     host?.exported?.('json')
@@ -1140,7 +1142,7 @@ export default () => {
         }
       }
       }
-      const fileName = buildExportFilename(title.value, 'pptx')
+      const fileName = buildExportFilename(resolveExportTitle(host?.title, title.value), 'pptx')
       const blob = await writePptxWithTimeout(pptx)
       recordExportSuccess(blob, fileName)
       saveBlob(blob, fileName)

@@ -168,7 +168,7 @@ import { db } from '@/utils/database'
 import { ToolbarStates } from '@/types/toolbar'
 import { triggerBlobDownload } from '@/utils/downloadBlob'
 import { resolveSavedViewportRatio, resolveSavedViewportSize } from '@/utils/deckViewport'
-import { sanitizeExportFilenameStem } from '@/utils/exportFilename'
+import { buildExportFilename, resolveExportTitle, sanitizeExportFilenameStem } from '@/utils/exportFilename'
 import { jpegsToPdf, type JpegPage } from '@/utils/imagesToPdf'
 // @ts-expect-error no declaration for the bundle path (see utils/normalizePptx.ts)
 import JSZip from 'jszip/dist/jszip.min.js'
@@ -4635,10 +4635,8 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
   if (action === 'download_deck') {
     if (chatslide && !chatslide.canExport()) return t('Downloading needs a paid plan; I opened the plans for you.')
     if (s.mode === 'template' && !s.edited) { // the engine's own .pptx is exact; after editor changes, export the editor
-      const a = document.createElement('a')
-      a.href = s.versions[s.versions.length - 1].deckUrl
-      a.download = 'deck.pptx'
-      a.click()
+      const filename = buildExportFilename(resolveExportTitle(chatslide?.title, slidesStore.title), 'pptx', 'deck')
+      await downloadDeckUrl(s.versions[s.versions.length - 1].deckUrl, filename)
       chatslide?.exported?.('pptx') // ChatSlide counts every saved file (refund eligibility)
       return t('Downloading the .pptx now.')
     }
@@ -5962,13 +5960,28 @@ const onEnter = (e: KeyboardEvent) => {
   if (!busy.value && input.value.trim()) send()
 }
 
+const downloadDeckUrl = async (url: string, filename: string) => {
+  try {
+    const res = await fetch(url)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const blob = await res.blob()
+    if (chatslide?.downloadBlob) chatslide.downloadBlob(blob, filename)
+    else triggerBlobDownload(blob, filename)
+    return
+  }
+  catch {
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    a.click()
+  }
+}
+
 const download = (): 'started' | 'dialog' | 'plans' => {
   if (chatslide && !chatslide.canExport()) return 'plans' // ChatSlide has opened its plans
   if (s.mode === 'template' && !s.edited) { // the engine's own .pptx is exact; after editor changes, export the editor
-    const a = document.createElement('a')
-    a.href = s.versions[s.versions.length - 1].deckUrl
-    a.download = 'deck.pptx'
-    a.click()
+    const filename = buildExportFilename(resolveExportTitle(chatslide?.title, slidesStore.title), 'pptx', 'deck')
+    void downloadDeckUrl(s.versions[s.versions.length - 1].deckUrl, filename)
     chatslide?.exported?.('pptx')
     return 'started'
   }
@@ -6105,7 +6118,7 @@ const downloadRendered = (format: 'pdf' | 'images', progress: (i: number, n: num
       await img.decode()
       shots.push({ bytes: new Uint8Array(await (await fetch(url)).arrayBuffer()), width: img.naturalWidth, height: img.naturalHeight })
     }
-    const name = sanitizeExportFilenameStem(slidesStore.title, 'deck')
+    const name = sanitizeExportFilenameStem(resolveExportTitle(chatslide?.title, slidesStore.title), 'deck')
     const save = (blob: Blob, filename: string) => (chatslide?.downloadBlob ? chatslide.downloadBlob(blob, filename) : triggerBlobDownload(blob, filename))
     if (format === 'pdf') save(jpegsToPdf(shots), `${name}.pdf`)
     else {
