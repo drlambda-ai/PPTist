@@ -1,6 +1,7 @@
 <template>
   <button 
     class="button"
+    :aria-disabled="disabled ? 'true' : undefined"
     :class="{
       'disabled': disabled,
       'checked': !disabled && checked,
@@ -111,7 +112,7 @@ const handleClick = () => {
     background-color: #f5f5f5;
     border: 1px solid #d9d9d9;
     color: #b7b7b7;
-    cursor: default;
+    cursor: not-allowed;
   }
 }
 </style>

@@ -73,6 +73,7 @@ import { hasNonReflowableElements, LAYOUT_NAME_KEYS, reflowSlideToLayout, SWITCH
 import { buildVectorDiagramSlide, DIAGRAM_KIND_NAME_KEYS, type DiagramKind } from '@/configs/diagrams'
 import { t as tApp, direction, lang, translatorIn } from '@/i18n'
 import { pickUpperTextElements } from '@/utils/slideGuards'
+import { waitForFontsReady } from '@/utils/fontReady'
 
 // Each line the app writes (in the app language), by its text: its string, parameters and count, so the reply can say it
 // again in the language of the user's message from the same strings in that locale (see finalize). The count picks the
@@ -1146,7 +1147,7 @@ const overlapNote = (sl: Slide) => {
 // 2026-11-17 / 2026-11-20)
 const spillNote = (sl: Slide) => withRenderer(async () => {
   try {
-    await document.fonts?.ready
+    await waitForFontsReady(document.fonts, 2000)
     toRender.value = [JSON.parse(JSON.stringify(sl))]
     await nextTick()
     await new Promise(r => setTimeout(r, 400))
@@ -1180,7 +1181,7 @@ const spillNote = (sl: Slide) => withRenderer(async () => {
 const clearBandCollisions = (pageId: string) => withRenderer(async () => {
   let fixed = false
   try {
-    await document.fonts?.ready
+    await waitForFontsReady(document.fonts, 2000)
     const { width: SW, height: SH } = slideSize()
     for (let round = 0; round < 5; round++) {
       const sl = slides.value.find(x => x.id === pageId)
@@ -1255,7 +1256,7 @@ const clearBandCollisions = (pageId: string) => withRenderer(async () => {
 // Such a label's type gets smaller, step by step, never under 10px; its box stays where the diagram put it
 const fitLabels = (pageId: string, ids: Set<string>) => withRenderer(async () => {
   try {
-    await document.fonts?.ready
+    await waitForFontsReady(document.fonts, 2000)
     for (let round = 0; round < 6; round++) {
       const sl = slides.value.find(x => x.id === pageId)
       if (!sl) return
@@ -6006,7 +6007,7 @@ const fitOverflow = (ids?: string[], floor: Record<string, number[]> = {}, only?
   const widened = new Set<string>()
   const released = new Set<string>() // boxes already let below their size floor: the floor never comes back for them
   try {
-    await document.fonts?.ready // measured in the deck's fonts, not a fallback's
+    await waitForFontsReady(document.fonts, 2000) // measured in the deck's fonts without stalling on blocked font CDNs
     let again = new Set(ids || slides.value.map(x => x.id)) // later rounds draw only the pages a round changed
     for (let round = 0; round < (widen ? 8 : 3) && again.size; round++) {
       const pages = slides.value.filter(x => again.has(x.id))
@@ -6336,15 +6337,36 @@ onMounted(() => {
         if (!builtNative) {
           const link = await chatslide!.pptx()
           if (!link) throw new Error('No source presentation available to open')
+          let settled = false
+          let settleTimer: ReturnType<typeof setTimeout> | undefined
+          let fallbackTimer: ReturnType<typeof setTimeout> | undefined
+          let stopWatch = () => {}
+          const cleanupLoad = () => {
+            if (settleTimer !== undefined) clearTimeout(settleTimer)
+            if (fallbackTimer !== undefined) clearTimeout(fallbackTimer)
+            stopWatch()
+          }
           const loaded = new Promise<void>(res => {
-            const stop = watch(slides, () => {
-              stop()
-              setTimeout(res, 1500) // let the import settle
+            const finish = () => {
+              if (settled) return
+              settled = true
+              cleanupLoad()
+              res()
+            }
+            stopWatch = watch(slides, () => {
+              stopWatch()
+              if (fallbackTimer !== undefined) clearTimeout(fallbackTimer)
+              settleTimer = setTimeout(finish, 1500) // let the import settle
             })
-            setTimeout(res, 20000)
+            fallbackTimer = setTimeout(finish, 20000)
           })
-          await showPptx(link)
-          await loaded
+          try {
+            await showPptx(link)
+            await loaded
+          }
+          finally {
+            cleanupLoad()
+          }
           await fitOverflow().catch(() => undefined)
           if (hostBrandKit) {
             activeBrandKit.value = hostBrandKit

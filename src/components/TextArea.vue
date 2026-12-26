@@ -14,6 +14,8 @@
       padding: padding ? `${padding}px` : '10px',
     }"
     @input="$event => handleInput($event)"
+    @change="$event => handleInput($event)"
+    @compositionend="$event => handleInput($event)"
     @focus="$event => emit('focus', $event)"
     @blur="$event => emit('blur', $event)"
     @keydown.enter="$event => emit('enter', $event)"
