@@ -125,7 +125,7 @@ import { ref, onMounted, useTemplateRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { jsonrepair } from 'jsonrepair'
 import api from '@/services'
-import { OutOfCredits } from '@/embed'
+import { OutOfCredits, host } from '@/embed'
 import useAIPPT from '@/hooks/useAIPPT'
 import useSlideHandler from '@/hooks/useSlideHandler'
 import type { AIPPTSlide } from '@/types/AIPPT'
@@ -203,6 +203,7 @@ const createOutline = async () => {
   catch (e) {
     loading.value = false
     outlineCreating.value = false
+    if (e instanceof OutOfCredits && host?.outOfCredits) return
     return message.error(e instanceof OutOfCredits ? t('积分不够了，升级方案后可以继续') : String((e as Error).message || e))
   }
   if (typeof stream === 'object' && stream.state === -1) {
@@ -260,6 +261,7 @@ const createPPT = async (template?: { slides: Slide[], theme: SlideTheme }) => {
     loading.value = false
     message.closeAll()
     mainStore.setAIPPTDialogState(true)
+    if (e instanceof OutOfCredits && host?.outOfCredits) return
     return message.error(e instanceof OutOfCredits ? t('积分不够了，升级方案后可以继续') : String((e as Error).message || e))
   }
   if (typeof stream === 'object' && stream.state === -1) {

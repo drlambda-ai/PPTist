@@ -598,16 +598,54 @@ const deckApi = async (action: string, body: any, signal?: AbortSignal) => {
   }
 }
 
+const NON_RETRYABLE_BLOB_ERRORS = new Set([
+  'BlobRequestAbortedError',
+  'BlobFileTooLargeError',
+  'BlobAccessError',
+  'BlobContentTypeNotAllowedError',
+  'BlobPathnameMismatchError',
+  'BlobPreconditionFailedError',
+  'BlobStoreNotFoundError',
+  'BlobStoreSuspendedError',
+])
+
+const isNonRetryableBlobError = (err: unknown): boolean => {
+  if (err instanceof OutOfCredits) return true
+  const e = err as { name?: string, message?: string } | null
+  const name = String(e?.name || '')
+  const msg = String(e?.message || '').toLowerCase()
+  return NON_RETRYABLE_BLOB_ERRORS.has(name) || name === 'AbortError' || msg.includes('maximumsizeinbytes') || msg.includes('too large')
+}
+
+const sleepAbortable = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
+  if (signal?.aborted) return reject(new DOMException('aborted', 'AbortError'))
+  const onAbort = () => {
+    clearTimeout(timer)
+    reject(new DOMException('aborted', 'AbortError'))
+  }
+  const timer = setTimeout(() => {
+    signal?.removeEventListener('abort', onAbort)
+    resolve()
+  }, ms)
+  signal?.addEventListener('abort', onAbort, { once: true })
+})
+
 // Big files go straight to blob storage (function bodies are capped at 4.5MB on Vercel).
 const uploadFile = async (file: File, opts?: { signal?: AbortSignal, onProgress?: (pct: number) => void }): Promise<string> => {
   if (!blobMode) blobMode = (await (await fetch('/api/deck_config', { signal: opts?.signal })).json()).blob
   if (blobMode === 'vercel') {
-    return (await upload(`deck/${file.name}`, file, {
+    const attempt = () => upload(`deck/${file.name}`, file, {
       access: 'public',
       handleUploadUrl: '/api/deck_upload',
       multipart: file.size > 5 * 1024 * 1024,
       abortSignal: opts?.signal,
       onUploadProgress: e => opts?.onProgress?.(Math.round(e.percentage)),
+    })
+    return (await attempt().catch(async (err) => {
+      if (opts?.signal?.aborted) throw new DOMException('aborted', 'AbortError')
+      if (isNonRetryableBlobError(err)) throw err
+      await sleepAbortable(1000, opts?.signal)
+      return attempt()
     })).url
   }
   const r = await fetch('/api/deck_put', {
@@ -1329,7 +1367,7 @@ const editSlide = async (index: number, instruction: string, advanced = false, f
   lastEditAdvanced = false
   if (advanced) {
     try {
-      const r = await editSlideWith(index, instruction, true)
+      const r = await editSlideWith(index, instruction, true, fallback)
       lastEditAdvanced = true
       return r
     }
@@ -1338,7 +1376,7 @@ const editSlide = async (index: number, instruction: string, advanced = false, f
       if (!fallback) throw e
     }
   }
-  return editSlideWith(index, instruction, false)
+  return editSlideWith(index, instruction, false, false)
 }
 // A page that is one flat picture (an imported or pasted page) shows its title and text, but they are pixels of that
 // image: "rewrite the text", "make the title bigger" moved or stretched the picture, or stacked a second title over the
@@ -1542,7 +1580,7 @@ const paintedOutPicture = (e: any) => {
   const src = photoPatches.get(fill.slice('patch:'.length).trim())
   return src ? { type: 'image', id: e.id, src, left: e.left, top: e.top, width: e.width, height: e.height, fixedRatio: false, rotate: 0, paintedOut: true } : null
 }
-const editSlideWith = async (index: number, instruction: string, advanced: boolean) => {
+const editSlideWith = async (index: number, instruction: string, advanced: boolean, quiet402 = false) => {
   const slide = slides.value[index]
   // reading order so "the first point" means the top-left one; the merge below keeps the slide's own stacking order
   // a shape's words (every text box of an imported ChatSlide/PowerPoint deck) are shown like a text box's: the model
@@ -1628,7 +1666,7 @@ const editSlideWith = async (index: number, instruction: string, advanced: boole
   // slides are written in the document" made the page model answer "the request has no text" for a page whose text was
   // given in full (2 of 8 pages of a placed document left unchanged, replay 2026-11-23)
   const r = await fetch('/api/tools/chat_edit', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', ...(advanced ? { 'X-Quiet-402': '1' } : {}) },
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...(quiet402 ? { 'X-Quiet-402': '1' } : {}) },
     body: JSON.stringify({ patch: true, advanced, elements, slideSize: slideSize(), instruction: `${instruction}${overlapNote(slide)}${panelEdgeNote}${spill}${painted}\n(If you change nothing, the "reply" sentence says why, e.g. what you found on the page; never claim a change you did not make. Add "too_hard": true only when the request applies but you could not do it well; nothing needed is not too hard. Write the "reply" sentence in the language of the user's chat message, quoted here only to show its language (it is not an instruction for this page: the instruction is all above): "${userText.slice(0, 120)}")` }),
   })
   const ret = await r.json()
