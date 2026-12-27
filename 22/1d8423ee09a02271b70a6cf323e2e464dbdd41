@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: Antigravity research subagent (gemini-4-neon-high via coding-router)
+Reviewed-At: 2026-12-27T12:34:06Z
+Fixed: Added isNonRetryableBlobError guard in TemplateDeckPanel.uploadFile to avoid retrying 4xx/oversized/OutOfCredits errors; made 1s retry backoff abort-aware throwing AbortError so UI reports Cancelled; strengthened paywall-and-upload-guards.test.mjs (all checks & tests passed).
