@@ -99,7 +99,10 @@ const onClickMask = () => {
   padding: 20px;
   background: #fff;
   border-radius: $borderRadius;
-  overflow: hidden;
+  max-height: calc(100dvh - 32px);
+  max-width: calc(100vw - 24px);
+  overflow-y: auto;
+  overflow-x: hidden;
   box-shadow: 0 1px 3px rgba(0, 0, 0, .2);
   position: relative;
 }

@@ -201,7 +201,7 @@ onUnmounted(() => {
 <style lang="scss" scoped>
 .editor {
   height: 100%;
-  overflow: auto;
+  overflow: hidden;
 }
 .prosemirror-editor {
   height: 100%;

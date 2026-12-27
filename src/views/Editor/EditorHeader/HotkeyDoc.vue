@@ -19,8 +19,6 @@ import { HOTKEY_DOC } from '@/configs/hotkey'
 
 <style lang="scss" scoped>
 .hotkey-doc {
-  height: 100%;
-  overflow: auto;
   font-size: 12px;
   margin: 0 -15px;
   padding: 0 15px 15px;
