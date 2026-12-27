@@ -7,7 +7,10 @@ import { toPng, toJpeg } from 'html-to-image'
 import { useSlidesStore } from '@/store'
 import type { PPTElementOutline, PPTElementShadow, PPTElementLink, Slide } from '@/types/slides'
 import { getElementRange, getLineElementPath, getTableSubThemeColor } from '@/utils/element'
-import { DEFAULT_JP_FONT_FACE, resolveExportDefaultFontFace } from '@/utils/exportFont'
+import { DEFAULT_JP_FONT_FACE, isBoldFontWeight, normalizeExportFontFace, resolveExportDefaultFontFace } from '@/utils/exportFont'
+import { computeImageClipExportGeometry } from '@/utils/exportImageClip'
+import { embedFontsInPptxBlob } from '@/utils/embedPptxFonts'
+import { loadInterFontFamily } from '@/utils/interFontAssets'
 import { type AST, toAST } from '@/utils/htmlParser'
 import { type SvgPoints, toPoints } from '@/utils/svgPathParser'
 import { encrypt } from '@/utils/crypto'
@@ -386,7 +389,10 @@ export default () => {
           const options: pptxgen.TextPropsOptions = {}
 
           if (styleObj['font-size']) {
-            options.fontSize = parseInt(styleObj['font-size']) / ratioPx2Pt.value
+            const parsedFontSize = parseFloat(styleObj['font-size'])
+            if (Number.isFinite(parsedFontSize) && parsedFontSize > 0) {
+              options.fontSize = parsedFontSize / ratioPx2Pt.value
+            }
           }
           if (styleObj['color']) {
             options.color = formatColor(styleObj['color']).color
@@ -421,18 +427,21 @@ export default () => {
             if (styleObj['vertical-align'] === 'sub') options.subscript = true
           }
           if (styleObj['text-align']) options.align = styleObj['text-align'] as pptxgen.HAlign
-          if (styleObj['font-weight']) options.bold = styleObj['font-weight'] === 'bold'
+          if (styleObj['font-weight']) options.bold = isBoldFontWeight(styleObj['font-weight'])
           if (styleObj['font-style']) options.italic = styleObj['font-style'] === 'italic'
-          if (styleObj['font-family']) options.fontFace = styleObj['font-family']
+          if (styleObj['font-family']) {
+            const normalizedFace = normalizeExportFontFace(styleObj['font-family'])
+            if (normalizedFace) options.fontFace = normalizedFace
+          }
           if (styleObj['href']) options.hyperlink = { url: styleObj['href'] }
 
           if (bulletFlag && styleObj['list-type'] === 'ol') {
-            options.bullet = { type: 'number', indent: (options.fontSize || defaultFontSize) * 1.25 }
+            options.bullet = { type: 'number', indent: (options.fontSize || (defaultFontSize / ratioPx2Pt.value)) * 1.25 }
             options.paraSpaceBefore = 0.1
             bulletFlag = false
           }
           if (bulletFlag && styleObj['list-type'] === 'ul') {
-            options.bullet = { indent: (options.fontSize || defaultFontSize) * 1.25 }
+            options.bullet = { indent: (options.fontSize || (defaultFontSize / ratioPx2Pt.value)) * 1.25 }
             options.paraSpaceBefore = 0.1
             bulletFlag = false
           }
@@ -613,8 +622,10 @@ export default () => {
     await yieldToPaint()
     const pptx = new pptxgen()
     try {
-      const defaultFontFace = resolveExportDefaultFontFace(_slides)
-      const isJapaneseDeck = defaultFontFace === DEFAULT_JP_FONT_FACE
+      const resolvedDefaultFontFace = resolveExportDefaultFontFace(_slides)
+      const isJapaneseDeck = resolvedDefaultFontFace === DEFAULT_JP_FONT_FACE
+      const themeFontFace = normalizeExportFontFace(theme.value?.fontName)
+      const defaultFontFace = isJapaneseDeck ? resolvedDefaultFontFace : (themeFontFace || resolvedDefaultFontFace)
       setPPTXLayout(pptx)
 
     if (masterOverwrite) {
@@ -701,7 +712,10 @@ export default () => {
             options.fill = { color: c.color, transparency: (1 - c.alpha * opacity) * 100 }
           }
           if (el.defaultColor) options.color = formatColor(el.defaultColor).color
-          if (el.defaultFontName) options.fontFace = el.defaultFontName
+          if (el.defaultFontName) {
+            const normalizedFace = normalizeExportFontFace(el.defaultFontName)
+            if (normalizedFace) options.fontFace = normalizedFace
+          }
           if (el.shadow) options.shadow = getShadowOption(el.shadow)
           if (el.outline?.width) options.line = getOutlineOption(el.outline)
           if (el.opacity !== undefined) options.transparency = (1 - el.opacity) * 100
@@ -733,23 +747,15 @@ export default () => {
           if (el.clip) {
             if (el.clip.shape === 'ellipse') options.rounding = true
 
-            const [start, end] = el.clip.range
-            const [startX, startY] = start
-            const [endX, endY] = end
-
-            const originW = el.width / ((endX - startX) / ratioPx2Inch.value)
-            const originH = el.height / ((endY - startY) / ratioPx2Inch.value)
-
-            options.w = originW / ratioPx2Inch.value
-            options.h = originH / ratioPx2Inch.value
-
-            options.sizing = {
-              type: 'crop',
-              x: startX / ratioPx2Inch.value * originW / ratioPx2Inch.value,
-              y: startY / ratioPx2Inch.value * originH / ratioPx2Inch.value,
-              w: (endX - startX) / ratioPx2Inch.value * originW / ratioPx2Inch.value,
-              h: (endY - startY) / ratioPx2Inch.value * originH / ratioPx2Inch.value,
-            }
+            const clipGeometry = computeImageClipExportGeometry(
+              el.width,
+              el.height,
+              el.clip.range,
+              ratioPx2Inch.value,
+            )
+            options.w = clipGeometry.w
+            options.h = clipGeometry.h
+            if (clipGeometry.sizing) options.sizing = clipGeometry.sizing
           }
 
           pptxSlide.addImage(options)
@@ -845,7 +851,10 @@ export default () => {
             }
             if (el.rotate) options.rotate = el.rotate
             if (el.text.defaultColor) options.color = formatColor(el.text.defaultColor).color
-            if (el.text.defaultFontName) options.fontFace = el.text.defaultFontName
+            if (el.text.defaultFontName) {
+              const normalizedFace = normalizeExportFontFace(el.text.defaultFontName)
+              if (normalizedFace) options.fontFace = normalizedFace
+            }
 
             pptxSlide.addText(textProps, options)
           }
@@ -1028,6 +1037,8 @@ export default () => {
 
             for (let j = 0; j < row.length; j++) {
               const cell = row[j]
+              const parsedCellFontSize = cell.style?.fontsize ? parseFloat(cell.style.fontsize) : NaN
+              const cellFontSizePx = Number.isFinite(parsedCellFontSize) && parsedCellFontSize > 0 ? parsedCellFontSize : 14
               const cellOptions: pptxgen.TableCellProps = {
                 colspan: cell.colspan,
                 rowspan: cell.rowspan,
@@ -1036,8 +1047,8 @@ export default () => {
                 underline: { style: cell.style?.underline ? 'sng' : 'none' },
                 align: cell.style?.align || 'left',
                 valign: 'middle',
-                fontFace: cell.style?.fontname || defaultFontFace,
-                fontSize: (cell.style?.fontsize ? parseInt(cell.style?.fontsize) : 14) / ratioPx2Pt.value,
+                fontFace: normalizeExportFontFace(cell.style?.fontname) || defaultFontFace,
+                fontSize: cellFontSizePx / ratioPx2Pt.value,
               }
               let fillColor: FormatColor | null = null
               if (theme && themeColor) {
@@ -1143,7 +1154,14 @@ export default () => {
       }
       }
       const fileName = buildExportFilename(resolveExportTitle(host?.title, title.value), 'pptx')
-      const blob = await writePptxWithTimeout(pptx)
+      const rawBlob = await writePptxWithTimeout(pptx)
+      let blob = rawBlob
+      try {
+        blob = await embedFontsInPptxBlob(rawBlob, ['Inter'], async () => [await loadInterFontFamily()])
+      }
+      catch {
+        // Keep unembedded PPTX export usable if font asset fetch fails offline
+      }
       recordExportSuccess(blob, fileName)
       saveBlob(blob, fileName)
       exporting.value = false

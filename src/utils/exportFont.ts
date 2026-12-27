@@ -50,3 +50,57 @@ export const slidesHaveJapaneseKana = (targetSlides: Slide[]): boolean => {
 export const resolveExportDefaultFontFace = (targetSlides: Slide[]): string => {
   return slidesHaveJapaneseKana(targetSlides) ? DEFAULT_JP_FONT_FACE : DEFAULT_CN_FONT_FACE
 }
+
+const GENERIC_CSS_FONTS = new Set([
+  'sans-serif',
+  'serif',
+  'monospace',
+  'cursive',
+  'fantasy',
+  'system-ui',
+  'ui-sans-serif',
+  'ui-serif',
+  'ui-monospace',
+  'ui-rounded',
+  '-apple-system',
+  'blinkmacsystemfont',
+  'inherit',
+  'initial',
+  'unset',
+])
+
+const decodeQuoteEntities = (value: string): string => {
+  return value
+    .split('&quot;').join('"')
+    .split('&#34;').join('"')
+    .split('&apos;').join('\'')
+    .split('&#39;').join('\'')
+}
+
+export const normalizeExportFontFace = (fontFamily?: string | null): string => {
+  if (!fontFamily) return ''
+  const parts = decodeQuoteEntities(fontFamily).split(',')
+  for (const part of parts) {
+    let cleaned = part.trim()
+    while (
+      cleaned.length >= 2
+      && (
+        (cleaned.startsWith('"') && cleaned.endsWith('"'))
+        || (cleaned.startsWith('\'') && cleaned.endsWith('\''))
+      )
+    ) {
+      cleaned = cleaned.slice(1, -1).trim()
+    }
+    if (cleaned && !GENERIC_CSS_FONTS.has(cleaned.toLowerCase())) return cleaned
+  }
+  return ''
+}
+
+export const isBoldFontWeight = (fontWeight?: string | number | null): boolean => {
+  if (fontWeight === undefined || fontWeight === null) return false
+  if (typeof fontWeight === 'number') return fontWeight >= 600
+  const normalized = fontWeight.trim().toLowerCase()
+  if (normalized === 'bold' || normalized === 'bolder') return true
+  const numeric = Number(normalized)
+  return Number.isFinite(numeric) && numeric >= 600
+}
