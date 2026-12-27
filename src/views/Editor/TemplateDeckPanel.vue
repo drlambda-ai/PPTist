@@ -1635,9 +1635,10 @@ const editSlideWith = async (index: number, instruction: string, advanced: boole
   if (!ret.patch) fail(ret.reply || ret.error || t('That edit could not be applied.'))
   const unchanged = () => {
     const why = String(ret.reply || '').trim()
+    const reason = why && why !== 'Done.' ? why : ''
     return Object.assign(new NoChange(editedThisTurn.has(slide.id)
       ? (t('No further change on page {p0}.', { p0: index + 1 }))
-      : (t('Page {p0} was not changed.', { p0: index + 1 })) + (why && why !== 'Done.' ? ` ${why}` : '')), { tooHard: ret.too_hard === true })
+      : (t('Page {p0} was not changed.', { p0: index + 1 })) + (reason ? ` ${reason}` : '')), { reason, tooHard: ret.too_hard === true })
   }
   if (!ret.patch.changes?.length && !ret.patch.added?.length && !ret.patch.removed?.length) throw unchanged() // say so, don't echo the request
   const live = slides.value.find(x => x.id === slide.id) || slide // merged onto the slide as it is now
@@ -1919,7 +1920,10 @@ const cloneSlide = (sl: Slide): Slide => {
 
 // A step that cannot be done stops the turn (the router would otherwise retry it with new arguments).
 class StepFailed extends Error {}
-class NoChange extends StepFailed {} // the page already is what was asked (or the edit changed nothing visible)
+class NoChange extends StepFailed {
+  reason?: string
+  tooHard?: boolean
+} // the page already is what was asked (or the edit changed nothing visible)
 function fail(msg: string): never {
   throw new StepFailed(msg)
 }
@@ -4095,7 +4099,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
           }
         }
         catch (e) {
-          if (e instanceof NoChange) { same.push(x.page); why ||= e.message } // the page's own reason: "one flat picture" is not "already there"
+          if (e instanceof NoChange) { same.push(x.page); why ||= e.reason || '' } // the page's own reason: "one flat picture" is not "already there"
           else if (e instanceof StepFailed) failed.push(x.page)
           else throw e
         }
@@ -4189,8 +4193,11 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     // an empty page (no text at all) answered "nothing for that" to "do not leave slides empty", and two blank pages
     // stayed blank (production run, 2026-11-28): it is told it is empty and what the other pages already cover
     const titles = slides.value.map((x, k) => `${k + 1}. ${(readingOrder(x).map(elText).filter(Boolean)[0] || '(empty)').slice(0, 90)}`).join('\n')
-    const emptyNote = (id: string) => readingOrder(slides.value[pos(id)]).some(e => elText(e)) ? ''
-      : `\n\nThis page is EMPTY (no text at all). When the request wants empty or nearly empty slides filled, give it a title and its content as new text boxes, on a part of the deck's subject that no other page covers yet, in the deck's language; the pages now:\n${fence(titles.slice(0, 6000))}`
+    const emptyNote = (id: string) => {
+      const sl = slides.value[pos(id)]
+      return !sl || isFlat(sl) || onlyFullPicture(sl) || readingOrder(sl).some(e => elText(e)) ? ''
+        : `\n\nThis page is EMPTY (no text at all). When the request wants empty or nearly empty slides filled, give it a title and its content as new text boxes, on a part of the deck's subject that no other page covers yet, in the deck's language; the pages now:\n${fence(titles.slice(0, 6000))}`
+    }
     const variationPass = args.varied_layouts === true
       ? (typeof s.layoutPass === 'number' ? s.layoutPass : s.history.filter(h => h.role === 'assistant').length)
       : 0
@@ -4253,7 +4260,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
         catch (e) { // one page never stops the others; an unexpected error stops them all
           if (e instanceof NoChange) {
             same.push(pos(id) + 1)
-            noChangeWhy ||= e.message
+            noChangeWhy ||= e.reason || ''
           }
           else if (e instanceof StepFailed) failed.push(pos(id) + 1)
           else {
@@ -4274,8 +4281,9 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       throw err.reason
     }
     // the request applies to every page, and some came back unchanged: one more try for those, naming that (not when
-    // citing the files: a page none of them informed rightly stays as it was)
-    if (args.every_page && !files.length) {
+    // citing the files: a page none of them informed rightly stays as it was; and not when zero pages changed on pass 1,
+    // e.g. every slide is already in the target language or an uneditable flat picture)
+    if (args.every_page && !files.length && landed > 0) {
       const again = same.splice(0).map(p => all[p - 1])
       for (let k = 0; k < again.length; k += 5) {
         // every edit in flight lands before an error is reported: a rollback must not race a page still being written
@@ -4283,7 +4291,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
           await repairPage(id)
           landed++
         }).catch((e) => {
-          if (e instanceof NoChange) same.push(pos(id) + 1)
+          if (e instanceof NoChange) { same.push(pos(id) + 1); noChangeWhy ||= e.reason || '' }
           else if (e instanceof StepFailed) failed.push(pos(id) + 1)
           else throw e
         })))
@@ -4318,7 +4326,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const why = (failed.length ? (t(' Page(s) {p0} failed.', { p0: list(failed) }, listed(failed))) : '')
       + (allUntouched.length && ok ? (t(' Page(s) {p0} had nothing for that.', { p0: list(allUntouched) }, listed(allUntouched))) : '')
     void earlier
-    if (!ok && !failed.length) return t('No page was changed. {p0}', { p0: noChangeWhy })
+    if (!ok && !failed.length) return t('No page was changed. {p0}', { p0: noChangeWhy }).trim()
     if (!ok) fail((t('I could not make that change on any page: "{p0}".', { p0: what })) + why)
     // the pages by number: "Обновлены слайды: 10" (a count) was read back by the router as "only slide 10 was updated;
     // slides 1-9 were not" (2026-11-12), and a count never says which pages were left out
