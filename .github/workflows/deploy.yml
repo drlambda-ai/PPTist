@@ -20,6 +20,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check nested scroll guard
+        run: npm run check:scroll
+
       - name: Build
         run: npm run build
 
