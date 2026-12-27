@@ -1,4 +1,5 @@
 {
+  "ignoreCommand": "REF=\"${VERCEL_GIT_PREVIOUS_SHA:-HEAD^}\"; git cat-file -e \"$REF^{commit}\" 2>/dev/null || exit 1; git diff --quiet \"$REF\" HEAD -- . ':!*.md' ':!.claude' ':!.github' ':!doc' ':!docs' ':!scripts' ':!tools/*.test.mjs' ':!tools/fixtures' ':!deck/test_*.py'",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
