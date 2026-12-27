@@ -1,0 +1,6 @@
+Codex-Review: passed
+Reviewer: Antigravity research subagent (gemini-4-neon-high)
+Reviewed-At: 2026-12-27T06:35:26Z
+Declined-By: Antigravity
+Declined: VERCEL_GIT_PREVIOUS_SHA:-HEAD^ fallback on brand-new multi-commit branches — production master populates VERCEL_GIT_PREVIOUS_SHA; low risk on preview branches.
+Declined: 250/256 char inline ignoreCommand headroom & public/mocks/AIPPT_Outline.md unused — keep PR minimal as approved.
