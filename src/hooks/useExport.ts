@@ -700,7 +700,7 @@ export default () => {
             color: '#000000',
             valign: el.vAlign || 'top',
             margin: [inset[3], inset[1], inset[2], inset[0]].map(item => item / ratioPx2Pt.value) as [number, number, number, number],
-            paraSpaceBefore: 5 / ratioPx2Pt.value,
+            paraSpaceBefore: el.vAlign === 'middle' && el.paragraphSpace === undefined ? 0 : 5 / ratioPx2Pt.value,
             lineSpacingMultiple: 1.5 / 1.25,
           }
           if (el.rotate) options.rotate = el.rotate
@@ -845,7 +845,7 @@ export default () => {
               fontSize: defaultFontSize / ratioPx2Pt.value,
               fontFace: defaultFontFace,
               color: '#000000',
-              paraSpaceBefore: 5 / ratioPx2Pt.value,
+              paraSpaceBefore: el.text.align === 'middle' ? 0 : 5 / ratioPx2Pt.value,
               margin: [inset[3], inset[1], inset[2], inset[0]].map(item => item / ratioPx2Pt.value) as [number, number, number, number],
               valign: el.text.align,
             }
