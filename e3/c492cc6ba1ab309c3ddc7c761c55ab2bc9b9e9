@@ -1,0 +1,5 @@
+Codex-Review: passed
+Reviewer: OpenAI Codex CLI and Antigravity CLI via coding-router
+Reviewed-At: 2026-12-28T13:31:17Z
+Verified through: 42e7e8c8a243975dafa03a3639f174e30726b75e
+Fixed: Original-size floors persist across repeated overflow passes. Explicit pre-edit sizes take precedence for user enlargements. Type check, Vite build and 11 tests passed.
