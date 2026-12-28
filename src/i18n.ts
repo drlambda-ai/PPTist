@@ -22,17 +22,36 @@ export async function translatorIn(code: string): Promise<typeof t | null> {
   }
 }
 
-export async function initLocale() {
+export async function initLocale(timeoutMs = 5_000) {
   if (lang !== 'en') {
     const load = catalogs[`./locales/${lang}.json`]
     if (load) {
+      let settled = false
+      let timer: ReturnType<typeof setTimeout> | undefined
       try {
-        const messages = await load()
-        translate = createTranslator(EN, messages.default, lang)
+        const messages = await Promise.race([
+          load(),
+          new Promise<null>(resolve => {
+            timer = setTimeout(() => resolve(null), timeoutMs)
+          }),
+        ])
+        settled = true
+        if (messages) {
+          translate = createTranslator(EN, messages.default, lang)
+        }
+        else {
+          lang = 'en'
+          direction = 'ltr'
+        }
       }
       catch {
-        lang = 'en'
-        direction = 'ltr'
+        if (!settled) {
+          lang = 'en'
+          direction = 'ltr'
+        }
+      }
+      finally {
+        if (timer !== undefined) clearTimeout(timer)
       }
     }
   }
