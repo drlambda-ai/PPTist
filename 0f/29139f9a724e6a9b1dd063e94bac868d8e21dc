@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: Antigravity research subagent (gemini-4-neon-high)
+Reviewed-At: 2026-12-28T07:36:35Z
+Fixed: skip in-place retry on Vite CSS preload errors; guard initLocale timeout with settled fallback; fix boot-recovery.test.mjs ESLint and URL resolution
