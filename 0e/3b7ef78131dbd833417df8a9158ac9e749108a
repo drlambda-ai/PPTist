@@ -1,0 +1,5 @@
+Codex-Review: passed
+Reviewer: Antigravity research subagent (gemini-4-neon-high)
+Reviewed-At: 2026-12-28T14:57:19Z
+Declined-By: Antigravity
+Declined: shape text paraSpaceBefore ignoring explicit el.text.paragraphSpace — pre-existing parity gap, not a regression, zero impact on centered number circles
