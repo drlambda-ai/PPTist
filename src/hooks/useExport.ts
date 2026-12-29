@@ -9,6 +9,7 @@ import type { PPTElementOutline, PPTElementShadow, PPTElementLink, Slide } from 
 import { getElementRange, getLineElementPath, getTableSubThemeColor } from '@/utils/element'
 import { DEFAULT_JP_FONT_FACE, isBoldFontWeight, normalizeExportFontFace, resolveExportDefaultFontFace } from '@/utils/exportFont'
 import { computeImageClipExportGeometry } from '@/utils/exportImageClip'
+import { applyParagraphSpacing } from '@/utils/exportTextSpacing'
 import { embedFontsInPptxBlob } from '@/utils/embedPptxFonts'
 import { loadInterFontFamily } from '@/utils/interFontAssets'
 import { type AST, toAST } from '@/utils/htmlParser'
@@ -687,7 +688,10 @@ export default () => {
 
       for (const el of slide.elements) {
         if (el.type === 'text') {
-          const textProps = formatHTML(el.content)
+          const paraSpaceBeforePt = el.paragraphSpace !== undefined
+            ? el.paragraphSpace / ratioPx2Pt.value
+            : (el.vAlign === 'middle' ? 0 : 5 / ratioPx2Pt.value)
+          const textProps = applyParagraphSpacing(formatHTML(el.content), paraSpaceBeforePt)
           const inset = el.inset || [10, 10, 10, 10]
 
           const options: pptxgen.TextPropsOptions = {
@@ -700,7 +704,6 @@ export default () => {
             color: '#000000',
             valign: el.vAlign || 'top',
             margin: [inset[3], inset[1], inset[2], inset[0]].map(item => item / ratioPx2Pt.value) as [number, number, number, number],
-            paraSpaceBefore: el.vAlign === 'middle' && el.paragraphSpace === undefined ? 0 : 5 / ratioPx2Pt.value,
             lineSpacingMultiple: 1.5 / 1.25,
           }
           if (el.rotate) options.rotate = el.rotate
@@ -719,7 +722,6 @@ export default () => {
           if (el.shadow) options.shadow = getShadowOption(el.shadow)
           if (el.outline?.width) options.line = getOutlineOption(el.outline)
           if (el.opacity !== undefined) options.transparency = (1 - el.opacity) * 100
-          if (el.paragraphSpace !== undefined) options.paraSpaceBefore = el.paragraphSpace / ratioPx2Pt.value
           if (el.vertical) options.vert = 'eaVert'
           if (!el.fixedHeight) options.fit = 'resize'
 
@@ -834,7 +836,10 @@ export default () => {
             pptxSlide.addShape('custGeom' as pptxgen.ShapeType, options)
           }
           if (el.text) {
-            const textProps = formatHTML(el.text.content)
+            const paraSpaceBeforePt = el.text.paragraphSpace !== undefined
+              ? el.text.paragraphSpace / ratioPx2Pt.value
+              : (el.text.align === 'middle' ? 0 : 5 / ratioPx2Pt.value)
+            const textProps = applyParagraphSpacing(formatHTML(el.text.content), paraSpaceBeforePt)
             const inset = el.text.inset || [10, 10, 10, 10]
 
             const options: pptxgen.TextPropsOptions = {
@@ -845,11 +850,11 @@ export default () => {
               fontSize: defaultFontSize / ratioPx2Pt.value,
               fontFace: defaultFontFace,
               color: '#000000',
-              paraSpaceBefore: el.text.align === 'middle' ? 0 : 5 / ratioPx2Pt.value,
               margin: [inset[3], inset[1], inset[2], inset[0]].map(item => item / ratioPx2Pt.value) as [number, number, number, number],
               valign: el.text.align,
             }
             if (el.rotate) options.rotate = el.rotate
+            if (el.text.lineHeight) options.lineSpacingMultiple = el.text.lineHeight / 1.25
             if (el.text.defaultColor) options.color = formatColor(el.text.defaultColor).color
             if (el.text.defaultFontName) {
               const normalizedFace = normalizeExportFontFace(el.text.defaultFontName)

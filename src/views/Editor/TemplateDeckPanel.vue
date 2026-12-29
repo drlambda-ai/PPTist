@@ -74,6 +74,7 @@ import { buildVectorDiagramSlide, DIAGRAM_KIND_NAME_KEYS, type DiagramKind } fro
 import { t as tApp, direction, lang, translatorIn } from '@/i18n'
 import { pickUpperTextElements } from '@/utils/slideGuards'
 import { waitForFontsReady } from '@/utils/fontReady'
+import { computeOverflowClearance, computeOverflowShrinkFactor } from '@/utils/exportTextSpacing'
 
 // Each line the app writes (in the app language), by its text: its string, parameters and count, so the reply can say it
 // again in the language of the user's message from the same strings in that locale (see finalize). The count picks the
@@ -6065,10 +6066,11 @@ const fitOverflow = (ids?: string[], floor: Record<string, number[]> = {}, only?
   const widen = !!spacedFrom
   const widened = new Set<string>()
   const released = new Set<string>() // boxes already let below their size floor: the floor never comes back for them
+  const origBottom = new Map<string, number>()
   try {
     await waitForFontsReady(document.fonts, 2000) // measured in the deck's fonts without stalling on blocked font CDNs
     let again = new Set(ids || slides.value.map(x => x.id)) // later rounds draw only the pages a round changed
-    for (let round = 0; round < (widen ? 8 : 3) && again.size; round++) {
+    for (let round = 0; round < (widen ? 8 : 5) && again.size; round++) {
       const pages = slides.value.filter(x => again.has(x.id))
       toRender.value = JSON.parse(JSON.stringify(pages))
       await nextTick()
@@ -6078,6 +6080,7 @@ const fitOverflow = (ids?: string[], floor: Record<string, number[]> = {}, only?
         for (const e of sl.elements as any[]) {
           const html = e.type === 'text' ? e.content : e.text?.content
           if ((e.type !== 'shape' && e.type !== 'text') || !plain(html) || e.rotate || (only && !only.has(e.id))) continue
+          if (!origBottom.has(e.id)) origBottom.set(e.id, e.top + e.height)
           const node = renderRef.value?.querySelector(`.base-element-${CSS.escape(e.id)} .ProseMirror-static`) as HTMLElement | null
           const box = node?.parentElement
           if (!node || !box) continue
@@ -6087,7 +6090,8 @@ const fitOverflow = (ids?: string[], floor: Record<string, number[]> = {}, only?
           // (one that starts below this box's top: a picture already under its lower edge counts)
           const under = (sl.elements as any[]).filter(o => o.id !== e.id && o.top > e.top + 4 && o.left < e.left + e.width && o.left + o.width > e.left
             && !(o.type === 'shape' && !plain(o.text?.content) && o.width * o.height > W * H * 0.2) && !(o.type === 'image' && isBackdrop(o)))
-          const room = Math.min(H - 8, ...under.map(o => o.top - 6)) - e.top
+          const baseBottom = origBottom.get(e.id) ?? (e.top + e.height)
+          const room = Math.min(H - 8, ...under.map(o => o.top - computeOverflowClearance(o.top - baseBottom))) - e.top
           // a text box on the page shown has already grown to its text (the editor stores it): checked against the room
           const was = spacedFrom?.[e.id]
           // a spaced box is judged by its room, not its box: the page model leaves boxes reaching into the next one
@@ -6114,17 +6118,21 @@ const fitOverflow = (ids?: string[], floor: Record<string, number[]> = {}, only?
               continue
             }
           }
-          if (room <= 8 || (room <= e.height + 2 && round && !was)) continue // off the slide, or nowhere to grow and already shrunk once
-          const props: any = { height: Math.max(e.height, Math.min(need, room)) }
-          if (need > room) {
-            const k = Math.max(0.6, Math.sqrt(room / need)) // smaller type also wraps less: height falls with its square
+          if (room <= 8) continue // off the slide
+          const nextHeight = Math.max(e.height, Math.min(need, room))
+          const props: any = { height: nextHeight }
+          if (need > room + 2) {
+            const k = computeOverflowShrinkFactor(room, need) // smaller type also wraps less: height falls with its square
             const shrink = (min: number[]) => { let i = 0; return mapPx(String(html), v => Math.max(9, min[i++] || 0, Math.round(v * k * 10) / 10)) }
             let content = shrink(released.has(e.id) ? [] : floor[e.id] || [])
             if (was && content === html && !released.has(e.id)) { released.add(e.id); content = shrink([]) } // at the floor and still over: smaller still, never over the next element
-            if (was && content === html) continue // 9px: nothing smaller to do
-            if (e.type === 'text') props.content = content
-            else props.text = { ...e.text, content }
+            if (content === html && nextHeight <= e.height + 0.5) continue // 9px or floor: nothing smaller to do
+            if (content !== html) {
+              if (e.type === 'text') props.content = content
+              else props.text = { ...e.text, content }
+            }
           }
+          else if (nextHeight <= e.height + 0.5) continue
           slidesStore.updateElement({ id: e.id, props, slideId: sl.id })
           again.add(sl.id)
         }
@@ -6145,15 +6153,29 @@ const plainText = (sl: Slide) => sl.elements
   .map((el: any) => el.type === 'text' ? plain(el.content) : el.type === 'shape' ? plain(el.text?.content) : '')
   .filter(Boolean).join('\n')
 const pageKeys = (deck: Slide[]) => deck.map(sl => `${sl.id}-${hashOf(JSON.stringify(sl))}`)
+const getFontEmbedCSSBounded = (node: HTMLElement | null | undefined, timeoutMs = 2500): Promise<string> => {
+  if (!node) return Promise.resolve('')
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<string>(resolve => {
+    timer = setTimeout(() => resolve(''), timeoutMs)
+  })
+  return Promise.race([
+    getFontEmbedCSS(node).catch(() => ''),
+    timeout,
+  ]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer)
+  })
+}
 // PDF / images straight from the chat, using the same off-screen pages: a real file (the Export window's PDF is the
 // browser's print dialog, which gives no file). A page that cannot be drawn fails the export, it never goes missing.
 const downloadRendered = (format: 'pdf' | 'images', progress: (i: number, n: number) => void) => withRenderer(async () => {
   toRender.value = JSON.parse(JSON.stringify(slides.value))
   try {
     await nextTick()
+    await waitForFontsReady(document.fonts, 2000)
     await new Promise(r => setTimeout(r, 800)) // images inside the pages load
     const nodes = [...(renderRef.value?.children || [])] as HTMLElement[]
-    const fontEmbedCSS = await getFontEmbedCSS(nodes[0]).catch(() => '')
+    const fontEmbedCSS = await getFontEmbedCSSBounded(renderRef.value || nodes[0])
     const shots: JpegPage[] = []
     for (const [i, node] of nodes.entries()) {
       progress(i + 1, nodes.length)
@@ -6193,11 +6215,15 @@ const syncOnce = async () => {
       toRender.value = need
       try {
         await nextTick()
+        await waitForFontsReady(document.fonts, 2000)
         await new Promise(r => setTimeout(r, 400)) // images inside the pages load
         const nodes = [...(renderRef.value?.children || [])] as HTMLElement[]
+        const fontEmbedCSS = nodes.length
+          ? await getFontEmbedCSSBounded(renderRef.value || nodes[0])
+          : ''
         for (const [j, sl] of need.entries()) {
           nodes[j].querySelectorAll('foreignObject [xmlns]').forEach(e => e.removeAttribute('xmlns'))
-          const dataUrl = await toJpeg(nodes[j], { quality: 0.9, width: 1600, fontEmbedCSS: '' })
+          const dataUrl = await toJpeg(nodes[j], { quality: 0.9, width: 1600, fontEmbedCSS, backgroundColor: '#ffffff' })
           images[keys[deck.indexOf(sl)]] = await (await fetch(dataUrl)).blob()
         }
       }
