@@ -1628,3 +1628,33 @@ export const insertBackElements = (
   }
   return out
 }
+
+/**
+ * Summarize a completed step entry for the post-turn completeness check (`ask_json`)
+ * without truncating away page lists (especially multi-slide `place_texts`) or outcomes.
+ */
+export const summarizeDoneForCompletenessCheck = (entry: string): string => {
+  const raw = String(entry || '')
+  const arrow = raw.lastIndexOf(' -> ')
+  const head = arrow >= 0 ? raw.slice(0, arrow) : raw
+  const tail = arrow >= 0 ? raw.slice(arrow + 4) : ''
+  if (head.startsWith('place_texts ')) {
+    try {
+      const parsed = JSON.parse(head.slice('place_texts '.length))
+      if (Array.isArray(parsed?.items) && parsed.items.length) {
+        const pageNums = parsed.items
+          .map((item: any) => Number(item?.page))
+          .filter((n: number) => Number.isFinite(n) && n > 0)
+        if (pageNums.length) {
+          return `place_texts (placed user text on pages ${pageNums.join(', ')}) -> ${tail || 'done'}`
+        }
+      }
+    }
+    catch { /* fall through to generic summary */ }
+  }
+  if (raw.length <= 300) return raw
+  if (arrow >= 0) {
+    return `${head.slice(0, 200)} … -> ${tail.slice(0, 90)}`
+  }
+  return raw.slice(0, 300)
+}

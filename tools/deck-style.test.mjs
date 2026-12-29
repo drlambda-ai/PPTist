@@ -27,6 +27,7 @@ const {
   pickDominantFont,
   resolveUnkeptContentImage,
   shouldKeepImage,
+  summarizeDoneForCompletenessCheck,
   syncShapePathFormula,
 } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`)
 
@@ -738,4 +739,14 @@ test('insertBackElements places new table header bar above larger container pane
   ]
   const ordered = insertBackElements(stay, back, () => false, deps.elText)
   assert.deepEqual(ordered.map(e => e.id), ['panel', 'hdrBar', 'hdrText'])
+})
+
+test('summarizeDoneForCompletenessCheck preserves all place_texts page numbers and step outcome', () => {
+  const longItems = [1, 2, 3, 4, 5, 6, 7].map(page => ({
+    page,
+    text: `Slide ${page} ` + 'lorem ipsum dolor sit amet '.repeat(12),
+  }))
+  const entry = `place_texts ${JSON.stringify({ items: longItems, whole_deck: false })} -> Placed your text on 7 pages.`
+  const summary = summarizeDoneForCompletenessCheck(entry)
+  assert.equal(summary, 'place_texts (placed user text on pages 1, 2, 3, 4, 5, 6, 7) -> Placed your text on 7 pages.')
 })
