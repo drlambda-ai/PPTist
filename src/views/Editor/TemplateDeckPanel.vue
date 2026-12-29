@@ -183,7 +183,7 @@ import useSlideTheme from '@/hooks/useSlideTheme'
 import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
 import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, stripScriptCueLines, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
-import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, collectRemoveImageTargets, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, filterActuallyChangedPages, findBandTextCollisions, fixSlideThemeContrast, insertBackElements, matchesTextScope, maxClearBoxWidth, mergePatchChanges, pickAddPageLayoutSource, pickDominantFont, planVariedLayoutHints, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, summarizeDoneForCompletenessCheck, syncShapePathFormula, variedLayoutHint } from '@/utils/deckStyleHelpers'
+import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, collectRemoveImageTargets, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, filterActuallyChangedPages, findBandTextCollisions, fixSlideThemeContrast, insertBackElements, matchesTextScope, maxClearBoxWidth, mergePatchChanges, pickAddPageLayoutSource, pickDominantFont, planEqualizedFontSizes, planVariedLayoutHints, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, summarizeDoneForCompletenessCheck, syncShapePathFormula, variedLayoutHint } from '@/utils/deckStyleHelpers'
 import { applyBrandKitToDeck, buildNativeVectorDeck, resolveBrandKitFonts, type BrandKitConfig } from '@/utils/nativeVectorDeck'
 import { loadGoogleFonts } from '@/utils/font'
 import { buildFitOverflowFloors, resolveFitOverflowUpdate, shrinkFitOverflowFontSize } from '@/utils/fitOverflowStep'
@@ -3773,12 +3773,23 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     }
     // back with no sizes kept (resized before 2026-11-20, or by hand): one "bigger" step down, on every page
     const k = args.back === true ? 0.77 : Math.min(3, Math.max(0.3, Number(args.scale) || 1.25))
-    const resize = (h: string) => {
+    const equalize = args.back !== true && !to && Math.abs(k - 1) < 0.01
+    const equalTargets = equalize
+      ? planEqualizedFontSizes(slides.value, targets, {
+        scope: args.scope,
+        inScope,
+        isTitle,
+        htmlOf: html,
+        elText,
+        pxSizesOf: sizes,
+      })
+      : new Map<string, number>()
+    const resize = (h: string, fixedTo = to) => {
       const doc = new DOMParser().parseFromString(h, 'text/html')
       if (!h.includes('font-size')) doc.querySelectorAll('p').forEach(p => { (p as HTMLElement).style.fontSize = '16px' }) // PPTist's default
       // a step the eye can see: 1.1 of a 14px body is 15px, and "bigger", "more", "even bigger!" went on for five
       // messages (prod 2026-11-10/11, b1c, 415, e13). At least 4px up or 2px down per step
-      const step = (n: number) => to || (k > 1 ? Math.max(n * k, n + 4) : k < 1 ? Math.min(n * k, n - 2) : n)
+      const step = (n: number) => fixedTo || (k > 1 ? Math.max(n * k, n + 4) : k < 1 ? Math.min(n * k, n - 2) : n)
       return mapPx(doc.body.innerHTML, n => Math.max(8, Math.round(step(n))))
     }
     // "back as it was": each box's sizes from before the chat resized it, wherever the chat did (the pages the router
@@ -3793,6 +3804,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     if (args.back === true && s.sizes && !Object.keys(s.sizes).length) fail(t('I have not resized any text here, so there is no earlier size to go back to.'))
     const restore = args.back === true && !!s.sizes
     const pagesDone = new Set<string>()
+    let matched = 0
     let n = 0
     const was: Record<string, number[]> = {} // sizes before this step, of each box it changed
     const grew: Record<string, number[]> = {} // the boxes this step made bigger (scale, points or another page's size): never smaller than they were
@@ -3801,11 +3813,15 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       const sl = slides.value[pos(id)]
       for (const e of sl.elements as any[]) {
         if (restore ? !s.sizes?.[e.id] || !html(e) : !inScope(sl, e)) continue
-        if (!restore) was[e.id] = sizes(html(e)).length ? sizes(html(e)) : html(e).split('<p').slice(1).filter(x => x[0] === '>' || !x[0].trim()).map(() => 16)
-        const next = restore ? back(html(e), s.sizes![e.id]) : resize(html(e))
+        matched++
+        if (equalize && !equalTargets.has(e.id)) continue
+        const beforeHtml = html(e)
+        const next = restore ? back(beforeHtml, s.sizes![e.id]) : resize(beforeHtml, equalize ? equalTargets.get(e.id) : to)
+        if (next === beforeHtml) continue
+        if (!restore) was[e.id] = sizes(beforeHtml).length ? sizes(beforeHtml) : beforeHtml.split('<p').slice(1).filter(x => x[0] === '>' || !x[0].trim()).map(() => 16)
         if (!restore && sizes(next).some((v, i) => v > (was[e.id][i] || 16))) grew[e.id] = was[e.id]
         if (restore) s.sizes = Object.fromEntries(Object.entries(s.sizes!).filter(([k]) => k !== e.id))
-        else if (args.back !== true && !s.sizes?.[e.id]) s.sizes = { ...s.sizes, [e.id]: sizes(html(e)) }
+        else if (args.back !== true && !s.sizes?.[e.id]) s.sizes = { ...s.sizes, [e.id]: sizes(beforeHtml) }
         if (e.type === 'text') slidesStore.updateElement({ id: e.id, props: { content: next }, slideId: id })
         else slidesStore.updateElement({ id: e.id, props: { text: { ...e.text, content: next } }, slideId: id })
         pagesDone.add(id)
@@ -3818,7 +3834,8 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
       return pagesDone.size === 1 ? t('The text in {p0} text boxes on page {p1} is back to the size it had before I resized it.', { p0: n, p1: pos([...pagesDone][0]) + 1 })
         : t('The text in {p0} text boxes across {p1} page(s) is back to the size it had before I resized it.', { p0: n, p1: pagesDone.size }, pagesDone.size)
     }
-    if (!n) fail(t('There is no such text to resize there.'))
+    if (!matched) fail(t('There is no such text to resize there.'))
+    if (!n) throw new NoChange(targets.length === 1 ? t('Page {p0} was not changed.', { p0: pos(targets[0]) + 1 }) : t('No page was changed. {p0}', { p0: '' }).trim())
     // bigger text takes only the room its box has: x2.5 ran over the next text and off every slide, and the user then
     // asked twice to make it smaller (prod 2026-11-12, 112b)
     // only the boxes this step changed: a "titles bigger" left the body text as it was, byte for byte

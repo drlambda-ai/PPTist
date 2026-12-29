@@ -25,6 +25,7 @@ const {
   insertBackElements,
   matchesTextScope,
   pickDominantFont,
+  planEqualizedFontSizes,
   resolveUnkeptContentImage,
   shouldKeepImage,
   summarizeDoneForCompletenessCheck,
@@ -749,4 +750,33 @@ test('summarizeDoneForCompletenessCheck preserves all place_texts page numbers a
   const entry = `place_texts ${JSON.stringify({ items: longItems, whole_deck: false })} -> Placed your text on 7 pages.`
   const summary = summarizeDoneForCompletenessCheck(entry)
   assert.equal(summary, 'place_texts (placed user text on pages 1, 2, 3, 4, 5, 6, 7) -> Placed your text on 7 pages.')
+})
+
+test('planEqualizedFontSizes unifies uneven card headings and body sizes separately while preserving slide title', () => {
+  const slide = {
+    id: 'p10',
+    elements: [
+      { id: 'title', type: 'shape', text: { content: '<p><span style="font-size: 34px;font-weight: bold;">Secure Every Available Mark</span></p>' } },
+      { id: 'h1', type: 'shape', text: { content: '<p><span style="font-size: 18px;font-weight: bold;">Adjust Your Pace</span></p>' } },
+      { id: 'h2', type: 'shape', text: { content: '<p><span style="font-size: 16px;font-weight: bold;">Review Flagged Items</span></p>' } },
+      { id: 'h3', type: 'shape', text: { content: '<p><span style="font-size: 18px;font-weight: bold;">Answer Every Question</span></p>' } },
+      { id: 'b1', type: 'shape', text: { content: '<p><span style="font-size: 12px;">Compare remaining time with unanswered questions, then set a realistic pace.</span></p>' } },
+      { id: 'b2', type: 'shape', text: { content: '<p><span style="font-size: 18px;">Make an informed choice on every item; check whether the exam penalizes wrong answers.</span></p>' } },
+    ],
+  }
+  const pxOf = (h) => [...h.matchAll(/font-size:\s*([\d.]+)px/g)].map(m => Number(m[1]))
+  const plan = planEqualizedFontSizes([slide], ['p10'], {
+    scope: 'all',
+    inScope: () => true,
+    isTitle: (_sl, el) => el.id === 'title',
+    htmlOf: el => el.text.content,
+    elText: deps.elText,
+    pxSizesOf: pxOf,
+  })
+  assert.equal(plan.has('title'), false)
+  assert.equal(plan.get('h1'), 16)
+  assert.equal(plan.has('h2'), false)
+  assert.equal(plan.get('h3'), 16)
+  assert.equal(plan.has('b1'), false)
+  assert.equal(plan.get('b2'), 12)
 })

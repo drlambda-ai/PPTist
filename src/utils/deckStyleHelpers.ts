@@ -1658,3 +1658,84 @@ export const summarizeDoneForCompletenessCheck = (entry: string): string => {
   }
   return raw.slice(0, 300)
 }
+
+const isBoldHtml = (html: string): boolean => {
+  const lower = String(html || '').toLowerCase()
+  return lower.includes('font-weight: bold')
+    || lower.includes('font-weight:bold')
+    || lower.includes('font-weight: 700')
+    || lower.includes('font-weight:700')
+    || lower.includes('font-weight: 600')
+    || lower.includes('font-weight:600')
+    || lower.includes('<strong')
+    || lower.includes('<b>')
+    || lower.includes('<b ')
+}
+
+/**
+ * Plan uniform font sizes (in px) for uneven text boxes within each visual role
+ * (titles, bold short subheadings, body) so `set_font_size(scale=1)` equalizes
+ * matching boxes to the smallest size in their group (fitting without overflow).
+ */
+export const planEqualizedFontSizes = (
+  slides: readonly Slide[],
+  targetIds: readonly string[],
+  opts: {
+    scope?: string
+    inScope: (sl: Slide, el: any) => boolean
+    isTitle: (sl: Slide, el: any) => boolean
+    htmlOf: (el: any) => string
+    elText: (el: any) => string
+    pxSizesOf: (html: string) => number[]
+  },
+): Map<string, number> => {
+  const slideById = new Map<string, Slide>()
+  for (const sl of slides) slideById.set(sl.id, sl)
+  const items: Array<{ id: string; title: boolean; subheading: boolean; size: number; sizes: number[] }> = []
+  for (const id of targetIds) {
+    const sl = slideById.get(id)
+    if (!sl) continue
+    for (const e of (sl.elements || []) as any[]) {
+      if (!opts.inScope(sl, e)) continue
+      const h = opts.htmlOf(e)
+      const sizes = opts.pxSizesOf(h)
+      const size = sizes.length ? Math.max(...sizes) : 16
+      const title = opts.isTitle(sl, e)
+      const plain = opts.elText(e).trim()
+      const subheading = !title && plain.length > 0 && plain.length <= 60 && isBoldHtml(h)
+      items.push({ id: String(e.id), title, subheading, size, sizes: sizes.length ? sizes : [16] })
+    }
+  }
+  const hasNonTitleSub = items.some(x => !x.title && x.subheading)
+  const hasNonTitleBody = items.some(x => !x.title && !x.subheading)
+  const splitSubheadings = hasNonTitleSub && hasNonTitleBody
+
+  const groups = new Map<string, typeof items>()
+  for (const it of items) {
+    const role = opts.scope === 'titles'
+      ? 'title'
+      : it.title && opts.scope !== 'body' && opts.scope !== 'selected'
+        ? 'title'
+        : splitSubheadings && it.subheading
+          ? 'subheading'
+          : 'body'
+    const list = groups.get(role) || []
+    list.push(it)
+    groups.set(role, list)
+  }
+
+  const out = new Map<string, number>()
+  for (const group of groups.values()) {
+    if (group.length < 2) continue
+    const minSize = Math.min(...group.map(x => x.size))
+    const maxSize = Math.max(...group.map(x => x.size))
+    if (maxSize - minSize < 1) continue
+    const target = Math.max(10, Math.round(minSize))
+    for (const it of group) {
+      if (it.sizes.some(v => Math.round(v) !== target)) {
+        out.set(it.id, target)
+      }
+    }
+  }
+  return out
+}
