@@ -22,10 +22,12 @@ const {
   cleanSlidesToWhiteCanvas,
   collectRemoveImageTargets,
   fixSlideThemeContrast,
+  insertBackElements,
   matchesTextScope,
   pickDominantFont,
   resolveUnkeptContentImage,
   shouldKeepImage,
+  syncShapePathFormula,
 } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`)
 
 const deps = {
@@ -696,4 +698,44 @@ test('collectRemoveImageTargets removes all stacked full-slide backdrop images a
     kept: () => false,
   })
   assert.equal(flatRes.clearSlideBackground, false)
+})
+
+test('syncShapePathFormula recomputes viewBox and SVG path when pathFormula shapes are resized or mismatched', () => {
+  const formulas = {
+    roundRect: {
+      editable: true,
+      defaultValue: [0.125],
+      formula: (w, h, values) => {
+        const r = Math.min(w, h) * values[0]
+        return `M ${r} 0 L ${w - r} 0 L ${w} ${h} L 0 ${h} Z`
+      },
+    },
+  }
+  const brokenHeader = {
+    id: '_p2OiEXjBX',
+    type: 'shape',
+    left: 40,
+    top: 130,
+    width: 880,
+    height: 48,
+    viewBox: [425, 190],
+    path: 'M 9.6 0 L 250.4 0 L 260 354.5 L 0 354.5 Z',
+    pathFormula: 'roundRect',
+  }
+  const fixed = syncShapePathFormula(brokenHeader, formulas, brokenHeader)
+  assert.deepEqual(fixed.viewBox, [880, 48])
+  assert.equal(fixed.path, 'M 6 0 L 874 0 L 880 48 L 0 48 Z')
+  assert.deepEqual(fixed.keypoints, [0.125])
+})
+
+test('insertBackElements places new table header bar above larger container panel and behind header text', () => {
+  const stay = [
+    { id: 'panel', type: 'shape', left: 40, top: 130, width: 880, height: 380, fill: '#FFFFFF' },
+    { id: 'hdrText', type: 'text', left: 56, top: 132, width: 240, height: 45, content: '<p>Care approach</p>' },
+  ]
+  const back = [
+    { id: 'hdrBar', type: 'shape', left: 40, top: 130, width: 880, height: 48, fill: '#1E3A5F' },
+  ]
+  const ordered = insertBackElements(stay, back, () => false, deps.elText)
+  assert.deepEqual(ordered.map(e => e.id), ['panel', 'hdrBar', 'hdrText'])
 })

@@ -68,6 +68,7 @@
 
 <script lang="ts" setup>
 import { PRESET_THEMES } from '@/configs/theme'
+import { SHAPE_PATH_FORMULAS } from '@/configs/shapes'
 import { CLIPPATHS } from '@/configs/imageClip'
 import { hasNonReflowableElements, LAYOUT_NAME_KEYS, reflowSlideToLayout, SWITCHABLE_LAYOUT_IDS } from '@/configs/layouts'
 import { buildVectorDiagramSlide, DIAGRAM_KIND_NAME_KEYS, type DiagramKind } from '@/configs/diagrams'
@@ -182,7 +183,7 @@ import useSlideTheme from '@/hooks/useSlideTheme'
 import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
 import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, stripScriptCueLines, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
-import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, collectRemoveImageTargets, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, filterActuallyChangedPages, findBandTextCollisions, fixSlideThemeContrast, matchesTextScope, maxClearBoxWidth, mergePatchChanges, pickAddPageLayoutSource, pickDominantFont, planVariedLayoutHints, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
+import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, collectRemoveImageTargets, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, filterActuallyChangedPages, findBandTextCollisions, fixSlideThemeContrast, insertBackElements, matchesTextScope, maxClearBoxWidth, mergePatchChanges, pickAddPageLayoutSource, pickDominantFont, planVariedLayoutHints, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, syncShapePathFormula, variedLayoutHint } from '@/utils/deckStyleHelpers'
 import { applyBrandKitToDeck, buildNativeVectorDeck, resolveBrandKitFonts, type BrandKitConfig } from '@/utils/nativeVectorDeck'
 import { loadGoogleFonts } from '@/utils/font'
 import { buildFitOverflowFloors, resolveFitOverflowUpdate, shrinkFitOverflowFontSize } from '@/utils/fitOverflowStep'
@@ -1688,7 +1689,7 @@ const editSlideWith = async (index: number, instruction: string, advanced: boole
   const merged = [
     ...live.elements.filter(e => !removed.has(e.id)).map((e: any) => {
       const c = changes[e.id]
-      if (!c) return e
+      if (!c) return syncShapePathFormula(e, SHAPE_PATH_FORMULAS, e)
       const { src: _src, path, layer: _layer, shows: _shows, background: _bg, panel_behind: _panel, ...rest } = c // image sources and tokenised paths are never taken from the model
       void _src; void _layer; void _shows; void _bg; void _panel // layer is a stacking instruction, applied below, not an element field; shows, background and panel_behind are notes for the model
       // a position or size that is not a number is dropped: top ":" from the model threw a heading into the corner
@@ -1717,16 +1718,16 @@ const editSlideWith = async (index: number, instruction: string, advanced: boole
       if (e.type === 'shape' && e.text) {
         const { content, defaultColor, defaultFontName, text, lineHeight, paragraphSpace, ...shape } = rest
         const t = { ...e.text, ...(text || {}), ...(content !== undefined ? { content } : {}), ...(defaultColor ? { defaultColor } : {}), ...(defaultFontName ? { defaultFontName } : {}), ...spacing({ lineHeight, paragraphSpace }) }
-        return { ...e, ...shape, text: t, ...(path && !String(path).startsWith('path:') ? { path } : {}) }
+        return syncShapePathFormula({ ...e, ...shape, text: t, ...(path && !String(path).startsWith('path:') ? { path } : {}) }, SHAPE_PATH_FORMULAS, e)
       }
       // a text box is as tall as its lines, measured when shown: a height from the model stays in the deck only while
       // the lines do not change, and then says a wrapped heading no longer reaches the text under it
       if (e.type === 'text' && !e.fixedHeight && !e.vertical) delete rest.height
       if (e.type === 'text') { delete rest.lineHeight; delete rest.paragraphSpace; Object.assign(rest, spacing(c)) }
-      return { ...e, ...rest, ...(path && !String(path).startsWith('path:') ? { path } : {}) }
+      return syncShapePathFormula({ ...e, ...rest, ...(path && !String(path).startsWith('path:') ? { path } : {}) }, SHAPE_PATH_FORMULAS, e)
     }),
     // an added element without a real position and size is dropped rather than drawn at 0,0
-    ...(ret.patch.added || []).filter((e: any) => e?.id && GEOMETRY.slice(0, 4).every(k => Number.isFinite(toNum(e[k]))) && e.type !== 'image' && !live.elements.some(x => x.id === e.id) && !seen.has(e.id) && seen.add(e.id)).map(unflat).map(paintedOutPicture).filter(Boolean),
+    ...(ret.patch.added || []).filter((e: any) => e?.id && GEOMETRY.slice(0, 4).every(k => Number.isFinite(toNum(e[k]))) && e.type !== 'image' && !live.elements.some(x => x.id === e.id) && !seen.has(e.id) && seen.add(e.id)).map(unflat).map((e: any) => syncShapePathFormula(e, SHAPE_PATH_FORMULAS)).map(paintedOutPicture).filter(Boolean),
   ]
   // stacking order: "layer" front/back moves that element (a user asked six times to put the title on top of a white
   // box; the merge kept the old order every time, 2026-11-11). Only the layered elements move; everything else keeps
@@ -1758,9 +1759,7 @@ const editSlideWith = async (index: number, instruction: string, advanced: boole
     }
     const stay = merged.filter((e: any) => !moved(e))
     const back = merged.filter((e: any) => layer(e.id) === 'back').map(fit), front = merged.filter((e: any) => layer(e.id) === 'front')
-    let at = 0 // just above the background layers at the bottom of the stack
-    while (at < stay.length && fullSlide(stay[at])) at++
-    merged.splice(0, merged.length, ...stay.slice(0, at), ...back, ...stay.slice(at), ...front)
+    merged.splice(0, merged.length, ...insertBackElements(stay, back, fullSlide, elText), ...front)
   }
   // text the model wrote: its line breaks become paragraphs (only in what it changed or added)
   const wrote = new Set<string>([...Object.keys(changes), ...(ret.patch.added || []).map((e: any) => e?.id)])
@@ -1770,8 +1769,12 @@ const editSlideWith = async (index: number, instruction: string, advanced: boole
     else if (e.type === 'shape' && typeof e.text?.content === 'string') merged[k] = { ...e, text: { ...e.text, content: brToParagraphs(e.text.content) } }
   })
   const separated = separateBadgeTextOverlaps(merged, live.elements, SW, elText, SH)
-  // a reply that describes changes the merge did not make is never shown as done
-  if (JSON.stringify(separated) === JSON.stringify(live.elements)) throw unchanged()
+  // a reply that describes changes the merge did not make is never shown as done (nor appended to "was not changed")
+  if (JSON.stringify(separated) === JSON.stringify(live.elements)) {
+    throw Object.assign(new NoChange(editedThisTurn.has(slide.id)
+      ? t('No further change on page {p0}.', { p0: index + 1 })
+      : t('Page {p0} was not changed.', { p0: index + 1 })), { reason: '', tooHard: ret.too_hard === true })
+  }
   const before: Record<string, number> = Object.fromEntries(live.elements.filter((e: any) => e.type === 'text').map((e: any) => [e.id, e.height]))
   const liveById = new Map(live.elements.map((e: any) => [e.id, JSON.stringify(e)]))
   const fitIds = separated.filter((e: any) => before[e.id] && (changes[e.id] || liveById.get(e.id) !== JSON.stringify(e))).map((e: any) => e.id)
@@ -3654,6 +3657,22 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     if (hidden().length) {
       const names = hidden().map(id => `"${elText(slides.value[i].elements.find(e => e.id === id)).slice(0, 60)}"`).join(', ')
       await editSlide(i, `After the last edit this text cannot be read: ${names} now has (nearly) the same colour as the plain colour right behind it. Keep what the user asked for (${String(args.instruction).slice(0, 400)}), but every text must stay readable: give the box or panel behind that text a colour that contrasts with it (a new full-page panel must never hide the page's picture or sit under text of its own colour), or leave that text on its picture.`).catch(() => undefined)
+      const stillHidden = hidden()
+      if (stillHidden.length) {
+        const hadBackdrop = was.some((e: any) => e.type === 'image' && isBackdrop(e))
+        const { width: SW, height: SH } = slideSize()
+        const addedFullCover = hadBackdrop && (slides.value[i].elements as any[]).some(
+          (e: any) => !was.some(w => w.id === e.id) && e.type === 'shape' && !elText(e)
+            && Number(e.width || 0) >= SW * 0.9 && Number(e.height || 0) >= SH * 0.9
+            && tinycolor(e.fill || 'transparent').getAlpha() >= 0.9,
+        )
+        if (!addedFullCover) {
+          const hiddenSet = new Set(stillHidden)
+          for (const patch of fixSlideThemeContrast(slides.value[i], '#333333', isBand, elText)) {
+            if (hiddenSet.has(patch.id)) slidesStore.updateElement({ id: patch.id, props: patch.props as any, slideId: pageId })
+          }
+        }
+      }
       if (hidden().length) {
         slidesStore.updateSlide({ elements: was }, pageId)
         throw new NoChange(t('Page {p0} was not changed.', { p0: i + 1 }) + ' ' + t('That change would have left text in the same colour as what is behind it, so it could not be read. Which colour should it be?'))

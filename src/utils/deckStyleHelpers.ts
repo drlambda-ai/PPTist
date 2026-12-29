@@ -1542,3 +1542,89 @@ export const filterActuallyChangedPages = (
   }
   return { updatedPages, changedThisStepPages, droppedPages }
 }
+
+export interface ShapeFormulaLike {
+  editable?: boolean
+  defaultValue?: number[]
+  formula: (width: number, height: number, values?: number[]) => string
+}
+
+/**
+ * Recompute `viewBox` and `path` for a `pathFormula` shape (such as `roundRect`) whenever
+ * its geometry changed or its stored `viewBox` disagrees with `[width, height]`.
+ * Prevents resized AI shapes from rendering distorted or overflowing their bounding box.
+ */
+export const syncShapePathFormula = (
+  el: any,
+  formulas: Record<string, ShapeFormulaLike>,
+  prev?: any,
+): any => {
+  if (!el || el.type !== 'shape' || !el.pathFormula) return el
+  const def = formulas[String(el.pathFormula)]
+  if (!def || typeof def.formula !== 'function') return el
+  const w = Number(el.width || 0)
+  const h = Number(el.height || 0)
+  if (!(w > 0 && h > 0)) return el
+  const vb = Array.isArray(el.viewBox) ? el.viewBox : []
+  const sizeMismatch = Math.abs(Number(vb[0] || 0) - w) > 1 || Math.abs(Number(vb[1] || 0) - h) > 1
+  const changed = !prev
+    || prev.width !== el.width
+    || prev.height !== el.height
+    || prev.pathFormula !== el.pathFormula
+    || JSON.stringify(prev.viewBox) !== JSON.stringify(el.viewBox)
+    || JSON.stringify(prev.keypoints) !== JSON.stringify(el.keypoints)
+  if (!changed && !sizeMismatch) return el
+  const keypoints = Array.isArray(el.keypoints) && el.keypoints.length
+    ? el.keypoints
+    : def.defaultValue
+  const path = def.editable
+    ? def.formula(w, h, keypoints)
+    : def.formula(w, h)
+  return {
+    ...el,
+    viewBox: [w, h],
+    path,
+    ...(def.editable && keypoints ? { keypoints } : {}),
+  }
+}
+
+/**
+ * Insert `back`-layered boxes into `stay` so they sit above full-slide backdrops and above
+ * larger non-text container shapes they overlap, while remaining behind overlapping text.
+ */
+export const insertBackElements = (
+  stay: readonly any[],
+  back: readonly any[],
+  fullSlide: (el: any) => boolean,
+  elText: (el: any) => string,
+): any[] => {
+  const out = [...stay]
+  const area = (x: any) => Math.max(0, Number(x?.width || 0)) * Math.max(0, Number(x?.height || 0))
+  const overlaps = (a: any, b: any) => {
+    const ox = Math.min(Number(a.left || 0) + Number(a.width || 0), Number(b.left || 0) + Number(b.width || 0)) - Math.max(Number(a.left || 0), Number(b.left || 0))
+    const oy = Math.min(Number(a.top || 0) + Number(a.height || 0), Number(b.top || 0) + Number(b.height || 0)) - Math.max(Number(a.top || 0), Number(b.top || 0))
+    return ox > 0 && oy > 0
+  }
+  const orderedBack = [...back].sort((a, b) => area(b) - area(a))
+  for (const b of orderedBack) {
+    let minAt = 0
+    while (minAt < out.length && fullSlide(out[minAt])) minAt++
+    let firstText = out.length
+    for (let k = minAt; k < out.length; k++) {
+      if (elText(out[k]) && overlaps(out[k], b)) {
+        firstText = k
+        break
+      }
+    }
+    let at = minAt
+    const bArea = area(b)
+    for (let k = minAt; k < firstText; k++) {
+      const cur = out[k]
+      if (cur?.type === 'shape' && !elText(cur) && overlaps(cur, b) && area(cur) > bArea) {
+        at = k + 1
+      }
+    }
+    out.splice(Math.min(at, firstText), 0, b)
+  }
+  return out
+}
