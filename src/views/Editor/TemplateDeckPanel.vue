@@ -182,7 +182,7 @@ import useSlideTheme from '@/hooks/useSlideTheme'
 import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
 import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, stripScriptCueLines, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
-import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, filterActuallyChangedPages, findBandTextCollisions, fixSlideThemeContrast, matchesTextScope, maxClearBoxWidth, mergePatchChanges, pickAddPageLayoutSource, pickDominantFont, planVariedLayoutHints, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
+import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, collectRemoveImageTargets, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, filterActuallyChangedPages, findBandTextCollisions, fixSlideThemeContrast, matchesTextScope, maxClearBoxWidth, mergePatchChanges, pickAddPageLayoutSource, pickDominantFont, planVariedLayoutHints, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
 import { applyBrandKitToDeck, buildNativeVectorDeck, resolveBrandKitFonts, type BrandKitConfig } from '@/utils/nativeVectorDeck'
 import { loadGoogleFonts } from '@/utils/font'
 import { buildFitOverflowFloors, resolveFitOverflowUpdate, shrinkFitOverflowFontSize } from '@/utils/fitOverflowStep'
@@ -3228,31 +3228,37 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     }
     let n = 0
     for (const id of targets) {
-      // the numbering the router saw (pageText): 0 = the full-slide background picture, 1.. = the content pictures; with
-      // no numbers, "delete the pictures" removes content pictures, never the background or a logo
+      // the numbering the router saw (pageText): 0 = the full-slide background picture(s), 1.. = the content pictures;
+      // with no numbers, "delete the pictures" removes content pictures, never the background or a logo
       const sl = slides.value[pos(id)]
-      const imgs = pictures(sl), backdrop = firstBackdrop(sl)
-      const content = imgs.filter(e => !logos.has(imgSpot(e)) && !isBackdrop(e) && !kept(e))
-      // "no pictures at all" includes the full-slide one ("no image at all in the last slide" answered "there is no
-      // picture to remove", prod 2026-11-13) when it is the only picture there; with content pictures it stays ("remove
-      // the last photo" came as no_pictures_at_all and took page 10's background with it, replay 2026-11-13)
-      // never the one full-slide picture of a page that is nothing else (a pasted screenshot): that would blank the page
-      const all = content.length ? content : onlyFullPicture(sl) ? [] : sl.elements.filter((e: any) => e.type === 'image' && !logos.has(imgSpot(e)))
-      const drop = new Set((args.images?.length ? args.images.map((k: number) => (k === 0 ? (onlyFullPicture(sl) ? null : backdrop) : imgs[k - 1])) : args.no_pictures_at_all ? all : content.length ? content : [backdrop]) // only the background is left: that is the picture they see
-        .filter((e: any) => e && !kept(e)).map((e: any) => e.id))
-      if (!drop.size) continue
-      n += drop.size
-      slidesStore.updateSlide({ elements: slides.value[pos(id)].elements.filter(e => !drop.has(e.id)) }, id)
+      const { dropIds, clearSlideBackground } = collectRemoveImageTargets(sl, {
+        images: args.images,
+        noPicturesAtAll: args.no_pictures_at_all === true,
+        backdropsStay,
+        onlyFullPicture: onlyFullPicture(sl),
+        isFlat: isFlat(sl),
+        pictures: pictures(sl),
+        isBackdrop,
+        isLogo: (e: any) => logos.has(imgSpot(e)),
+        kept,
+      })
+      if (!dropIds.length && !clearSlideBackground) continue
+      const drop = new Set(dropIds)
+      const patch: Partial<Slide> = {}
+      if (drop.size) {
+        patch.elements = slides.value[pos(id)].elements.filter(e => !drop.has(e.id))
+        n += drop.size
+      }
+      if (clearSlideBackground) {
+        patch.background = { type: 'solid', color: '#ffffff' }
+        if (!drop.size) n++
+      }
+      slidesStore.updateSlide(patch, id)
       touched([id])
     }
-    // nothing but a background photo on the named pages: that is the picture meant ("remove that background from
-    // slide 1" answered "there is no picture to remove", 2026-11-11)
+    // nothing removed on flat-picture slides: tell the user why
     if (!n && args.pages?.length && (!args.images?.length || args.images.includes(0))) {
-      // never a page that is one flat picture: that background IS the page
       const flat = targets.filter(id => isFlat(slides.value[pos(id)]))
-      const photo = targets.filter(id => slides.value[pos(id)].background?.type === 'image' && !flat.includes(id))
-      for (const id of photo) slidesStore.updateSlide({ background: { type: 'solid', color: '#ffffff' } }, id)
-      if (photo.length) { touched(photo); return t('Removed {p0} picture(s).', { p0: photo.length }, photo.length) }
       if (flat.length) fail(t('Page {p0} is one flat picture: its text and pictures are all inside that single image, so I can\'t change a picture in it. Nothing was changed. I can add a new picture on top of it.', { p0: flat.map(id => pos(id) + 1).join(', ') }))
     }
     const pasted = targets.filter(id => onlyFullPicture(slides.value[pos(id)]))

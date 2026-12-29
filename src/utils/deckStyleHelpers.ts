@@ -817,6 +817,80 @@ export const shouldKeepImage = (
   return !opts.pics?.[el.id]
 }
 
+/**
+ * Collect the element IDs to delete from one slide for `remove_images`, plus whether
+ * a non-flat `slide.background` image should be cleared to solid white.
+ * When removing the background (`0` in `images`, a numbered backdrop target, or
+ * fallback when no content images exist), removes ALL non-kept full-slide backdrop
+ * image elements rather than only the first one (so stacked backdrop + overlay layers
+ * do not leave a second full-slide background image behind).
+ */
+export const collectRemoveImageTargets = (
+  sl: Slide,
+  opts: {
+    images?: number[]
+    noPicturesAtAll: boolean
+    backdropsStay: boolean
+    onlyFullPicture: boolean
+    isFlat: boolean
+    pictures: any[]
+    isBackdrop: (el: any) => boolean
+    isLogo: (el: any) => boolean
+    kept: (el: any) => boolean
+  },
+): { dropIds: string[]; clearSlideBackground: boolean } => {
+  const { images, noPicturesAtAll, backdropsStay, onlyFullPicture, isFlat, pictures: imgs, isBackdrop, isLogo, kept } = opts
+  const els = (sl.elements || []) as any[]
+  const content = imgs.filter(e => !isLogo(e) && !isBackdrop(e) && !kept(e))
+  const backdrops = onlyFullPicture
+    ? []
+    : els.filter(e => e.type === 'image' && isBackdrop(e) && !isLogo(e) && !kept(e))
+
+  let targets: any[] = []
+  let removingBackdrop = false
+  if (images?.length) {
+    for (const k of images) {
+      if (k === 0) {
+        removingBackdrop = true
+        targets.push(...backdrops)
+      }
+      else {
+        const picked = imgs[k - 1]
+        if (!picked) continue
+        if (isBackdrop(picked)) {
+          removingBackdrop = true
+          targets.push(...backdrops)
+        }
+        else {
+          targets.push(picked)
+        }
+      }
+    }
+  }
+  else if (noPicturesAtAll) {
+    if (content.length) {
+      targets = content
+    }
+    else {
+      removingBackdrop = true
+      targets = onlyFullPicture ? [] : els.filter(e => e.type === 'image' && !isLogo(e))
+    }
+  }
+  else if (content.length) {
+    targets = content
+  }
+  else {
+    removingBackdrop = !backdropsStay
+    targets = backdrops
+  }
+
+  const dropIds = [...new Set(targets.filter(e => e && !kept(e)).map(e => String(e.id)))]
+  const clearSlideBackground = Boolean(
+    removingBackdrop && !backdropsStay && !isFlat && sl.background?.type === 'image',
+  )
+  return { dropIds, clearSlideBackground }
+}
+
 /** True when `el` matches a text-tool scope ('all', 'titles', 'body', or 'selected'). */
 export const matchesTextScope = (
   sl: Slide,

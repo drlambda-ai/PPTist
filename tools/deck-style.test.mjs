@@ -20,6 +20,7 @@ const {
   applyCopiedPageStyle,
   canResolveOwnImages,
   cleanSlidesToWhiteCanvas,
+  collectRemoveImageTargets,
   fixSlideThemeContrast,
   matchesTextScope,
   pickDominantFont,
@@ -654,4 +655,45 @@ test('cleanSlidesToWhiteCanvas lightens neutral dark card shapes on dark decks w
   const cleanedLight = cleanSlidesToWhiteCanvas(lightDeck, 1000, 562.5)
   assert.equal(cleanedLight[0].elements[0].fill, '#262626')
   assert.equal(cleanedLight[0].elements[0].text.defaultColor, '#ffffff')
+})
+
+test('collectRemoveImageTargets removes all stacked full-slide backdrop images and non-flat slide background image', () => {
+  const slide = {
+    id: 'p1',
+    background: { type: 'image', image: { src: 'https://example.com/bg.jpg' } },
+    elements: [
+      { id: 'bg1', type: 'image', left: 0, top: 0, width: 960, height: 540, src: 'a.jpg' },
+      { id: 'scrim', type: 'shape', left: 0, top: 0, width: 960, height: 540, fill: '#ffffff33' },
+      { id: 'bg2', type: 'image', left: 0, top: 0, width: 960, height: 540, src: 'b.jpg' },
+      { id: 'title', type: 'text', left: 60, top: 180, width: 700, height: 80, content: '<p>Title</p>' },
+    ],
+  }
+  const res = collectRemoveImageTargets(slide, {
+    images: [0],
+    noPicturesAtAll: false,
+    backdropsStay: false,
+    onlyFullPicture: false,
+    isFlat: false,
+    pictures: [slide.elements[0]],
+    isBackdrop: deps.isBackdrop,
+    isLogo: () => false,
+    kept: () => false,
+  })
+  assert.deepEqual(res.dropIds, ['bg1', 'bg2'])
+  assert.equal(res.clearSlideBackground, true)
+
+  // Flat imported picture slide must never clear its background
+  const flatSlide = { ...slide, background: { type: 'image', image: { src: 'flat.jpg', imported: true } } }
+  const flatRes = collectRemoveImageTargets(flatSlide, {
+    images: [0],
+    noPicturesAtAll: false,
+    backdropsStay: false,
+    onlyFullPicture: false,
+    isFlat: true,
+    pictures: [slide.elements[0]],
+    isBackdrop: deps.isBackdrop,
+    isLogo: () => false,
+    kept: () => false,
+  })
+  assert.equal(flatRes.clearSlideBackground, false)
 })
