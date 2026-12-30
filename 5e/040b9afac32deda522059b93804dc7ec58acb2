@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: OpenAI Codex CLI (gpt-6.3-astra via coding-router)
+Reviewed-At: 2026-12-30T14:51:08Z
+Fixed: Bounded borderless text width expansion inside enclosing card/container shapes (8px inner margin), blocked expansion into slightly overlapping right siblings, passed rotated/line AABBs via getElementRange(item), and added unit tests covering vertical/right/justify/mixed alignment, enclosing cards, overlapping siblings, vertical line dividers, and viewport right-margin clamping.
