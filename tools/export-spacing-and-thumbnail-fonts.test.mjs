@@ -117,5 +117,96 @@ test('TemplateDeckPanel embeds fonts in syncOnce thumbnails and does not abort f
 
   const exportSrc = readFileSync(path.join(repoRoot, 'src/hooks/useExport.ts'), 'utf8')
   assert.ok(exportSrc.includes('applyParagraphSpacing('))
+  assert.ok(exportSrc.includes('computeBorderlessTextExportWidth('))
   assert.equal(exportSrc.includes('paraSpaceBefore:'), false, 'useExport must not set box-level paraSpaceBefore on paragraph 0')
+})
+
+test('computeBorderlessTextExportWidth adds clear-space slack for left-aligned borderless text without colliding', async () => {
+  const { computeBorderlessTextExportWidth } = await loadTsModule('src/utils/exportTextSpacing.ts')
+
+  const title = { id: 't1', left: 54.5, top: 32.7, width: 818.2, height: 96.3 }
+  const firstRow = { id: 'r1', left: 54.5, top: 150, width: 340, height: 36 }
+  const widened = computeBorderlessTextExportWidth(title, [title, firstRow], 960, [{ text: 'Long title', options: {} }])
+  assert.equal(widened, 818.2 + 24)
+
+  // Centered, right/justify, mixed-align, filled, bordered, rotated, vertical, or narrow elements stay unchanged
+  assert.equal(
+    computeBorderlessTextExportWidth(title, [title], 960, [{ text: 'Centered', options: { align: 'center' } }]),
+    title.width,
+  )
+  assert.equal(
+    computeBorderlessTextExportWidth(title, [title], 960, [{ text: 'Right', options: { align: 'right' } }]),
+    title.width,
+  )
+  assert.equal(
+    computeBorderlessTextExportWidth(title, [title], 960, [{ text: 'Justify', options: { align: 'justify' } }]),
+    title.width,
+  )
+  assert.equal(
+    computeBorderlessTextExportWidth(title, [title], 960, [
+      { text: 'Left ', options: { align: 'left' } },
+      { text: 'Center', options: { align: 'center' } },
+    ]),
+    title.width,
+  )
+  assert.equal(
+    computeBorderlessTextExportWidth({ ...title, fill: '#ffffff' }, [title], 960, [{ text: 'Filled', options: {} }]),
+    title.width,
+  )
+  assert.equal(
+    computeBorderlessTextExportWidth({ ...title, outline: { width: 1 } }, [title], 960, [{ text: 'Boxed', options: {} }]),
+    title.width,
+  )
+  assert.equal(
+    computeBorderlessTextExportWidth({ ...title, rotate: 5 }, [title], 960, [{ text: 'Rotated', options: {} }]),
+    title.width,
+  )
+  assert.equal(
+    computeBorderlessTextExportWidth({ ...title, vertical: true }, [title], 960, [{ text: 'Vertical', options: {} }]),
+    title.width,
+  )
+  assert.equal(
+    computeBorderlessTextExportWidth({ ...title, width: 80 }, [title], 960, [{ text: 'Narrow', options: {} }]),
+    80,
+  )
+
+  // Stops 8px short of a sibling in the same vertical band (and never shrinks when already within 8px)
+  const sibling = { id: 's2', left: 890, top: 40, width: 50, height: 40 }
+  const clamped = computeBorderlessTextExportWidth(title, [title, sibling], 960, [{ text: 'Long title', options: {} }])
+  assert.equal(clamped, 890 - 8 - title.left)
+  const tightSibling = { id: 's3', left: 876, top: 40, width: 50, height: 40 }
+  assert.equal(
+    computeBorderlessTextExportWidth(title, [title, tightSibling], 960, [{ text: 'Long title', options: {} }]),
+    title.width,
+  )
+
+  // Slightly overlapping right-hand sibling blocks expansion instead of expanding over it
+  const overlapSibling = { id: 's4', left: 868, top: 40, width: 80, height: 40 }
+  assert.equal(
+    computeBorderlessTextExportWidth(title, [title, overlapSibling], 960, [{ text: 'Long title', options: {} }]),
+    title.width,
+  )
+
+  // Enclosing card container keeps text inside its right border (8px inner margin)
+  const card = { id: 'c1', left: 40, top: 80, width: 400, height: 260 }
+  const cardText = { id: 't2', left: 56, top: 96, width: 376, height: 60 }
+  assert.equal(
+    computeBorderlessTextExportWidth(cardText, [card, cardText], 960, [{ text: 'Card body', options: {} }]),
+    376,
+  )
+
+  // Vertical divider line bounding box blocks expansion across the divider
+  const leftCol = { id: 'lc', left: 50, top: 100, width: 422, height: 60 }
+  const divider = { id: 'div', left: 480, top: 90, width: 2, height: 300 }
+  assert.equal(
+    computeBorderlessTextExportWidth(leftCol, [leftCol, divider], 960, [{ text: 'Left col', options: {} }]),
+    422,
+  )
+
+  // Respects right slide margin (viewportWidth - 16)
+  const nearRight = { id: 'nr', left: 100, top: 32, width: 836, height: 60 }
+  assert.equal(
+    computeBorderlessTextExportWidth(nearRight, [nearRight], 960, [{ text: 'Near edge', options: {} }]),
+    844,
+  )
 })

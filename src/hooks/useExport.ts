@@ -9,7 +9,7 @@ import type { PPTElementOutline, PPTElementShadow, PPTElementLink, Slide } from 
 import { getElementRange, getLineElementPath, getTableSubThemeColor } from '@/utils/element'
 import { DEFAULT_JP_FONT_FACE, isBoldFontWeight, normalizeExportFontFace, resolveExportDefaultFontFace } from '@/utils/exportFont'
 import { computeImageClipExportGeometry } from '@/utils/exportImageClip'
-import { applyParagraphSpacing } from '@/utils/exportTextSpacing'
+import { applyParagraphSpacing, computeBorderlessTextExportWidth } from '@/utils/exportTextSpacing'
 import { embedFontsInPptxBlob } from '@/utils/embedPptxFonts'
 import { loadInterFontFamily } from '@/utils/interFontAssets'
 import { type AST, toAST } from '@/utils/htmlParser'
@@ -686,6 +686,17 @@ export default () => {
 
       if (!slide.elements) continue
 
+      const slideElementBounds = slide.elements.map(item => {
+        const range = getElementRange(item)
+        return {
+          id: item.id,
+          left: range.minX,
+          top: range.minY,
+          width: range.maxX - range.minX,
+          height: range.maxY - range.minY,
+        }
+      })
+
       for (const el of slide.elements) {
         if (el.type === 'text') {
           const paraSpaceBeforePt = el.paragraphSpace !== undefined
@@ -693,11 +704,12 @@ export default () => {
             : (el.vAlign === 'middle' ? 0 : 5 / ratioPx2Pt.value)
           const textProps = applyParagraphSpacing(formatHTML(el.content), paraSpaceBeforePt)
           const inset = el.inset || [10, 10, 10, 10]
+          const exportWidthPx = computeBorderlessTextExportWidth(el, slideElementBounds, viewportSize.value, textProps)
 
           const options: pptxgen.TextPropsOptions = {
             x: el.left / ratioPx2Inch.value,
             y: el.top / ratioPx2Inch.value,
-            w: el.width / ratioPx2Inch.value,
+            w: exportWidthPx / ratioPx2Inch.value,
             h: el.height / ratioPx2Inch.value,
             fontSize: defaultFontSize / ratioPx2Pt.value,
             fontFace: defaultFontFace,
