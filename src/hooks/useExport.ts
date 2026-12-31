@@ -857,7 +857,7 @@ export default () => {
             const options: pptxgen.TextPropsOptions = {
               x: el.left / ratioPx2Inch.value,
               y: el.top / ratioPx2Inch.value,
-              w: el.width / ratioPx2Inch.value,
+              w: computeBorderlessTextExportWidth(el, slideElementBounds, viewportSize.value, textProps) / ratioPx2Inch.value,
               h: el.height / ratioPx2Inch.value,
               fontSize: defaultFontSize / ratioPx2Pt.value,
               fontFace: defaultFontFace,

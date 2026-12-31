@@ -69,6 +69,9 @@ export interface ExportTextBoxLike {
   width: number
   height: number
   fill?: string
+  gradient?: unknown
+  pattern?: string
+  special?: boolean
   outline?: { width?: number }
   rotate?: number
   vertical?: boolean
@@ -100,7 +103,17 @@ export const computeBorderlessTextExportWidth = (
   ) {
     return el.width
   }
-  if (el.fill || (el.outline?.width ?? 0) > 0 || el.rotate || el.vertical) return el.width
+  if (
+    el.fill ||
+    el.gradient ||
+    el.pattern ||
+    el.special ||
+    (el.outline?.width ?? 0) > 0 ||
+    el.rotate ||
+    el.vertical
+  ) {
+    return el.width
+  }
 
   const hasNonLeftAlign = slices.some(slice => {
     const align = slice.options?.align

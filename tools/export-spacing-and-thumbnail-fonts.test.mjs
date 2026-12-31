@@ -210,3 +210,25 @@ test('computeBorderlessTextExportWidth adds clear-space slack for left-aligned b
     844,
   )
 })
+
+test('imported shape titles use available room for the text overlay only', async () => {
+  const { computeBorderlessTextExportWidth } = await loadTsModule('src/utils/exportTextSpacing.ts')
+  const title = {
+    id: 'title', left: 54.54547, top: 32.7272, width: 850.90907, height: 96.36373,
+    fill: '', outline: { width: 0 }, rotate: 0,
+  }
+  const below = { left: 54.54547, top: 150, width: 850, height: 40 }
+  const slices = [{ options: { fontSize: 27.75, bold: true, align: 'left' } }]
+  const width = props => computeBorderlessTextExportWidth({ ...title, ...props }, [title, below], 960, slices)
+  assert.equal(width({}), title.width + 24)
+  for (const style of [{ gradient: { type: 'linear' } }, { pattern: 'image' }, { special: true }]) {
+    assert.equal(width(style), title.width)
+  }
+
+  const source = readFileSync(path.join(repoRoot, 'src/hooks/useExport.ts'), 'utf8')
+  const shape = source.slice(source.indexOf("else if (el.type === 'shape')"), source.indexOf("else if (el.type === 'line')"))
+  const overlay = shape.indexOf('if (el.text)')
+  assert.ok(overlay > 0)
+  assert.ok(shape.slice(0, overlay).includes('w: el.width / ratioPx2Inch.value'))
+  assert.ok(shape.slice(overlay).includes('w: computeBorderlessTextExportWidth(el, slideElementBounds, viewportSize.value, textProps) / ratioPx2Inch.value'))
+})
