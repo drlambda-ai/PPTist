@@ -886,8 +886,15 @@ export const collectRemoveImageTargets = (
   }
 
   const dropIds = [...new Set(targets.filter(e => e && !kept(e)).map(e => String(e.id)))]
+  const explicitBackground = Boolean(images?.includes(0))
+  const isImportedBackground = sl.background?.type === 'image' && Boolean((sl.background as any).image?.imported)
   const clearSlideBackground = Boolean(
-    removingBackdrop && !backdropsStay && !keepOwn && !isFlat && sl.background?.type === 'image',
+    removingBackdrop
+    && !backdropsStay
+    && !keepOwn
+    && !isFlat
+    && sl.background?.type === 'image'
+    && (!isImportedBackground || explicitBackground),
   )
   return { dropIds, clearSlideBackground }
 }
