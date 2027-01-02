@@ -26,6 +26,7 @@ const {
   matchesTextScope,
   pickDominantFont,
   planEqualizedFontSizes,
+  resolveEqualizedRunSize,
   resolveUnkeptContentImage,
   shouldKeepImage,
   summarizeDoneForCompletenessCheck,
@@ -789,4 +790,127 @@ test('planEqualizedFontSizes unifies uneven card headings and body sizes separat
   assert.equal(plan.get('h3'), 16)
   assert.equal(plan.has('b1'), false)
   assert.equal(plan.get('b2'), 12)
+})
+
+test('collectRemoveImageTargets keeps non-flat slide.background when keepOwn is true', () => {
+  const slide = {
+    id: 'p1',
+    background: { type: 'image', image: { src: 'user-bg.jpg' } },
+    elements: [
+      { id: 'bg1', type: 'image', left: 0, top: 0, width: 960, height: 540, src: 'bg1.jpg' },
+    ],
+  }
+  const res = collectRemoveImageTargets(slide, {
+    images: [0],
+    noPicturesAtAll: false,
+    backdropsStay: false,
+    keepOwn: true,
+    onlyFullPicture: false,
+    isFlat: false,
+    pictures: [slide.elements[0]],
+    isBackdrop: deps.isBackdrop,
+    isLogo: () => false,
+    kept: () => true,
+  })
+  assert.deepEqual(res.dropIds, [])
+  assert.equal(res.clearSlideBackground, false)
+})
+
+test('syncShapePathFormula validates partial or non-finite keypoints against defaultValue on 2-keypoint shapes', () => {
+  const formulas = {
+    arrow: {
+      editable: true,
+      defaultValue: [0.25, 0.5],
+      formula: (w, h, values) => `M 0 ${h * values[0]} L ${w * values[1]} 0 L ${w} ${h} Z`,
+    },
+  }
+  const partial = syncShapePathFormula({
+    id: 's1',
+    type: 'shape',
+    width: 200,
+    height: 100,
+    viewBox: [100, 100],
+    pathFormula: 'arrow',
+    keypoints: [0.2],
+  }, formulas)
+  assert.deepEqual(partial.keypoints, [0.2, 0.5])
+  assert.equal(partial.path.includes('NaN'), false)
+  assert.equal(partial.path, 'M 0 20 L 100 0 L 200 100 Z')
+
+  const invalid = syncShapePathFormula({
+    id: 's2',
+    type: 'shape',
+    width: 200,
+    height: 100,
+    viewBox: [100, 100],
+    pathFormula: 'arrow',
+    keypoints: ['bad', null],
+  }, formulas)
+  assert.deepEqual(invalid.keypoints, [0.25, 0.5])
+  assert.equal(invalid.path.includes('NaN'), false)
+  assert.equal(invalid.path, 'M 0 25 L 100 0 L 200 100 Z')
+})
+
+test('planEqualizedFontSizes + resolveEqualizedRunSize preserve mixed-size box hierarchy and ignore micro chrome text', () => {
+  const slide = {
+    id: 'p10',
+    elements: [
+      { id: 'title', type: 'text', content: '<p><span style="font-size: 32px;font-weight: bold;">Overview</span></p>' },
+      { id: 'c1', type: 'text', content: '<p><span style="font-size: 24px;font-weight: bold;">Card 1</span></p><p><span style="font-size: 18px;">Body one</span></p>' },
+      { id: 'c2', type: 'text', content: '<p><span style="font-size: 16px;font-weight: bold;">Card 2</span></p><p><span style="font-size: 12px;">Body two</span></p>' },
+      { id: 'footer', type: 'text', content: '<p><span style="font-size: 10px;">Created using ChatSlide</span></p>' },
+      { id: 'pgnum', type: 'text', content: '<p><span style="font-size: 12px;font-weight: bold;">10</span></p>' },
+    ],
+  }
+  const pxOf = (h) => [...h.matchAll(/font-size:\s*([\d.]+)px/g)].map(m => Number(m[1]))
+  const plan = planEqualizedFontSizes([slide], ['p10'], {
+    scope: 'all',
+    inScope: () => true,
+    isTitle: (_sl, el) => el.id === 'title',
+    htmlOf: el => el.content,
+    elText: deps.elText,
+    pxSizesOf: pxOf,
+  })
+  // Micro footer (10px) and bare page number ("10") must not drag body target down to 10/12
+  assert.equal(plan.has('footer'), false)
+  assert.equal(plan.has('pgnum'), false)
+  // c2 already has max size 16 (the group target) and must NOT be flattened to [16, 16]
+  assert.equal(plan.has('c2'), false)
+  // c1 scales proportionally from [24, 18] -> [16, 12]
+  assert.equal(plan.get('c1'), 16)
+  assert.deepEqual([24, 18].map(v => resolveEqualizedRunSize(v, [24, 18], 16)), [16, 12])
+  assert.deepEqual([16, 12].map(v => resolveEqualizedRunSize(v, [16, 12], 16)), [16, 12])
+})
+
+test('TemplateDeckPanel loads Google web fonts in set_font, re-syncs fit() back shapes, defers untouched pathFormula sync past NoChange, and caps grew floors', () => {
+  const panelSrc = readFileSync('src/views/Editor/TemplateDeckPanel.vue', 'utf8')
+
+  const setFontStart = panelSrc.indexOf("if (action === 'set_font')")
+  const setFontEnd = panelSrc.indexOf("if (action === 'set_font_size')", setFontStart)
+  const setFontBlock = panelSrc.slice(setFontStart, setFontEnd)
+  assert.ok(setFontBlock.includes('loadGoogleFonts([font])'), 'set_font must load selected Google web fonts')
+
+  const removeStart = panelSrc.indexOf('collectRemoveImageTargets(sl,')
+  const removeBlock = panelSrc.slice(removeStart, removeStart + 400)
+  assert.ok(removeBlock.includes('keepOwn: args.keep_own === true'), 'remove_images must pass keepOwn to collectRemoveImageTargets')
+
+  const editStart = panelSrc.indexOf('const editSlideWith =')
+  const editEnd = panelSrc.indexOf('const namesSubject =', editStart)
+  const editBlock = panelSrc.slice(editStart, editEnd)
+  assert.ok(editBlock.includes('if (!c) return e'), 'editSlideWith must not mutate untouched elements before NoChange diff check')
+  assert.ok(
+    editBlock.includes('return syncShapePathFormula({ ...b, left: l, top: tp, width: r - l, height: bt - tp }, SHAPE_PATH_FORMULAS, b)'),
+    'fit() must re-sync pathFormula after resizing an added back-layered box',
+  )
+  const noChangeIdx = editBlock.indexOf('if (JSON.stringify(separated) === JSON.stringify(live.elements))')
+  const postSyncIdx = editBlock.indexOf('const synced = separated.map(')
+  assert.ok(noChangeIdx > 0 && postSyncIdx > noChangeIdx, 'untouched pathFormula repair must run only after NoChange diff check')
+
+  const setSizeStart = panelSrc.indexOf("if (action === 'set_font_size')")
+  const setSizeEnd = panelSrc.indexOf("if (action === 'set_text_style')", setSizeStart)
+  const setSizeBlock = panelSrc.slice(setSizeStart, setSizeEnd)
+  assert.ok(
+    setSizeBlock.includes('was[e.id].map((prevPx, i) => Math.min(prevPx || 16, nextSizes[i] ?? 16))'),
+    'set_font_size must cap grew floors per span to post-edit size so fitOverflow never bounces shrunk spans up',
+  )
 })

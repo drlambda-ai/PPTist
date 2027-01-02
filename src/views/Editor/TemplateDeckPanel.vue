@@ -183,7 +183,7 @@ import useSlideTheme from '@/hooks/useSlideTheme'
 import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
 import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, stripScriptCueLines, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
-import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, collectRemoveImageTargets, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, filterActuallyChangedPages, findBandTextCollisions, fixSlideThemeContrast, insertBackElements, matchesTextScope, maxClearBoxWidth, mergePatchChanges, pickAddPageLayoutSource, pickDominantFont, planEqualizedFontSizes, planVariedLayoutHints, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, summarizeDoneForCompletenessCheck, syncShapePathFormula, variedLayoutHint } from '@/utils/deckStyleHelpers'
+import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, collectRemoveImageTargets, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, filterActuallyChangedPages, findBandTextCollisions, fixSlideThemeContrast, insertBackElements, matchesTextScope, maxClearBoxWidth, mergePatchChanges, pickAddPageLayoutSource, pickDominantFont, planEqualizedFontSizes, planVariedLayoutHints, resolveEqualizedRunSize, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, summarizeDoneForCompletenessCheck, syncShapePathFormula, variedLayoutHint } from '@/utils/deckStyleHelpers'
 import { applyBrandKitToDeck, buildNativeVectorDeck, resolveBrandKitFonts, type BrandKitConfig } from '@/utils/nativeVectorDeck'
 import { loadGoogleFonts } from '@/utils/font'
 import { buildFitOverflowFloors, resolveFitOverflowUpdate, shrinkFitOverflowFontSize } from '@/utils/fitOverflowStep'
@@ -1689,7 +1689,7 @@ const editSlideWith = async (index: number, instruction: string, advanced: boole
   const merged = [
     ...live.elements.filter(e => !removed.has(e.id)).map((e: any) => {
       const c = changes[e.id]
-      if (!c) return syncShapePathFormula(e, SHAPE_PATH_FORMULAS, e)
+      if (!c) return e
       const { src: _src, path, layer: _layer, shows: _shows, background: _bg, panel_behind: _panel, ...rest } = c // image sources and tokenised paths are never taken from the model
       void _src; void _layer; void _shows; void _bg; void _panel // layer is a stacking instruction, applied below, not an element field; shows, background and panel_behind are notes for the model
       // a position or size that is not a number is dropped: top ":" from the model threw a heading into the corner
@@ -1755,7 +1755,7 @@ const editSlideWith = async (index: number, instruction: string, advanced: boole
       const pad = 12
       const l = Math.max(0, Math.min(b.left, ...under.map((t: any) => t.left - pad))), tp = Math.max(0, Math.min(b.top, ...under.map((t: any) => t.top - pad)))
       const r = Math.min(SW, Math.max(b.left + b.width, ...under.map((t: any) => t.left + t.width + pad))), bt = Math.min(SH, Math.max(b.top + b.height, ...under.map((t: any) => t.top + t.height + pad)))
-      return { ...b, left: l, top: tp, width: r - l, height: bt - tp }
+      return syncShapePathFormula({ ...b, left: l, top: tp, width: r - l, height: bt - tp }, SHAPE_PATH_FORMULAS, b)
     }
     const stay = merged.filter((e: any) => !moved(e))
     const back = merged.filter((e: any) => layer(e.id) === 'back').map(fit), front = merged.filter((e: any) => layer(e.id) === 'front')
@@ -1775,13 +1775,14 @@ const editSlideWith = async (index: number, instruction: string, advanced: boole
       ? t('No further change on page {p0}.', { p0: index + 1 })
       : t('Page {p0} was not changed.', { p0: index + 1 })), { reason: '', tooHard: ret.too_hard === true })
   }
+  const synced = separated.map((e: any) => (changes[e.id] || !liveIds.has(e.id) ? e : syncShapePathFormula(e, SHAPE_PATH_FORMULAS, e)))
   const before: Record<string, number> = Object.fromEntries(live.elements.filter((e: any) => e.type === 'text').map((e: any) => [e.id, e.height]))
   const liveById = new Map(live.elements.map((e: any) => [e.id, JSON.stringify(e)]))
-  const fitIds = separated.filter((e: any) => before[e.id] && (changes[e.id] || liveById.get(e.id) !== JSON.stringify(e))).map((e: any) => e.id)
-  slidesStore.updateSlide({ elements: separated }, slide.id)
+  const fitIds = synced.filter((e: any) => before[e.id] && (changes[e.id] || liveById.get(e.id) !== JSON.stringify(e))).map((e: any) => e.id)
+  slidesStore.updateSlide({ elements: synced }, slide.id)
   await fitText(slide.id, fitIds, before)
   // what actually landed: elements that differ, plus those removed (not the raw patch, which may name ids the merge ignored)
-  const n = separated.filter((e: any) => liveById.get(e.id) !== JSON.stringify(e)).length + live.elements.filter((e: any) => !separated.some((m: any) => m.id === e.id)).length
+  const n = synced.filter((e: any) => liveById.get(e.id) !== JSON.stringify(e)).length + live.elements.filter((e: any) => !synced.some((m: any) => m.id === e.id)).length
   void n
   editedThisTurn.add(slide.id)
   lastEditTerse = t('Updated page {p0}.', { p0: index + 1 })
@@ -3238,6 +3239,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
         images: args.images,
         noPicturesAtAll: args.no_pictures_at_all === true,
         backdropsStay,
+        keepOwn: args.keep_own === true,
         onlyFullPicture: onlyFullPicture(sl),
         isFlat: isFlat(sl),
         pictures: pictures(sl),
@@ -3737,6 +3739,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const rawFont = String(sampleFont || args.font || '').trim() || (targets.length > 1 ? pickDominantFont(slides.value, elText) : '')
     const font = [...rawFont].filter(ch => isLetter(ch) || (ch >= '0' && ch <= '9') || ' ,_-'.includes(ch)).join('').trim().slice(0, 60) // a font name, nothing CSS can parse further
     if (!font) askBack(t('Which font?'))
+    loadGoogleFonts([font])
     const setIn = (html: string) => setFontFamily(html, font)
     let n = 0
     for (const id of targets) {
@@ -3784,12 +3787,15 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
         pxSizesOf: sizes,
       })
       : new Map<string, number>()
-    const resize = (h: string, fixedTo = to) => {
+    const resize = (h: string, fixedTo = to, proportional = false) => {
       const doc = new DOMParser().parseFromString(h, 'text/html')
       if (!h.includes('font-size')) doc.querySelectorAll('p').forEach(p => { (p as HTMLElement).style.fontSize = '16px' }) // PPTist's default
+      const boxSizes = proportional && fixedTo ? sizes(doc.body.innerHTML) : []
       // a step the eye can see: 1.1 of a 14px body is 15px, and "bigger", "more", "even bigger!" went on for five
       // messages (prod 2026-11-10/11, b1c, 415, e13). At least 4px up or 2px down per step
-      const step = (n: number) => fixedTo || (k > 1 ? Math.max(n * k, n + 4) : k < 1 ? Math.min(n * k, n - 2) : n)
+      const step = (n: number) => (proportional && fixedTo
+        ? resolveEqualizedRunSize(n, boxSizes, fixedTo)
+        : fixedTo || (k > 1 ? Math.max(n * k, n + 4) : k < 1 ? Math.min(n * k, n - 2) : n))
       return mapPx(doc.body.innerHTML, n => Math.max(8, Math.round(step(n))))
     }
     // "back as it was": each box's sizes from before the chat resized it, wherever the chat did (the pages the router
@@ -3816,10 +3822,15 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
         matched++
         if (equalize && !equalTargets.has(e.id)) continue
         const beforeHtml = html(e)
-        const next = restore ? back(beforeHtml, s.sizes![e.id]) : resize(beforeHtml, equalize ? equalTargets.get(e.id) : to)
+        const next = restore ? back(beforeHtml, s.sizes![e.id]) : resize(beforeHtml, equalize ? equalTargets.get(e.id) : to, equalize)
         if (next === beforeHtml) continue
-        if (!restore) was[e.id] = sizes(beforeHtml).length ? sizes(beforeHtml) : beforeHtml.split('<p').slice(1).filter(x => x[0] === '>' || !x[0].trim()).map(() => 16)
-        if (!restore && sizes(next).some((v, i) => v > (was[e.id][i] || 16))) grew[e.id] = was[e.id]
+        if (!restore) {
+          was[e.id] = sizes(beforeHtml).length ? sizes(beforeHtml) : beforeHtml.split('<p').slice(1).filter(x => x[0] === '>' || !x[0].trim()).map(() => 16)
+          const nextSizes = sizes(next)
+          if (nextSizes.some((v, i) => v > (was[e.id][i] || 16))) {
+            grew[e.id] = was[e.id].map((prevPx, i) => Math.min(prevPx || 16, nextSizes[i] ?? 16))
+          }
+        }
         if (restore) s.sizes = Object.fromEntries(Object.entries(s.sizes!).filter(([k]) => k !== e.id))
         else if (args.back !== true && !s.sizes?.[e.id]) s.sizes = { ...s.sizes, [e.id]: sizes(beforeHtml) }
         if (e.type === 'text') slidesStore.updateElement({ id: e.id, props: { content: next }, slideId: id })

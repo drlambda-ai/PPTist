@@ -831,6 +831,7 @@ export const collectRemoveImageTargets = (
     images?: number[]
     noPicturesAtAll: boolean
     backdropsStay: boolean
+    keepOwn?: boolean
     onlyFullPicture: boolean
     isFlat: boolean
     pictures: any[]
@@ -839,7 +840,7 @@ export const collectRemoveImageTargets = (
     kept: (el: any) => boolean
   },
 ): { dropIds: string[]; clearSlideBackground: boolean } => {
-  const { images, noPicturesAtAll, backdropsStay, onlyFullPicture, isFlat, pictures: imgs, isBackdrop, isLogo, kept } = opts
+  const { images, noPicturesAtAll, backdropsStay, keepOwn = false, onlyFullPicture, isFlat, pictures: imgs, isBackdrop, isLogo, kept } = opts
   const els = (sl.elements || []) as any[]
   const content = imgs.filter(e => !isLogo(e) && !isBackdrop(e) && !kept(e))
   const backdrops = onlyFullPicture
@@ -886,7 +887,7 @@ export const collectRemoveImageTargets = (
 
   const dropIds = [...new Set(targets.filter(e => e && !kept(e)).map(e => String(e.id)))]
   const clearSlideBackground = Boolean(
-    removingBackdrop && !backdropsStay && !isFlat && sl.background?.type === 'image',
+    removingBackdrop && !backdropsStay && !keepOwn && !isFlat && sl.background?.type === 'image',
   )
   return { dropIds, clearSlideBackground }
 }
@@ -1574,9 +1575,16 @@ export const syncShapePathFormula = (
     || JSON.stringify(prev.viewBox) !== JSON.stringify(el.viewBox)
     || JSON.stringify(prev.keypoints) !== JSON.stringify(el.keypoints)
   if (!changed && !sizeMismatch) return el
-  const keypoints = Array.isArray(el.keypoints) && el.keypoints.length
-    ? el.keypoints
-    : def.defaultValue
+  const rawKeypoints = Array.isArray(el.keypoints) ? el.keypoints : []
+  const keypoints = Array.isArray(def.defaultValue)
+    ? def.defaultValue.map((fallback, i) => {
+      const raw = rawKeypoints[i]
+      const v = raw === null || raw === undefined || raw === '' ? Number.NaN : Number(raw)
+      return Number.isFinite(v) ? v : fallback
+    })
+    : (Array.isArray(el.keypoints) && el.keypoints.length && el.keypoints.every((x: any) => typeof x === 'number' && Number.isFinite(x))
+      ? el.keypoints
+      : undefined)
   const path = def.editable
     ? def.formula(w, h, keypoints)
     : def.formula(w, h)
@@ -1672,6 +1680,31 @@ const isBoldHtml = (html: string): boolean => {
     || lower.includes('<b ')
 }
 
+const isBarePageNumber = (plain: string): boolean => (
+  plain.length >= 1 && plain.length <= 3 && [...plain].every(ch => ch >= '0' && ch <= '9')
+)
+
+/**
+ * Compute the equalized font size (in px) for a single span inside a text box.
+ * Mixed-size boxes scale proportionally by `target / max(boxSizes)` (and never enlarge
+ * when `max(boxSizes) <= target`), preserving internal heading/body hierarchy instead
+ * of flattening every span to `target`.
+ */
+export const resolveEqualizedRunSize = (
+  px: number,
+  boxSizes: readonly number[],
+  target: number,
+): number => {
+  if (!boxSizes.length) return Math.max(8, Math.round(target))
+  const minPx = Math.min(...boxSizes)
+  const maxPx = Math.max(...boxSizes)
+  if (maxPx - minPx >= 1) {
+    if (maxPx <= target) return Math.max(8, Math.round(px))
+    return Math.max(8, Math.round(px * (target / maxPx)))
+  }
+  return Math.max(8, Math.round(target))
+}
+
 /**
  * Plan uniform font sizes (in px) for uneven text boxes within each visual role
  * (titles, bold short subheadings, body) so `set_font_size(scale=1)` equalizes
@@ -1691,7 +1724,7 @@ export const planEqualizedFontSizes = (
 ): Map<string, number> => {
   const slideById = new Map<string, Slide>()
   for (const sl of slides) slideById.set(sl.id, sl)
-  const items: Array<{ id: string; title: boolean; subheading: boolean; size: number; sizes: number[] }> = []
+  const items: Array<{ id: string; title: boolean; subheading: boolean; micro: boolean; size: number; sizes: number[] }> = []
   for (const id of targetIds) {
     const sl = slideById.get(id)
     if (!sl) continue
@@ -1702,12 +1735,13 @@ export const planEqualizedFontSizes = (
       const size = sizes.length ? Math.max(...sizes) : 16
       const title = opts.isTitle(sl, e)
       const plain = opts.elText(e).trim()
-      const subheading = !title && plain.length > 0 && plain.length <= 60 && isBoldHtml(h)
-      items.push({ id: String(e.id), title, subheading, size, sizes: sizes.length ? sizes : [16] })
+      const micro = !title && (size < 11 || isBarePageNumber(plain))
+      const subheading = !title && !micro && plain.length > 0 && plain.length <= 60 && isBoldHtml(h)
+      items.push({ id: String(e.id), title, subheading, micro, size, sizes: sizes.length ? sizes : [16] })
     }
   }
   const hasNonTitleSub = items.some(x => !x.title && x.subheading)
-  const hasNonTitleBody = items.some(x => !x.title && !x.subheading)
+  const hasNonTitleBody = items.some(x => !x.title && !x.subheading && !x.micro)
   const splitSubheadings = hasNonTitleSub && hasNonTitleBody
 
   const groups = new Map<string, typeof items>()
@@ -1725,14 +1759,17 @@ export const planEqualizedFontSizes = (
   }
 
   const out = new Map<string, number>()
-  for (const group of groups.values()) {
-    if (group.length < 2) continue
-    const minSize = Math.min(...group.map(x => x.size))
-    const maxSize = Math.max(...group.map(x => x.size))
+  for (const [role, group] of groups.entries()) {
+    const pool = role === 'body' && group.some(x => !x.micro)
+      ? group.filter(x => !x.micro)
+      : group
+    if (pool.length < 2) continue
+    const minSize = Math.min(...pool.map(x => x.size))
+    const maxSize = Math.max(...pool.map(x => x.size))
     if (maxSize - minSize < 1) continue
     const target = Math.max(10, Math.round(minSize))
-    for (const it of group) {
-      if (it.sizes.some(v => Math.round(v) !== target)) {
+    for (const it of pool) {
+      if (it.sizes.some(v => resolveEqualizedRunSize(v, it.sizes, target) !== Math.round(v))) {
         out.set(it.id, target)
       }
     }
