@@ -13,13 +13,55 @@ LOCAL = os.environ.get("DECK_DATA", os.path.join(os.path.dirname(os.path.dirname
 LOCAL_PREFIX = "/blob/"  # the dev server serves LOCAL here
 
 
+class BadRequest(ValueError):
+    """Client input validation error safe to return as HTTP 400."""
+
+
+def _safe_local_path(raw_rel):
+    if not isinstance(raw_rel, str) or not raw_rel:
+        raise BadRequest("bad path")
+    if os.path.isabs(raw_rel) or raw_rel.startswith(("/", "\\")) or "\\" in raw_rel or "\x00" in raw_rel:
+        raise BadRequest("bad path")
+    base = os.path.realpath(LOCAL)
+    target = os.path.realpath(os.path.join(base, raw_rel))
+    if os.path.commonpath([base, target]) != base or target == base:
+        raise BadRequest("bad path")
+    return target
+
+
+def _is_blob_storage_url(url):
+    if not isinstance(url, str) or not url:
+        return False
+    try:
+        parsed = urllib.parse.urlparse(url)
+        port = parsed.port
+    except ValueError:
+        return False
+    host = (parsed.hostname or "").lower()
+    return (
+        parsed.scheme == "https"
+        and parsed.username is None
+        and parsed.password is None
+        and port is None
+        and host.endswith(".blob.vercel-storage.com")
+    )
+
+
 def put(name, data, content_type="application/octet-stream"):
     """Store bytes, return the URL the browser and later calls read them from."""
-    path = f"decks/{uuid.uuid4().hex}/{name}"
+    if not isinstance(name, str):
+        raise BadRequest("bad filename")
+    safe_name = os.path.basename(name.replace("\\", "/"))
+    if not safe_name or safe_name in (".", "..") or "\x00" in safe_name:
+        raise BadRequest("bad filename")
+    path = f"decks/{uuid.uuid4().hex}/{safe_name}"
     if not TOKEN:
-        full = os.path.join(LOCAL, path)
+        if os.environ.get("VERCEL"):
+            raise RuntimeError("BLOB_READ_WRITE_TOKEN is not configured")
+        full = _safe_local_path(path)
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        open(full, "wb").write(data)
+        with open(full, "wb") as f:
+            f.write(data)
         return LOCAL_PREFIX + path
     req = urllib.request.Request(
         "https://vercel.com/api/blob/?" + urllib.parse.urlencode({"pathname": path}), data=data, method="PUT",
@@ -31,8 +73,7 @@ def put(name, data, content_type="application/octet-stream"):
 
 def drop(url):
     """Delete a file this app stored (only our own store's deck/ files; best effort)."""
-    host = urllib.parse.urlparse(url).hostname or ""
-    if not TOKEN or not host.endswith(".blob.vercel-storage.com") or "/deck/" not in url:
+    if not TOKEN or not _is_blob_storage_url(url) or "/deck/" not in urllib.parse.urlparse(url).path:
         return False
     req = urllib.request.Request("https://vercel.com/api/blob/delete", data=json.dumps({"urls": [url]}).encode(),
                                  method="POST", headers={"authorization": f"Bearer {TOKEN}", "x-api-version": "13",
@@ -42,13 +83,13 @@ def drop(url):
 
 
 def get(url):
-    if url.startswith(LOCAL_PREFIX):
-        rel = os.path.normpath(url[len(LOCAL_PREFIX):])
-        if rel.startswith(".."):
-            raise ValueError("bad path")
-        return open(os.path.join(LOCAL, rel), "rb").read()
-    host = urllib.parse.urlparse(url).hostname or ""
-    if not host.endswith(".blob.vercel-storage.com"):  # only our own store: never fetch arbitrary URLs
-        raise ValueError("file must be uploaded to this app's storage")
+    if not isinstance(url, str) or not url:
+        raise BadRequest("file must be uploaded to this app's storage")
+    if not TOKEN and not os.environ.get("VERCEL") and url.startswith(LOCAL_PREFIX):
+        target = _safe_local_path(url[len(LOCAL_PREFIX):])
+        with open(target, "rb") as f:
+            return f.read()
+    if not _is_blob_storage_url(url):  # only our own store: never fetch arbitrary URLs
+        raise BadRequest("file must be uploaded to this app's storage")
     with urllib.request.urlopen(url, timeout=120) as r:
         return r.read()

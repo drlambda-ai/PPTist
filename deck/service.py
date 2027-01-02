@@ -220,15 +220,22 @@ def _ocr_pdf(path, page_numbers):
 
 def read(p):
     """{url, name} -> {name, text}: an uploaded content file as text (capped)."""
-    ext = os.path.splitext(p["name"])[1].lower()
+    if not isinstance(p, dict):
+        raise blob.BadRequest("invalid payload")
+    name, url = p.get("name"), p.get("url")
+    if not isinstance(name, str) or not isinstance(url, str):
+        raise blob.BadRequest("name and url must be strings")
+    ext = os.path.splitext(name)[1].lower()
     if ext not in SUPPORTED_READ_EXTS:
-        raise ValueError(f"unsupported file type {ext}")
-    text = to_text(p["name"], blob.get(p["url"]))
-    return {"name": p["name"], "text": text[:200000], "chars": len(text)}
+        raise blob.BadRequest(f"unsupported file type {ext}")
+    text = to_text(name, blob.get(url))
+    return {"name": name, "text": text[:200000], "chars": len(text)}
 
 
 def learn(p):
     """{templateUrl} -> what the model learns once about a template."""
+    if not isinstance(p, dict) or not isinstance(p.get("templateUrl"), str):
+        raise blob.BadRequest("templateUrl must be a string")
     path = _tmp(blob.get(p["templateUrl"]), ".pptx")
     try:
         analysis = engine.analyze(path)
@@ -288,6 +295,8 @@ ACTIONS = {"read": read, "learn": learn, "turn": turn}
 
 def drop(p):
     """{url} -> remove a one-time upload (a deck opened from ChatSlide) once it has been read."""
+    if not isinstance(p, dict) or not isinstance(p.get("url"), str):
+        raise blob.BadRequest("url must be a string")
     return {"dropped": blob.drop(p["url"])}
 
 
@@ -296,7 +305,7 @@ ACTIONS["drop"] = drop
 
 def run(action, payload):
     if action not in ACTIONS:
-        raise ValueError(f"unknown action {action}")
+        raise blob.BadRequest(f"unknown action {action}")
     return ACTIONS[action](payload)
 
 
