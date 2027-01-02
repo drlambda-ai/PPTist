@@ -1,0 +1,7 @@
+Codex-Review: passed
+Reviewer: OpenAI Codex CLI (gpt-6.3-astra)
+Reviewed-At: 2027-01-02T08:38:12Z
+Fixed: BadRequest isolation in api/deck.py and deck/service.py; parsed.port inside ValueError guard and explicit None checks for credentials in deck/blob.py; MAX_BODY_BYTES cap in api/deck.py; BadRequest assertions in deck/test_blob.py
+Declined-By: Antigravity
+Declined: Pre-existing *.blob.vercel-storage.com wildcard host check — out of scope for emergency LFI fix; store-ID pinning requires verifying custom/private blob hostnames first
+Declined: Pre-existing /deck/ vs /decks/ path split in drop() — intentional; drop() removes one-time /deck/ uploads opened from ChatSlide, not put()'s /decks/ outputs
