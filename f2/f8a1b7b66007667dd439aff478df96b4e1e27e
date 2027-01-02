@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: codex (gpt-6.3-astra)
+Reviewed-At: 2027-01-02T11:29:10Z
+Fixed: removed standalone writeNotes overwrite on open_step, replaced step-bar failure copy with destination-accurate retry/refund fallback routed through finalize(langSource), localized refund destination, and included existing-video downloads in open_step video rule
