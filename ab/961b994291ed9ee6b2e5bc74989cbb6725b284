@@ -1,0 +1,6 @@
+Codex-Review: passed
+Reviewer: OpenAI Codex CLI (gpt-6.3-astra)
+Reviewed-At: 2027-01-02T14:57:41Z
+Fixed: measure each character using its own run fontSize and boldness in preventExportTitleOrphan
+Fixed: restrict isBalancedTitleElement to title or untyped display-sized (>=28px) middle-aligned centered boxes
+Fixed: track word-boundary space runs across slice boundaries and treat U+00A0 as space width
