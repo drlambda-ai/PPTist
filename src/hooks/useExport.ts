@@ -9,7 +9,7 @@ import type { PPTElementOutline, PPTElementShadow, PPTElementLink, Slide } from 
 import { getElementRange, getLineElementPath, getTableSubThemeColor } from '@/utils/element'
 import { DEFAULT_JP_FONT_FACE, isBoldFontWeight, normalizeExportFontFace, resolveExportDefaultFontFace } from '@/utils/exportFont'
 import { computeImageClipExportGeometry } from '@/utils/exportImageClip'
-import { applyParagraphSpacing, computeBorderlessTextExportWidth } from '@/utils/exportTextSpacing'
+import { applyParagraphSpacing, computeBorderlessTextExportWidth, isBalancedTitleElement, preventExportTitleOrphan } from '@/utils/exportTextSpacing'
 import { embedFontsInPptxBlob } from '@/utils/embedPptxFonts'
 import { loadInterFontFamily } from '@/utils/interFontAssets'
 import { type AST, toAST } from '@/utils/htmlParser'
@@ -702,9 +702,12 @@ export default () => {
           const paraSpaceBeforePt = el.paragraphSpace !== undefined
             ? el.paragraphSpace / ratioPx2Pt.value
             : (el.vAlign === 'middle' ? 0 : 5 / ratioPx2Pt.value)
-          const textProps = applyParagraphSpacing(formatHTML(el.content), paraSpaceBeforePt)
+          const rawTextProps = applyParagraphSpacing(formatHTML(el.content), paraSpaceBeforePt)
           const inset = el.inset || [10, 10, 10, 10]
-          const exportWidthPx = computeBorderlessTextExportWidth(el, slideElementBounds, viewportSize.value, textProps)
+          const exportWidthPx = computeBorderlessTextExportWidth(el, slideElementBounds, viewportSize.value, rawTextProps)
+          const textProps = isBalancedTitleElement(el)
+            ? preventExportTitleOrphan(rawTextProps, Math.max(0, exportWidthPx - inset[1] - inset[3]), defaultFontSize, ratioPx2Pt.value)
+            : rawTextProps
 
           const options: pptxgen.TextPropsOptions = {
             x: el.left / ratioPx2Inch.value,

@@ -31,6 +31,7 @@
           display: elementInfo.fixedHeight ? 'flex' : undefined,
           flexDirection: elementInfo.fixedHeight ? 'column' : undefined,
           justifyContent: fixedContentJustify,
+          textWrap: shouldBalanceText ? 'balance' : undefined,
           '--paragraphSpace': `${elementInfo.paragraphSpace === undefined ? 5 : elementInfo.paragraphSpace}px`,
         }"
         v-contextmenu="contextmenus"
@@ -73,6 +74,7 @@ import useHistorySnapshot from '@/hooks/useHistorySnapshot'
 
 import ElementOutline from '@/views/components/element/ElementOutline.vue'
 import ProsemirrorEditor from '@/views/components/element/ProsemirrorEditor.vue'
+import { isBalancedTitleElement } from '@/utils/exportTextSpacing'
 
 const props = defineProps<{
   elementInfo: PPTTextElement
@@ -91,6 +93,7 @@ const elementRef = useTemplateRef<HTMLElement>('elementRef')
 const shadow = computed(() => props.elementInfo.shadow)
 const { shadowStyle } = useElementShadow(shadow)
 const inset = computed(() => props.elementInfo.inset || [10, 10, 10, 10])
+const shouldBalanceText = computed(() => isBalancedTitleElement(props.elementInfo))
 const fixedContentJustify = computed<CSSProperties['justifyContent']>(() => {
   if (!props.elementInfo.fixedHeight) return undefined
 
