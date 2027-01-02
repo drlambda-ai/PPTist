@@ -182,8 +182,8 @@ import useHistorySnapshot from '@/hooks/useHistorySnapshot'
 import useSlideTheme from '@/hooks/useSlideTheme'
 import { parse } from 'pptxtojson'
 import { normalizePptx } from '@/utils/normalizePptx'
-import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, stripScriptCueLines, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags } from '@/utils/plainText'
-import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, collectRemoveImageTargets, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, filterActuallyChangedPages, findBandTextCollisions, fixSlideThemeContrast, insertBackElements, matchesTextScope, maxClearBoxWidth, mergePatchChanges, pickAddPageLayoutSource, pickDominantFont, planEqualizedFontSizes, planVariedLayoutHints, resolveEqualizedRunSize, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, summarizeDoneForCompletenessCheck, syncShapePathFormula, variedLayoutHint } from '@/utils/deckStyleHelpers'
+import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, numbersIn, firstTag, sizeParagraphs, replaceFirstText, replaceFirstNumber, quotesToSingle, dropComments, pageMark, dropPageMark, stripScriptCueLines, wordsAt, hasUnspacedScript, sentencesOf, dropEndPunct, escapeFenceTags, decodeHtmlEntities } from '@/utils/plainText'
+import { applyCopiedPageStyle, canResolveOwnImages, capAipptContentItems, collectDeckFonts, collectRemoveImageTargets, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, filterActuallyChangedPages, findBandTextCollisions, fixSlideThemeContrast, insertBackElements, matchesTextScope, maxClearBoxWidth, mergePatchChanges, pickAddPageLayoutSource, pickDominantFont, pickSessionDocsForFileAdd, planEqualizedFontSizes, planVariedLayoutHints, resolveEqualizedRunSize, resolveFillFromFilePlan, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, summarizeDoneForCompletenessCheck, syncShapePathFormula, variedLayoutHint } from '@/utils/deckStyleHelpers'
 import { applyBrandKitToDeck, buildNativeVectorDeck, resolveBrandKitFonts, type BrandKitConfig } from '@/utils/nativeVectorDeck'
 import { loadGoogleFonts } from '@/utils/font'
 import { buildFitOverflowFloors, resolveFitOverflowUpdate, shrinkFitOverflowFontSize } from '@/utils/fitOverflowStep'
@@ -210,6 +210,7 @@ interface Session {
   mode: '' | 'template' | 'native'
   template: { name: string, templateUrl: string, analysis: any, profile: any, chrome: any[] } | null
   docs: { name: string, text: string, project?: boolean }[] // project: a file the user gave the project in ChatSlide
+  lastReadFiles?: string[] // file names most recently read via read_file so follow-up turns stay scoped to that source
   originsTried?: boolean // the pictures of a deck opened before 2026-11-27 were compared with the project's first slides once
   projectFiles?: boolean | 2 // the project's files were added once (a removed one stays removed); 2 = the originals
   brief?: { text: string, pages?: number } // what the user asked for when the project was made (ChatSlide), read on each open
@@ -877,7 +878,7 @@ const generateNative = async (text: string, asWritten = false, userPrompt = '') 
 
 // One line per page for the router: text in reading order (top to bottom), numbered images/charts so "image 2" and
 // "the chart" resolve. Text repeated on most pages (footer, deck name) is left out so pages are told apart by content.
-const elText = (e: any) => squash(stripTags(e.content || e.text?.content || ''))
+const elText = (e: any) => squash(decodeHtmlEntities(stripTags(e.content || e.text?.content || '')))
 const readingOrder = (sl: Slide) => [...sl.elements].sort((x, y) => (x.top - y.top) || (x.left - y.left))
 const imgSpot = (e: any) => `${Math.round(e.left / 10)},${Math.round(e.top / 10)},${Math.round(e.width / 10)}`
 const logoSpots = () => { // an image at the same spot on most pages is a logo, never "the picture"
@@ -1979,10 +1980,13 @@ function askBack(msg: string): never {
 }
 
 // A new content page from the same outline + JSONL generator as a prompt-built deck (layout matches item count).
-const generatePage = async (text: string, instruction: string, at: number, count = 1) => {
+const generatePage = async (text: string, instruction: string, at: number, count = 1, docs: typeof s.docs = []): Promise<number> => {
   const kindNote = count > 1 ? ' (no cover, no closing slide, no contents slide)' : ''
-  const ask = `Exactly ${count} slide(s) for an existing deck${kindNote}. Deck so far: ${deckLines().join(' | ').slice(0, 1500)}. The new slide(s): ${instruction}`
-  const brief = s.docs.length ? `${ask}\n\n${materialBrief()}` : ask
+  const ask = `Exactly ${count} slide(s) for an existing deck${kindNote}. Keep at most 4 points per slide so each slide stays on one page. Deck so far: ${deckLines().join(' | ').slice(0, 1500)}. The new slide(s): ${instruction}`
+  const scopedMaterial = docs.length
+    ? `${docs.every(d => d.project) ? 'Material from the user\'s files, to use where it fits this request' : 'Use only this material'} (never invent numbers):\n${docs.map(d => `--- ${d.name} ---\n${d.text.slice(0, Math.floor(80000 / docs.length))}`).join('\n\n')}`
+    : ''
+  const brief = scopedMaterial ? `${ask}\n\n${scopedMaterial}` : ask
   let outline = ''
   await readStream(await api.AIPPT_Outline({ content: brief, language: deckLanguage(text), model: '' }), t => {
     outline += t
@@ -2000,13 +2004,13 @@ const generatePage = async (text: string, instruction: string, at: number, count
     }
   }).filter((x): x is AIPPTSlide => Boolean(x?.type && x?.data))
   const contentItems = parsed.filter(x => x.type === 'content')
-  const items = (contentItems.length ? contentItems : parsed).slice(0, count)
-  if (!items.length) return false
+  const items = capAipptContentItems((contentItems.length ? contentItems : parsed).slice(0, count), 4)
+  if (!items.length) return 0
   const n = slides.value.length
-  AIPPT((await api.getMockData('template_1')).slides, items) // appends at the end (an item with 5+ points may split in 2)
+  AIPPT((await api.getMockData('template_1')).slides, items) // items are capped to <=4 points so each slide stays 1 page
   const list = [...slides.value]
   const existing = list.slice(0, n)
-  const added = list.splice(n)
+  const added = list.splice(n).slice(0, count)
   const domBg = dominantNonWhiteSolidBg(existing)
   const activeBg = domBg || (!isDefaultWhite(theme.value.backgroundColor) ? theme.value.backgroundColor : '')
   if (activeBg && tinycolor(activeBg).isValid()) {
@@ -2028,7 +2032,7 @@ const generatePage = async (text: string, instruction: string, at: number, count
   }
   list.splice(at, 0, ...added)
   slidesStore.setSlides(list)
-  return true
+  return added.length
 }
 
 const CHART = `Title and labels in the deck's language. Return JSON {"title": "...", "labels": ["..."], "legends": ["series name"], "series": [[numbers per label] per legend], "note": "one line on the source, or empty"}.
@@ -2074,7 +2078,7 @@ const insertPage = (at: number, heading: string, note: string, main: any) => {
     || (e.top <= band && !(e.type === 'text' && e !== title) && (e.width || 0) * (e.height || 0) < W * H * 0.15))
     .map(e => ({ ...JSON.parse(JSON.stringify(e)), id: nanoid(10) }))
   const t = keep.find((e: any) => title && e.left === title.left && e.top === title.top && elText(e) === elText(title)) as any
-  const esc = (x: string) => String(x).split('<').join('&lt;')
+  const esc = (x: string) => String(x).split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;')
   if (t) { // the deck's own title box and styling, new words
     const html = t.type === 'shape' ? t.text.content : t.content
     const styled = replaceFirstText(html, esc(heading))
@@ -2571,7 +2575,10 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     // "why only 10 slides?" from the user's file: one call sees the whole file next to every page and names the parts no
     // page covers; only those become pages. Left to the router, it read the file in parts and added 1 to 6 pages, some
     // repeating pages 5-7 (replays, 2026-11-23). Unreadable: the router's own count and topics stand
-    const filled = args.from_users_file && args.fill_from_file ? s.docs.filter(d => d.text.trim()) : []
+    const filled = args.from_users_file && args.fill_from_file ? pickSessionDocsForFileAdd(s.docs, readThisTurn, s.lastReadFiles) : []
+    const requestedCount = Math.floor(Number(args.count) || 0)
+    let fillCoversAllOpen = true
+    let openCount = 0
     let covered: string[] = [] // the file's parts the deck's pages already hold: a new page wrote one of them again
     if (filled.length && filledThisTurn) return t('Every part of the file already has a page in the deck.')
     if (filled.length) {
@@ -2590,7 +2597,13 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
           return t('Every part of the file already has a page in the deck.')
         }
         covered = parts.filter((x: any) => !open.includes(String(x?.part || '').trim())).map((x: any) => String(x?.part || '').trim()).filter(Boolean)
-        if (open.length) { args.topics = open; args.count = open.length }
+        openCount = open.length
+        if (open.length) {
+          const plan = resolveFillFromFilePlan(open, requestedCount, Array.isArray(args.topics) ? args.topics : undefined)
+          args.count = plan.count
+          if (plan.topics) args.topics = plan.topics
+          fillCoversAllOpen = plan.coversAllOpen
+        }
       }
       filled.forEach(d => readThisTurn.add(d.name)) // the page writer gets the file
     }
@@ -2612,17 +2625,22 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     const firstSource = pickAddPageLayoutSource(baseSlides, after, askedIdx, layoutNamed, layoutDeps, undefined, count === 1)
     if (s.mode === 'native' || !firstSource) {
       const topics = Array.isArray(args.topics) && args.topics.length > 1 ? ` One page per topic, in this order: ${args.topics.join('; ')}.` : ''
-      // the generator writes up to 10 pages a call; each further call sees the pages already there (deck so far)
-      for (let made = 0; made < count; made += 10) {
-        const part = count > 10 ? ` (These are new pages ${made + 1}-${Math.min(made + 10, count)} of ${count}; the deck so far already holds the earlier ones: go on with what is not covered yet, no repeats.)` : ''
+      const nativeDocs = args.from_users_file ? pickSessionDocsForFileAdd(s.docs, readThisTurn, s.lastReadFiles) : []
+      // the generator writes up to 10 pages a call; advance by actual slides added so a short batch tops up the remainder
+      const maxBatches = Math.ceil(count / 10) + 2
+      for (let made = 0, batch = 0; made < count && batch < maxBatches; batch++) {
+        const want = Math.min(10, count - made)
+        const part = count > 10 || made > 0 ? ` (These are new pages ${made + 1}-${made + want} of ${count}; the deck so far already holds the earlier ones: go on with what is not covered yet, no repeats.)` : ''
         // a later batch that throws keeps the pages already written, and the reply counts them
-        if (!await generatePage(text, args.instruction + topics + part, after + (slides.value.length - n0), Math.min(10, count - made)).catch((e) => { if (!made) throw e; return false })) {
+        const addedNow = await generatePage(text, args.instruction + topics + part, after + (slides.value.length - n0), want, nativeDocs).catch((e) => { if (!made) throw e; return 0 })
+        if (!addedNow) {
           if (!made) fail(t('Could not write that page.'))
           break
         }
+        made += addedNow
       }
       const added = slides.value.length - n0
-      if (filled.length && added >= count) filledThisTurn = true
+      if (filled.length && fillCoversAllOpen && added >= Math.max(count, openCount)) filledThisTurn = true
       return (t('Added {p0} page(s) after page {p1}: {p2}.', { p0: added, p1: after, p2: newTitles(after, added) }, added)) + capped
     }
     // text the user pasted for the pages (in this message or the request this message answers) goes to each page as
@@ -2632,9 +2650,9 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     // out paraphrased, then reordered (prod 2026-11-27, production run 2026-11-28); never copy a chat command prefix
     // ("Добавь еще слайд с информацией про...", prod 2026-12-13) into the slide title or body
     const own = said.length > 200 ? `\nThe user's own text (where it gives this page's content, use that content word for word and in its order, every sentence of it, nothing added — NEVER copy chat command prefixes like "Add a slide with info about..." / "Добавь еще слайд..." or script labels like "[Slide N]" / "Что говорить:" onto the slide or into its title; write a concise audience-facing title for the topic unless the user explicitly gave a slide title):\n${fence(said.slice(0, 12000))}` : ''
-    // pages "from my file": the file read for this request is their material, as edit_all_pages gives it; told only
-    // "use the document's remaining content", a page answered that no script was attached (replay, 2026-11-23)
-    const read = args.from_users_file ? s.docs.filter(d => readThisTurn.has(d.name) && d.text.trim()) : []
+    // pages "from my file": use files read this turn when specified, otherwise the previously selected read_file
+    // document(s) so follow-up turns stay scoped to the user's chosen source without mixing unrelated attachments
+    const read = args.from_users_file ? pickSessionDocsForFileAdd(s.docs, readThisTurn, s.lastReadFiles) : []
     const fromFile = read.length ? `\nThe user's file this page comes from (take the part this page is about, in its own words):\n${read.map(d => `<file name="${d.name.split('').filter(ch => !'"<>'.includes(ch)).join('')}">\n${fence(d.text.slice(0, Math.floor(40000 / read.length)))}\n</file>`).join('\n')}` : ''
     // Pass existing deck text so a new conclusion/comparison/summary slide built from a different slide's layout still
     // sees the facts from other slides instead of refusing with NoChange (replays of bt-2836221, 2026-12-18).
@@ -2712,7 +2730,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
         await changeImage(text, page.id, n + 1, String(own1 || written[k] || args.instruction).slice(0, 80), 'photo').catch(() => undefined)
       }
     }
-    if (filled.length && k >= count) filledThisTurn = true // set only when every open part got its page: one failed page left the rest refused
+    if (filled.length && fillCoversAllOpen && k >= Math.max(count, openCount)) filledThisTurn = true // set only when every open part got its page: one failed page left the rest refused
     return (t('Added {p0} page(s) after page {p1}: {p2}.', { p0: k, p1: after, p2: newTitles(after, k) }, k)) + capped
   }
   if (action === 'expand_page') {
@@ -3358,6 +3376,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
         : (t('No file is attached yet: attach it with the 📎 icon in the chat box.')))
     }
     readThisTurn.add(doc.name)
+    s.lastReadFiles = [...readThisTurn]
     // one thing from a project file longer than one read: answered from the whole file on the server (a 100-page PDF
     // read from the top showed the chat only its first 4-5 pages, 2026-11-15)
     const about = String(args.about || '').trim()
@@ -4132,11 +4151,9 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
           await editSlide(i, `Put this text on this page, exactly as written, replacing the page's current text (its first line is the title when it reads as one). Every sentence of it goes on the page, none dropped or shortened, and none of the page's old text stays (the last page's "thank you" included). Never copy speaker-script labels ("Что говорить:", "Speaker notes:") onto the slide. Keep the pictures and colours; split it over the page's text boxes, and add or resize text boxes when it does not fit. Never refuse for lack of room:\n${fence(x.text)}`)
           // their own lines, copied: a list layout dropped the opening sentence in 2 of 3 runs (2026-11-19). A line that
           // is not on the page verbatim gets one more pass naming it
-          // decoded text ("&amp;" is "&"), and both ends of each line: a paragraph that kept its opening but lost its
-          // later sentences passed a start-only check (Codex review)
-          // compared without any spaces (inline tags add some), sentence by sentence (a middle sentence was lost while
-          // both ends of its line stayed; Codex verify)
-          const flat = (v: string) => [...(new DOMParser().parseFromString(v, 'text/html').documentElement.textContent || '')].filter(ch => ch.trim()).join('').toLowerCase()
+          // elText already decodes HTML entities into plain text, so compare plain characters directly without re-parsing
+          // through DOMParser (which would treat literal "<...>" as HTML tags and strip them).
+          const flat = (v: string) => [...v].filter(ch => ch.trim()).join('').toLowerCase()
           // every sentence, short ones and a one-word heading included; what is missing is the sentence, never its whole line
           const sentences = String(x.text).split('\n').flatMap((l: string) => sentencesOf(l)).map((l: string) => l.trim()).filter((l: string) => flat(l).length >= 2)
           // without its closing full stop: a step set as a heading drops it ("1. Визначення потреб учасників."), and the
@@ -4145,7 +4162,7 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
           // the page is read as drawn text (elText, words spaced, entities decoded); matched without spaces, and at the
           // match's own end the word must end: a space followed it on the page, or the next letter is none
           const has = (raw: string, l: string) => {
-            const drawn = new DOMParser().parseFromString(raw, 'text/html').documentElement.textContent || ''
+            const drawn = raw
             const chars: string[] = [], gap: boolean[] = []
             for (const c of drawn) { if (!c.trim()) { if (gap.length) gap[gap.length - 1] = true } else { chars.push(c.toLowerCase()); gap.push(false) } }
             const page = chars.join(''), f = flat(l), g = dropEndPunct(f)

@@ -1776,3 +1776,97 @@ export const planEqualizedFontSizes = (
   }
   return out
 }
+
+/**
+ * Resolve `add_page` count and topics when `fill_from_file` inspects an attached document.
+ * - Open-ended requests (`requestedCount <= 1` with no explicit single topic, e.g. "why only 10 slides?" / "add the rest"):
+ *   add every uncovered section (`open.length`).
+ * - Explicit targets (`requestedCount > 1`, or `requestedCount === 1` with an explicit 1-item `existingTopics`):
+ *   preserve `requestedCount` instead of overriding it with `open.length`, capping `topics` to
+ *   `open.slice(0, requestedCount)` when enough uncovered sections exist.
+ */
+export const resolveFillFromFilePlan = (
+  open: readonly string[],
+  requestedCount: number,
+  existingTopics?: readonly string[],
+): { count: number, topics: string[] | undefined, coversAllOpen: boolean } => {
+  const req = Math.floor(Number(requestedCount) || 0)
+  const cleanOpen = open.map(s => String(s || '').trim()).filter(Boolean)
+  const cleanTopics = existingTopics ? existingTopics.map(s => String(s || '').trim()).filter(Boolean) : []
+  if (!cleanOpen.length) {
+    return {
+      count: Math.max(req, 1),
+      topics: existingTopics ? [...existingTopics] : undefined,
+      coversAllOpen: true,
+    }
+  }
+  if (req > 1 || (req === 1 && cleanTopics.length === 1)) {
+    return {
+      count: req,
+      topics: req === 1 && cleanTopics.length === 1
+        ? cleanTopics
+        : (cleanOpen.length >= req ? cleanOpen.slice(0, req) : (existingTopics ? [...existingTopics] : undefined)),
+      coversAllOpen: cleanOpen.length <= req,
+    }
+  }
+  return {
+    count: cleanOpen.length,
+    topics: cleanOpen,
+    coversAllOpen: true,
+  }
+}
+
+/**
+ * Compact `AIPPTSlide` content items to at most `maxItems` (default 4) per slide so `AIPPT()`
+ * renders each requested topic onto exactly one slide without splitting or discarding later topics.
+ */
+export const capAipptContentItems = <T extends { type?: string, data?: unknown }>(
+  slides: readonly T[],
+  maxItems = 4,
+): T[] => {
+  const limit = Math.max(1, Math.floor(maxItems))
+  return slides.map(slide => {
+    const data = slide?.type === 'content' && slide?.data && typeof slide.data === 'object'
+      ? (slide.data as { items?: Array<{ title?: string, text?: string }> })
+      : null
+    const items = data?.items
+    if (!Array.isArray(items) || items.length <= limit) return slide
+    const kept = items.slice(0, limit - 1)
+    const rest = items.slice(limit - 1)
+    const base = rest[0] || {}
+    const extras = rest.slice(1)
+      .map(it => [String(it?.title || '').trim(), String(it?.text || '').trim()].filter(Boolean).join(': '))
+      .filter(Boolean)
+    const mergedText = [String(base.text || '').trim(), ...extras].filter(Boolean).join('; ')
+    return {
+      ...slide,
+      data: {
+        ...data,
+        items: [...kept, { ...base, text: mergedText }],
+      },
+    } as T
+  })
+}
+
+/**
+ * Choose which attached session documents belong to an `add_page` call when `from_users_file` is true:
+ * 1. Docs explicitly read in the current turn (`readThisTurn`).
+ * 2. Otherwise docs remembered from the previous turn's `read_file` (`lastReadFiles`), avoiding mixing unrelated attachments.
+ * 3. Otherwise all non-empty session docs (when no specific file was ever singled out).
+ */
+export const pickSessionDocsForFileAdd = <T extends { name: string, text: string }>(
+  docs: readonly T[],
+  readThisTurn: ReadonlySet<string>,
+  lastReadFiles?: readonly string[],
+): T[] => {
+  const withText = docs.filter(d => String(d?.text || '').trim())
+  if (!withText.length) return []
+  const current = withText.filter(d => readThisTurn.has(d.name))
+  if (current.length) return current
+  if (Array.isArray(lastReadFiles) && lastReadFiles.length) {
+    const prevSet = new Set(lastReadFiles)
+    const prev = withText.filter(d => prevSet.has(d.name))
+    if (prev.length) return prev
+  }
+  return withText
+}

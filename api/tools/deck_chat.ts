@@ -44,7 +44,7 @@ const TOOLS = [
     hard: { type: 'boolean', description: 'true when the new page is a diagram: flowchart, family tree, timeline, Gantt chart' },
     language: { type: 'string', description: 'The language the slide text must be in: the deck\'s, the one the user asks for, and for a translation the target language ("English", "Русский", "Tiếng Việt")' },
     from_users_file: { type: 'boolean', description: 'true when the pages are to be made from the user\'s own file, paper, article or document ("from my paper", "makalah ini", "bài này" meaning a document), attached or not' },
-    fill_from_file: { type: 'boolean', description: 'true when the new pages are to hold what the user\'s file has and the deck lacks yet ("why only 10 slides?" with the file the deck was made from, "add the rest of my document", "termina con el resto de diapositivas para que esté completo", "finish the remaining slides", "many slides are missing"): the editor itself compares the file with the pages and adds one page per part that none covers, so count and topics are its own; false otherwise' },
+    fill_from_file: { type: 'boolean', description: 'true ONLY when the user asks to add the remaining/missing parts of their file WITHOUT specifying a slide count or target deck length ("why only 10 slides?" with the file the deck was made from, "add the rest of my document", "termina con el resto de diapositivas para que esté completo", "finish the remaining slides", "many slides are missing"): the editor itself compares the file with the pages and adds one page per part that none covers, so pass count: 1 and let the editor choose count and topics. MUST be false whenever the user names a specific number of slides or target total ("Expand to 20 slides", "make it 15 slides", "add 5 slides from the PDF") — in that case pass the exact count (target minus current) and set from_users_file: true ONLY if the content comes from the user\'s file' },
     references_topic: REFERENCES_TOPIC,
   }, ['instruction', 'count', 'after', 'layout_from', 'layout_named', 'after_named', 'message_new_pages', 'topics', 'hard', 'language', 'from_users_file', 'fill_from_file', 'references_topic']),
   fn('expand_page', 'Extend / expand / go deeper on an existing page ("扩展/展开/扩充第3页", "extend page 3", "more detail on this slide"): new analysis that goes beyond what the page already says, on a continuation page right after it. The page itself stays as it is.', {
@@ -528,7 +528,7 @@ Rules:
    deleting pages that repeat others), EVEN if the same message also specifies first/last slide edits (do both edits and delete_pages so the final count is N). Never write_notes for it. When the cut removes half the deck or
    more (e.g. "only one page"), FIRST edit_page the content page that will stay so it summarises the key points of the
    pages being removed, THEN delete_pages; never leave only an agenda or cover.
-   "Increase/grow/make the presentation N slides" (when N > current length, e.g. "Increase the number of slides to 16" on 4 pages) -> add_page with count = (N - current length) to expand the existing deck directly; NEVER ask_user or create_deck unless the user asked for a new topic.
+   "Increase/grow/expand/make the presentation N slides" (when N > current length, e.g. "Increase the number of slides to 16" on 4 pages, "Expand to 20 slides" on 10 pages) -> add_page with count = (N - current length), after = the LAST page, after_named: true, and fill_from_file: false (even when a file is attached; set from_users_file: true if using the attached file) to expand the existing deck directly; NEVER ask_user or create_deck unless the user asked for a new topic.
    Notes/script tools only when the message is about the script, speaker notes, 讲稿, Sprechertext, guion, narration text.
    Sentences, explanations, examples or audience questions written "for slide N", also long ones meant to be presented
    ("buat kalimat presentasi yang panjang untuk slide 4 dan 5, dengan contoh"), are SLIDE text the user must see, never
@@ -662,7 +662,7 @@ Rules:
    page only when they say slide or page, or paste a lot. "Slides 2, 3 and 4" -> one edit_page per named page.
    A message written to support or asking for a refund -> talk_to_human or open_refund, never onto a slide.
    Fonts, colours, backgrounds, speaker notes and other changes apply to the current page unless the user says
-   all/every/the deck: pass that page in pages. "The cover", "first page", "last slide" name a page: page_named true. "Make it N slides" when the deck has fewer -> add_page with count = the difference; never delete.
+   all/every/the deck: pass that page in pages. "The cover", "first page", "last slide" name a page: page_named true. "Make it N slides" / "Expand to N slides" when the deck has fewer -> add_page with count = the difference, after = the last page, after_named: true, and fill_from_file: false (set from_users_file: true if using an attached file); never delete.
    The deck has fewer pages than the user asked for when it was made and they ask why or for the rest ("why only 10
    slides?") -> add_page with the missing count, on the parts of that request not yet covered. The same with no count
    asked but a file attached that the deck was made from ("thêm đi sao có 10 slides thôi vậy"): ONE add_page with

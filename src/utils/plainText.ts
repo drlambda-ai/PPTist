@@ -266,15 +266,16 @@ export const dropEndPunct = (t: string) => {
   while (k > 0 && '.!?…。！？'.includes(t[k - 1])) k--
   return t.slice(0, k)
 }
-/** "<file-content" / "</web-results" and the like (any case) written as "&lt;file-content" so a fence cannot be closed */
+/** "<file-content" / "</web-results" / "<deck" / "</file" (any case) written as "&lt;..." / "&lt;/..." so a fence cannot be closed */
 export const escapeFenceTags = (t: string) => {
   let out = '', k = 0
   // compared piece by piece: lower-casing the whole text first shifts every position after a letter like "İ"
   for (let at = t.indexOf('<'); at >= 0; at = t.indexOf('<', at + 1)) {
-    const name = t[at + 1] === '/' ? at + 2 : at + 1
-    const hit = ['file-content', 'web-results'].find(n => t.slice(name, name + n.length).toLowerCase() === n && !isWordChar(t[name + n.length]))
+    const slash = t[at + 1] === '/' ? '/' : ''
+    const name = slash ? at + 2 : at + 1
+    const hit = ['file-content', 'web-results', 'deck', 'file'].find(n => t.slice(name, name + n.length).toLowerCase() === n && !isWordChar(t[name + n.length]))
     if (!hit) continue
-    out += `${t.slice(k, at)}&lt;${t.slice(name, name + hit.length)}`
+    out += `${t.slice(k, at)}&lt;${slash}${t.slice(name, name + hit.length)}`
     k = name + hit.length
   }
   return out + t.slice(k)
@@ -300,6 +301,78 @@ const htmlEntityEnd = (s: string, at: number): number => {
   const start = k
   while (k < s.length && k - start < 10 && isWordChar(s[k])) k++
   return k > start && s[k] === ';' ? k + 1 : -1
+}
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  copy: '©',
+  reg: '®',
+  trade: '™',
+  mdash: '—',
+  ndash: '–',
+  hellip: '…',
+  lsquo: '‘',
+  rsquo: '’',
+  ldquo: '“',
+  rdquo: '”',
+  bull: '•',
+  middot: '·',
+  times: '×',
+  divide: '÷',
+  plusmn: '±',
+  deg: '°',
+  euro: '€',
+  pound: '£',
+  yen: '¥',
+  cent: '¢',
+  sect: '§',
+  para: '¶',
+  laquo: '«',
+  raquo: '»',
+}
+let entityTextarea: HTMLTextAreaElement | null | undefined
+const decodeNamedBrowserEntity = (token: string): string | null => {
+  if (entityTextarea === undefined) {
+    entityTextarea = typeof document !== 'undefined' ? document.createElement('textarea') : null
+  }
+  if (!entityTextarea) return null
+  const raw = `&${token};`
+  entityTextarea.innerHTML = raw
+  const decoded = entityTextarea.value
+  return decoded && decoded !== raw ? (decoded === '\u00A0' ? ' ' : decoded) : null
+}
+/** Single-pass HTML entity decoder (named + decimal/hex numeric entities); never double-decodes `&amp;lt;`. */
+export const decodeHtmlEntities = (s: string): string => {
+  if (!s || !s.includes('&')) return s || ''
+  let out = '', last = 0
+  for (let at = s.indexOf('&'); at >= 0; at = s.indexOf('&', at + 1)) {
+    const end = htmlEntityEnd(s, at)
+    if (end < 0) continue
+    const token = s.slice(at + 1, end - 1)
+    let decoded: string | null = null
+    if (token.startsWith('#')) {
+      const hex = token[1] === 'x' || token[1] === 'X'
+      const digits = hex ? token.slice(2) : token.slice(1)
+      if (digits.length > 0 && [...digits].every(ch => (hex ? '0123456789abcdefABCDEF' : '0123456789').includes(ch))) {
+        const cp = parseInt(digits, hex ? 16 : 10)
+        if (cp > 0 && cp <= 0x10FFFF && !(cp >= 0xD800 && cp <= 0xDFFF)) {
+          decoded = cp === 0xA0 ? ' ' : String.fromCodePoint(cp)
+        }
+      }
+    }
+    else {
+      decoded = NAMED_HTML_ENTITIES[token.toLowerCase()] ?? decodeNamedBrowserEntity(token)
+    }
+    if (decoded === null) continue
+    out += s.slice(last, at) + decoded
+    last = end
+    at = end - 1
+  }
+  return last ? out + s.slice(last) : s
 }
 interface CssDecl {
   raw: string
