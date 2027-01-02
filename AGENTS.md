@@ -1,17 +1,23 @@
 # PPTist (the ChatSlide advanced editor)
 
 Pushing `master` deploys production (Vercel project `pptist`, Enception team), served at
-`app.chatslide.ai/api/pptist/`. Use `/usr/bin/git`; commit and merge local changes directly to
-`master` (never open a PR against `drlambda-ai/PPTist`). When asked to make a PR for PPTist,
-open an **upstream PR against `pipipi-pikachu/PPTist`** from a clean detached worktree based on
-`upstream/master`, carrying only upstream-applicable changes (no ChatSlide-only files).
+`app.chatslide.ai/api/pptist/`. **`drlambda-ai/PPTist` production pushes remain GATED (Quanlai,
+2027-01-02):** PPTist is NOT included in the ChatSlide non-feature auto-deploy rule; pushing
+`master`/`main` (directly or via `push-reviewed.sh`) requires Quanlai's explicit approval
+(`branch-guard.sh`, hard-denied for `assistant` tier). Use `/usr/bin/git`; commit local changes to
+`master` (never open a PR against `drlambda-ai/PPTist` unless staging an approval card). When asked
+to make an upstream PR for PPTist, open an **upstream PR against `pipipi-pikachu/PPTist`** from a
+clean detached worktree based on `upstream/master`, carrying only upstream-applicable changes (no
+ChatSlide-only files).
 
 ## Every problem a user hits in the editor chat gets fixed
 
 Quanlai, 2026-11-11: "make sure that they are always fixed unless something is genuinely out of
 our capacity." An unhappy turn found in the sessions is a work order, not a finding: fix it in
-code, test it in the real editor, review, push. Report as not fixable only what our tools
-genuinely cannot do (a picture no source holds), with the reason in one line.
+code, test it in the real editor, run real OpenAI Codex review, and obtain Quanlai's explicit
+approval before pushing `master` to production (see step 6 below; `PPTist` stays gated). Report as
+not fixable only what our tools genuinely cannot do (a picture no source holds), with the reason
+in one line.
 
 1. Read the turns: `scripts/editor-turns.sql` (prod, read-only). A turn is unhappy when the user
    repeats or rephrases, complains, or the reply says nothing changed. Run the query alone in its
@@ -46,10 +52,11 @@ genuinely cannot do (a picture no source holds), with the reason in one line.
    commands), the same file on the old and the new build, graded alike, at least 3 runs each
    (one run swings about 10 points). State the table in the commit.
 5. New UI strings go into all 12 `src/locales/*.json` ("deck" is a presentation, never a deck of cards).
-6. `npx vue-tsc --noEmit -p tsconfig.app.json`, one commit per fix, a note on
-   `refs/notes/review`, then push.
+6. `npx vue-tsc --noEmit -p tsconfig.app.json`, one commit per fix, a real OpenAI Codex CLI passing
+   note on `refs/notes/review` (`Codex-Review: passed` + `Reviewer: OpenAI Codex CLI (...)`), then
+   request Quanlai's approval before pushing `master` to production (`PPTist` stays gated).
 
-The daily job `pptist-editor-sessions` (cron-skills) runs this; `pptist-push` pushes reviewed commits.
+The daily job `pptist-editor-sessions` (Dispatch) runs fixes locally; `PPTist` production pushes stay gated behind Quanlai's explicit approval.
 
 ### Name the cause of each unhappy turn before fixing it
 
