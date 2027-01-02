@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: OpenAI Codex CLI (gpt-6.3-astra)
+Reviewed-At: 2027-01-02T11:14:34Z
+Fixed: Preserve imported slide background images during bulk image removal unless background 0 is explicitly targeted
