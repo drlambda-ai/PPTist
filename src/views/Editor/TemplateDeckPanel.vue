@@ -185,6 +185,7 @@ import { cssColorOf, setCssColor, titleColorOf, fontFamilyOf, setFontFamily, num
 import { applyCopiedPageStyle, canResolveOwnImages, collectDeckFonts, describeReferencePageStyle, extractDeckInsertStyle, extractSourcePageStyle, filterActuallyChangedPages, findBandTextCollisions, fixSlideThemeContrast, matchesTextScope, maxClearBoxWidth, mergePatchChanges, pickAddPageLayoutSource, pickDominantFont, planVariedLayoutHints, resolveUnkeptContentImage, separateBadgeTextOverlaps, shouldKeepImage, variedLayoutHint } from '@/utils/deckStyleHelpers'
 import { applyBrandKitToDeck, buildNativeVectorDeck, resolveBrandKitFonts, type BrandKitConfig } from '@/utils/nativeVectorDeck'
 import { loadGoogleFonts } from '@/utils/font'
+import { buildFitOverflowFloors, resolveFitOverflowUpdate, shrinkFitOverflowFontSize } from '@/utils/fitOverflowStep'
 import { fileLook } from '@/utils/fileLook'
 import api from '@/services'
 import type { Slide, PPTImageElement, PPTElement } from '@/types/slides'
@@ -6067,6 +6068,7 @@ const fitOverflow = (ids?: string[], floor: Record<string, number[]> = {}, only?
   const widened = new Set<string>()
   const released = new Set<string>() // boxes already let below their size floor: the floor never comes back for them
   const origBottom = new Map<string, number>()
+  const minFloors = new Map<string, readonly number[]>()
   try {
     await waitForFontsReady(document.fonts, 2000) // measured in the deck's fonts without stalling on blocked font CDNs
     let again = new Set(ids || slides.value.map(x => x.id)) // later rounds draw only the pages a round changed
@@ -6118,21 +6120,27 @@ const fitOverflow = (ids?: string[], floor: Record<string, number[]> = {}, only?
               continue
             }
           }
-          if (room <= 8) continue // off the slide
-          const nextHeight = Math.max(e.height, Math.min(need, room))
-          const props: any = { height: nextHeight }
-          if (need > room + 2) {
-            const k = computeOverflowShrinkFactor(room, need) // smaller type also wraps less: height falls with its square
-            const shrink = (min: number[]) => { let i = 0; return mapPx(String(html), v => Math.max(9, min[i++] || 0, Math.round(v * k * 10) / 10)) }
-            let content = shrink(released.has(e.id) ? [] : floor[e.id] || [])
-            if (was && content === html && !released.has(e.id)) { released.add(e.id); content = shrink([]) } // at the floor and still over: smaller still, never over the next element
-            if (content === html && nextHeight <= e.height + 0.5) continue // 9px or floor: nothing smaller to do
-            if (content !== html) {
-              if (e.type === 'text') props.content = content
-              else props.text = { ...e.text, content }
-            }
+          const htmlStr = String(html)
+          const boxFloor = minFloors.get(e.id) ?? buildFitOverflowFloors(was ? [] : pxSizes(htmlStr), floor[e.id], !!was)
+          if (!minFloors.has(e.id)) minFloors.set(e.id, boxFloor)
+          const k = computeOverflowShrinkFactor(room, need) // smaller type also wraps less: height falls with its square
+          const step = resolveFitOverflowUpdate({
+            need,
+            room,
+            height: e.height,
+            round,
+            hasSpacedFrom: !!was,
+            html: htmlStr,
+            released: released.has(e.id),
+            shrink: useFloor => mapPx(htmlStr, (v, i) => shrinkFitOverflowFontSize(v, k, useFloor ? boxFloor[i] : 0)),
+          })
+          if (step.releaseFloor) released.add(e.id)
+          if (step.action === 'skip') continue
+          const props: any = { height: step.height }
+          if (step.content !== undefined) {
+            if (e.type === 'text') props.content = step.content
+            else props.text = { ...e.text, content: step.content }
           }
-          else if (nextHeight <= e.height + 0.5) continue
           slidesStore.updateElement({ id: e.id, props, slideId: sl.id })
           again.add(sl.id)
         }
