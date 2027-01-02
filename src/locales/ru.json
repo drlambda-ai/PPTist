@@ -1436,5 +1436,8 @@
   "居中对齐": "По центру",
   "高亮": "Цвет выделения",
   "从模板添加幻灯片": "Добавить слайд из шаблона",
-  "There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.": "На этом слайде нет текста или другого читаемого содержимого, на основе которого можно составить текст выступления. Добавьте содержимое или загрузите читаемый слайд и попробуйте снова."
+  "There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.": "На этом слайде нет текста или другого читаемого содержимого, на основе которого можно составить текст выступления. Добавьте содержимое или загрузите читаемый слайд и попробуйте снова.",
+  "Opening the Scripts step, where you can choose a voice or avatar and click Create Video.": "Открываем этап «Сценарии», где можно выбрать голос или аватар и нажать «Создать видео».",
+  "Could not open {p0} right now. Please try again.": "Не удалось открыть {p0} прямо сейчас. Пожалуйста, попробуйте ещё раз.",
+  "the refund page": "страницу возврата средств"
 }

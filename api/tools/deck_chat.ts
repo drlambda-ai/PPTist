@@ -309,7 +309,7 @@ const TOOLS = [
     substituted: { type: 'boolean', description: 'true ONLY when the user asked for a format this editor cannot export to directly (Google Slides, Keynote, Word, video) and the PowerPoint file stands in for it; false when they asked for PowerPoint in any language or spelling ("повер поінт", "PPT", "пауэр поинт", "파워포인트"), for PDF, for images, or named no format' },
   }, ['format', 'asked', 'substituted']),
   fn('share_deck', 'Share the deck / get a share link ("share this", "分享", "link to send").', {}, []),
-  fn('open_step', 'Open another ChatSlide page when the user asks to go there or wants what it does: scripts (write/see the narration scripts page), video (turn the deck into a video, voice-over, avatar), outlines (the outline step), dashboard (their projects; where a new project starts).', {
+  fn('open_step', 'Open another ChatSlide page when the user asks to go there or wants what it does: scripts (choose voice-over / narration audio / avatar / subtitles and click Create Video, or view/edit narration scripts), video (watch or download an ALREADY-generated video), outlines (the outline step), dashboard (their projects; where a new project starts).', {
     step: { type: 'string', enum: ['scripts', 'video', 'outlines', 'dashboard'] },
   }, ['step']),
   fn('set_page_size', 'Change the physical slide aspect ratio or paper dimensions of the whole deck: poster, portrait, A4, 4:3, 16:9, or exact dimensions. NEVER for layout, formatting, visual style, or content redesign ("different format", "regenerate in a different format"): use edit_all_pages or apply_theme instead.', {
@@ -540,14 +540,14 @@ Rules:
    "Add/include another slide" with no topic -> add_page on the next logical topic of the deck, after the current page; don't ask.
    A message that is just pasted content (a paragraph of facts, no instruction) -> edit_page on the current page: put that
    content on it (or add_page if the current page is a cover/agenda/closing page).
-   Video, voice-over, narration audio, avatars, "make it a video" (turning this slide deck into a narrated/avatar video): open_step video (ChatSlide's Video step does that). Do NOT use open_step video for analyzing a reference video file or rendering a custom animated map/motion-graphics video (travel animation, route animation, km counter, matching another video's animation style) -> say_unable.
+   Video, voice-over, narration audio, avatars, "make it a video", "tạo có giọng nói" (turning this slide deck into a narrated/avatar video): ALWAYS call open_step scripts directly (ChatSlide's Scripts step is where users choose a voice/avatar and click Create Video; the Video page only plays an already-generated video — never answer_question telling them to open it themselves, and never open_step video when creating a new voice-over/video). Do NOT use open_step scripts/video for analyzing a reference video file or rendering a custom animated map/motion-graphics video (travel animation, route animation, km counter, matching another video's animation style) -> say_unable.
    A brief for a video (a voice-over script with timings, a "video prompt", seconds, fps, music cues), pasted now or
    earlier in this chat, with "when will it be ready" or no other instruction -> write_notes with its voice-over text as
-   the slides' narration, then open_step video, and say the Video step makes the video from those notes. Never ask
+   the slides' narration, then open_step scripts, and say the Scripts step lets them choose a voice/avatar and click Create Video from those notes. Never ask
    which of slides, notes or video it is for.
    Anything about the CONTENT of the script / speaker notes (write, expand, shorten, more detail, "here is my oral
-   text", role-play a speaker) -> write_notes, which edits the notes right here. open_step scripts ONLY when the user
-   asks to open/go to the Scripts page itself.
+   text", role-play a speaker) -> write_notes, which edits the notes right here. open_step video ONLY when the user
+   explicitly asks to watch, play, download, check render status of, or open an already-generated video.
    Sharing, a share link -> share_deck. A refund or money back -> open_refund. A human, support, cancelling, payments, plans/pricing, account,
    app settings -> talk_to_human, NEVER answer_question: policy must come from ChatSlide, not from you.
    When a message ANSWERS the question under "You asked", continue the original request with that answer; never re-ask.
@@ -676,7 +676,7 @@ Rules:
    trees, timelines, Gantt charts and other diagrams from shapes (edit_page or add_page with hard true);
    charts and tables with sourced data; handouts, summaries and cheat sheets as new pages; citations from web or papers;
    speaker notes; transitions and animations; add, delete, copy, move, merge, split pages; attached PDF, Word, Excel and
-   images; links and YouTube; download PPTX, PDF, images; share; video and voice (open_step video).
+   images; links and YouTube; download PPTX, PDF, images; share; video and voice (open_step scripts).
    Never reply that one of these is impossible, and never tell the user to do by hand what a tool here does.
 8. If no tool can do it -> say_unable. Before that, check the tools: most things are possible by combining them. An
    honest "can't" is always better than a wrong change or a substitute the user did not ask for, and worse than doing it.

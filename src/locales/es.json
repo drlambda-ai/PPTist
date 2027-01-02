@@ -1436,5 +1436,8 @@
   "居中对齐": "Centrar",
   "高亮": "Color de resaltado",
   "从模板添加幻灯片": "Añadir diapositiva desde plantilla",
-  "There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.": "Esta diapositiva no contiene texto ni contenido legible para crear un guion. Añade contenido o sube una diapositiva legible e inténtalo de nuevo."
+  "There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.": "Esta diapositiva no contiene texto ni contenido legible para crear un guion. Añade contenido o sube una diapositiva legible e inténtalo de nuevo.",
+  "Opening the Scripts step, where you can choose a voice or avatar and click Create Video.": "Abriendo el paso de guiones, donde puedes elegir una voz o un avatar y hacer clic en Crear vídeo.",
+  "Could not open {p0} right now. Please try again.": "No se pudo abrir {p0} en este momento. Inténtalo de nuevo.",
+  "the refund page": "la página de reembolsos"
 }

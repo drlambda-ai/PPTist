@@ -1436,5 +1436,8 @@
   "居中对齐": "Centralizar",
   "高亮": "Cor de destaque",
   "从模板添加幻灯片": "Adicionar slide do modelo",
-  "There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.": "Este slide não contém texto nem conteúdo legível para criar um roteiro de apresentação. Adicione conteúdo ou envie um slide legível e tente novamente."
+  "There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.": "Este slide não contém texto nem conteúdo legível para criar um roteiro de apresentação. Adicione conteúdo ou envie um slide legível e tente novamente.",
+  "Opening the Scripts step, where you can choose a voice or avatar and click Create Video.": "Abrindo a etapa Roteiros, onde você pode escolher uma voz ou avatar e clicar em Criar Vídeo.",
+  "Could not open {p0} right now. Please try again.": "Não foi possível abrir {p0} agora. Tente novamente.",
+  "the refund page": "a página de reembolso"
 }

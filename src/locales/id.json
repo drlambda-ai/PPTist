@@ -1436,5 +1436,8 @@
   "居中对齐": "Rata tengah",
   "高亮": "Warna sorotan",
   "从模板添加幻灯片": "Tambah slide dari templat",
-  "There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.": "Slide ini tidak memiliki teks atau konten yang dapat dibaca untuk membuat naskah presentasi. Tambahkan konten atau unggah slide yang dapat dibaca, lalu coba lagi."
+  "There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.": "Slide ini tidak memiliki teks atau konten yang dapat dibaca untuk membuat naskah presentasi. Tambahkan konten atau unggah slide yang dapat dibaca, lalu coba lagi.",
+  "Opening the Scripts step, where you can choose a voice or avatar and click Create Video.": "Membuka langkah Skrip, tempat Anda dapat memilih suara atau avatar dan mengklik Buat Video.",
+  "Could not open {p0} right now. Please try again.": "Tidak dapat membuka {p0} saat ini. Silakan coba lagi.",
+  "the refund page": "halaman pengembalian dana"
 }

@@ -1436,5 +1436,8 @@
   "居中对齐": "Centrer",
   "高亮": "Couleur de surbrillance",
   "从模板添加幻灯片": "Ajouter une diapositive depuis un modèle",
-  "There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.": "Cette diapositive ne contient aucun texte ni contenu lisible permettant de rédiger un script de présentation. Ajoutez du contenu ou importez une diapositive lisible, puis réessayez."
+  "There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.": "Cette diapositive ne contient aucun texte ni contenu lisible permettant de rédiger un script de présentation. Ajoutez du contenu ou importez une diapositive lisible, puis réessayez.",
+  "Opening the Scripts step, where you can choose a voice or avatar and click Create Video.": "Ouverture de l’étape Scripts, où vous pouvez choisir une voix ou un avatar et cliquer sur Créer une vidéo.",
+  "Could not open {p0} right now. Please try again.": "Impossible d’ouvrir {p0} pour le moment. Veuillez réessayer.",
+  "the refund page": "la page de remboursement"
 }

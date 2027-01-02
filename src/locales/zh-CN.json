@@ -1436,5 +1436,8 @@
   "居中对齐": "居中对齐",
   "高亮": "高亮",
   "从模板添加幻灯片": "从模板添加幻灯片",
-  "There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.": "此幻灯片没有可用于撰写演讲稿的文字或可读内容。请添加内容或上传可读的幻灯片，然后重试。"
+  "There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.": "此幻灯片没有可用于撰写演讲稿的文字或可读内容。请添加内容或上传可读的幻灯片，然后重试。",
+  "Opening the Scripts step, where you can choose a voice or avatar and click Create Video.": "正在打开“脚本”步骤，您可以在此选择语音或虚拟形象，然后点击“创建视频”。",
+  "Could not open {p0} right now. Please try again.": "暂时无法打开{p0}。请重试。",
+  "the refund page": "退款页面"
 }

@@ -4790,19 +4790,12 @@ const runCall = async (text: string, action: string, args: any, ids: string[]): 
     return (t('Sharing is on: {p0}', { p0: url })) + (copied ? (t(' (link copied)')) : '')
   }
   if (action === 'open_step') {
-    if (!hostSteps()?.goto && args.step === 'scripts') { // no Scripts step outside ChatSlide: the notes here ARE the script
-      const targets = slides.value.map(x => x.id)
-      const { written, blank } = await writeNotes(targets, text)
-      if (!written.length) {
-        if (blank === targets.length) fail(t('There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.'))
-        fail(t('The speaker notes could not be written.'))
-      }
-      touched(written)
-      return t('Wrote the speaker notes (the script) for {p0} page(s).', { p0: written.length }, written.length)
-    }
     if (!hostSteps()?.goto) fail(t('That step is not available here: open this project in ChatSlide.'))
     pendingGoto = String(args.step || '')
-    return t('Opening {p0}.', { p0: ({ video: t('the Video step'), scripts: t('the Scripts step'), outlines: t('the Outlines step'), dashboard: t('your Dashboard, where a new project starts') } as Record<string, string>)[args.step] || args.step })
+    if (args.step === 'scripts') {
+      return t('Opening the Scripts step, where you can choose a voice or avatar and click Create Video.')
+    }
+    return t('Opening {p0}.', { p0: stepLabel(pendingGoto) })
   }
   if (action === 'open_refund') {
     if (!hostSteps()?.goto) return t('You can request a refund at https://app.chatslide.ai/refund')
@@ -5925,9 +5918,27 @@ const deckTurn = async (text: string): Promise<void> => {
       saveNow().catch(() => undefined),
       Promise.race([rt, new Promise(ok => setTimeout(ok, 1500))]),
     ])
-    await hostSteps()?.goto?.(gotoStep).catch((e) => console.error('[open_step] goto failed:', e))
+    try {
+      await hostSteps()?.goto?.(gotoStep)
+    }
+    catch (e) {
+      console.error('[open_step] goto failed:', e)
+      const errRaw = gotoStep === 'refund'
+        ? t('You can request a refund at https://app.chatslide.ai/refund')
+        : t('Could not open {p0} right now. Please try again.', { p0: stepLabel(gotoStep) })
+      const [errSaid] = await finalize(langSource, errRaw, [], null, '').catch(() => [errRaw, ''])
+      say('assistant', errSaid)
+    }
   }
 }
+
+const stepLabel = (step: string) => ({
+  video: t('the Video step'),
+  scripts: t('the Scripts step'),
+  outlines: t('the Outlines step'),
+  dashboard: t('your Dashboard, where a new project starts'),
+  refund: t('the refund page'),
+} as Record<string, string>)[step] || step
 
 let pendingGoto = '' // deferred open_step / open_refund navigation so reply, saveNow(), and recordTurn finish before unload
 

@@ -1436,5 +1436,8 @@
   "居中对齐": "محاذاة للوسط",
   "高亮": "لون التمييز",
   "从模板添加幻灯片": "إضافة شريحة من قالب",
-  "There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.": "لا تحتوي هذه الشريحة على نص أو محتوى مقروء لكتابة نص العرض التقديمي. أضف محتوى أو حمّل شريحة قابلة للقراءة ثم حاول مرة أخرى."
+  "There is no text or readable content on this slide to write a script from. Add content or upload a readable slide and try again.": "لا تحتوي هذه الشريحة على نص أو محتوى مقروء لكتابة نص العرض التقديمي. أضف محتوى أو حمّل شريحة قابلة للقراءة ثم حاول مرة أخرى.",
+  "Opening the Scripts step, where you can choose a voice or avatar and click Create Video.": "جارٍ فتح خطوة النصوص، حيث يمكنك اختيار صوت أو صورة رمزية والنقر على إنشاء فيديو.",
+  "Could not open {p0} right now. Please try again.": "تعذّر فتح {p0} الآن. يُرجى المحاولة مرة أخرى.",
+  "the refund page": "صفحة استرداد المبلغ"
 }
