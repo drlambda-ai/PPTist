@@ -1,0 +1,4 @@
+Codex-Review: passed
+Reviewer: codex (gpt-6.3-astra)
+Reviewed-At: 2027-01-02T11:18:28Z
+Fixed: capAipptContentItems + actual-added batch loop for native generatePage, conditional from_users_file description, single-topic resolveFillFromFilePlan, uncapped openCount completion check, lastReadFiles + nativeDocs document scoping, full single-pass HTML entity decoding, closing-tag slash preservation in escapeFenceTags
