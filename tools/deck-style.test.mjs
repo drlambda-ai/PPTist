@@ -711,6 +711,44 @@ test('collectRemoveImageTargets removes all stacked full-slide backdrop images a
     kept: () => false,
   })
   assert.equal(flatRes.clearSlideBackground, false)
+
+  // Imported slide with text overlay (isFlat: false) must preserve its imported background
+  // during bulk/deck-wide image removal (both default and noPicturesAtAll) when background 0 is not explicitly targeted
+  const importedOverlaySlide = {
+    id: 'p-imp',
+    background: { type: 'image', image: { src: 'imported-render.png', imported: true } },
+    elements: [
+      { id: 't1', type: 'text', left: 60, top: 80, width: 400, height: 60, content: '<p>Overlay</p>' },
+    ],
+  }
+  for (const noPicturesAtAll of [false, true]) {
+    const bulkRes = collectRemoveImageTargets(importedOverlaySlide, {
+      images: undefined,
+      noPicturesAtAll,
+      backdropsStay: false,
+      onlyFullPicture: false,
+      isFlat: false,
+      pictures: [],
+      isBackdrop: deps.isBackdrop,
+      isLogo: () => false,
+      kept: () => false,
+    })
+    assert.deepEqual(bulkRes.dropIds, [])
+    assert.equal(bulkRes.clearSlideBackground, false)
+  }
+  // Explicit background targeting (images: [0]) on a non-flat slide still clears it
+  const explicitRes = collectRemoveImageTargets(importedOverlaySlide, {
+    images: [0],
+    noPicturesAtAll: false,
+    backdropsStay: false,
+    onlyFullPicture: false,
+    isFlat: false,
+    pictures: [],
+    isBackdrop: deps.isBackdrop,
+    isLogo: () => false,
+    kept: () => false,
+  })
+  assert.equal(explicitRes.clearSlideBackground, true)
 })
 
 test('syncShapePathFormula recomputes viewBox and SVG path when pathFormula shapes are resized or mismatched', () => {
