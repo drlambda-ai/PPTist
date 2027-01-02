@@ -223,8 +223,18 @@ test('deck_chat prompt rules avoid ask_user on complaints and exclude ask_user o
   const promptSrc = readFileSync('api/tools/deck_chat.ts', 'utf8')
   assert.ok(promptSrc.includes('A whole-deck complaint'))
   assert.ok(promptSrc.includes('NEVER call ask_user for aesthetic complaints'))
+  assert.ok(promptSrc.includes('NO [image ...]'))
+  assert.ok(promptSrc.includes('NEVER change_image or add_image'))
+  assert.ok(promptSrc.includes('NEVER pick plain "Arial"'))
   assert.ok(promptSrc.includes('execute directly'))
   assert.ok(promptSrc.includes('Attached pictures'))
+
+  const chatEditSrc = readFileSync('api/tools/chat_edit.ts', 'utf8')
+  assert.ok(chatEditSrc.includes('in the language of the instruction'))
+  assert.ok(chatEditSrc.includes('Non-fixedHeight text elements auto-size their height'))
+
+  const panelSrc = readFileSync('src/views/Editor/TemplateDeckPanel.vue', 'utf8')
+  assert.ok(panelSrc.includes('if (e instanceof NoChange && (e as any).reason) free.push(String((e as any).reason))'))
 
   const capturedTools = []
   const origFetch = globalThis.fetch

@@ -5735,6 +5735,7 @@ const deckTurn = async (text: string): Promise<void> => {
         if (!(e instanceof StepFailed)) throw e
         memo = '' // what a failed step read never rides along with a later step
         replies.push(e.message)
+        if (e instanceof NoChange && (e as any).reason) free.push(String((e as any).reason))
         terse.push(e.message)
         const page = c.action === 'edit_page' && e instanceof NoChange ? ids[Number(c.args?.index) - 1] : ''
         if (page && !editedThisTurn.has(page)) unchangedSaid.set(e.message, [page])
